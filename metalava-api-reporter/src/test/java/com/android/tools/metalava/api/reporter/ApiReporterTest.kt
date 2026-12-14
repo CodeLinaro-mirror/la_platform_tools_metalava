@@ -70,4 +70,146 @@ class ApiReporterTest {
         assertThat(ApiSuppressionMode.BASELINE_AND_CLI.toString()).isEqualTo("baseline-and-cli")
         assertThat(ApiSuppressionMode.STANDARD).isNotEqualTo(ApiSuppressionMode.BASELINE_AND_CLI)
     }
+
+    @Test
+    fun `ApiIssue builder populates defaults, overrides, equality, and toBuilder`() {
+        val minimal =
+            ApiIssue.builder(
+                    "SampleCheck",
+                    ApiSeverity.WARNING,
+                    "`Sample` annotation is missing required argument",
+                )
+                .build()
+        assertThat(minimal.name).isEqualTo("SampleCheck")
+        assertThat(minimal.defaultSeverity).isSameInstanceAs(ApiSeverity.WARNING)
+        assertThat(minimal.category).isSameInstanceAs(ApiIssueCategory.UNKNOWN)
+        assertThat(minimal.summary).isEqualTo("`Sample` annotation is missing required argument")
+        assertThat(minimal.guidelineUrl).isNull()
+        assertThat(minimal.docUrl).isNull()
+        assertThat(minimal.suppression).isSameInstanceAs(ApiSuppressionMode.STANDARD)
+
+        val full =
+            minimal
+                .toBuilder()
+                .setDefaultSeverity(ApiSeverity.ERROR)
+                .setCategory(ApiIssueCategory.DOCUMENTATION)
+                .setSummary("Updated sample check summary")
+                .setGuidelineUrl("https://developer.android.com/guide/sample")
+                .setDocUrl("http://go/sample-issue/SampleCheck")
+                .setSuppression(ApiSuppressionMode.BASELINE_AND_CLI)
+                .build()
+        assertThat(full.name).isEqualTo("SampleCheck")
+        assertThat(full.defaultSeverity).isSameInstanceAs(ApiSeverity.ERROR)
+        assertThat(full.category).isSameInstanceAs(ApiIssueCategory.DOCUMENTATION)
+        assertThat(full.summary).isEqualTo("Updated sample check summary")
+        assertThat(full.guidelineUrl).isEqualTo("https://developer.android.com/guide/sample")
+        assertThat(full.docUrl).isEqualTo("http://go/sample-issue/SampleCheck")
+        assertThat(full.suppression).isSameInstanceAs(ApiSuppressionMode.BASELINE_AND_CLI)
+
+        val equalCopy = full.toBuilder().build()
+        assertThat(equalCopy).isEqualTo(full)
+        assertThat(equalCopy.hashCode()).isEqualTo(full.hashCode())
+        assertThat(equalCopy).isNotEqualTo(minimal)
+        assertThat(full.toString()).contains("SampleCheck")
+        assertThat(full.toString()).contains("Documentation")
+
+        val httpsDoc = full.toBuilder().setDocUrl("https://example.com/docs/SampleCheck").build()
+        assertThat(httpsDoc.docUrl).isEqualTo("https://example.com/docs/SampleCheck")
+    }
+
+    @Test
+    fun `ApiIssue builder rejects invalid issue names`() {
+        val invalidNames =
+            listOf(
+                "",
+                "lowercaseStart",
+                "With_Underscore",
+                "With-Hyphen",
+                "With:Colon",
+                "With Space",
+                "123Numeric",
+            )
+        for (badName in invalidNames) {
+            val ex =
+                assertThrows(IllegalArgumentException::class.java) {
+                    ApiIssue.builder(badName, ApiSeverity.ERROR, "Valid summary").build()
+                }
+            assertThat(ex.message).contains("Invalid issue name")
+        }
+
+        // Digits after an uppercase prefix are valid (matches ISSUE_NAME_REGEX).
+        val withDigits = ApiIssue.builder("ApiV2Check", ApiSeverity.ERROR, "Valid summary").build()
+        assertThat(withDigits.name).isEqualTo("ApiV2Check")
+    }
+
+    @Test
+    fun `ApiIssue builder rejects invalid summaries`() {
+        val invalidSummaries =
+            listOf(
+                "" to "must not be empty",
+                "Line one\nLine two" to "must be a single line",
+                "Line one\rLine two" to "must be a single line",
+                " Leading space" to "leading or trailing whitespace",
+                "Trailing space " to "leading or trailing whitespace",
+                "lowercase start" to "must start with an uppercase letter or '`'",
+                "1 starts with digit" to "must start with an uppercase letter or '`'",
+                "Ends with a period." to "must not end with a period",
+            )
+        for ((badSummary, expectedFragment) in invalidSummaries) {
+            val ex =
+                assertThrows(IllegalArgumentException::class.java) {
+                    ApiIssue.builder("ValidName", ApiSeverity.ERROR, badSummary).build()
+                }
+            assertThat(ex.message).contains(expectedFragment)
+
+            val overrideEx =
+                assertThrows(IllegalArgumentException::class.java) {
+                    ApiIssue.builder("ValidName", ApiSeverity.ERROR, "Valid summary")
+                        .setSummary(badSummary)
+                        .build()
+                }
+            assertThat(overrideEx.message).contains(expectedFragment)
+        }
+    }
+
+    @Test
+    fun `ApiIssue builder rejects invalid guidelineUrl and docUrl`() {
+        val invalidGuidelineUrls =
+            listOf(
+                "",
+                "http://developer.android.com/guide",
+                "https://",
+                "https://example.com/has space",
+                "ftp://example.com/guide",
+            )
+        for (badUrl in invalidGuidelineUrls) {
+            val ex =
+                assertThrows(IllegalArgumentException::class.java) {
+                    ApiIssue.builder("ValidName", ApiSeverity.ERROR, "Valid summary")
+                        .setGuidelineUrl(badUrl)
+                        .build()
+                }
+            assertThat(ex.message).contains("Invalid guidelineUrl")
+        }
+
+        val invalidDocUrls =
+            listOf(
+                "",
+                "http://",
+                "https://",
+                "http://go/has space",
+                "https://example.com/has\ttab",
+                "ftp://example.com/doc",
+                "go/missing-scheme",
+            )
+        for (badUrl in invalidDocUrls) {
+            val ex =
+                assertThrows(IllegalArgumentException::class.java) {
+                    ApiIssue.builder("ValidName", ApiSeverity.ERROR, "Valid summary")
+                        .setDocUrl(badUrl)
+                        .build()
+                }
+            assertThat(ex.message).contains("Invalid docUrl")
+        }
+    }
 }

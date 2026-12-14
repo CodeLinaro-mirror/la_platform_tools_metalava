@@ -139,6 +139,9 @@ class DocPluginLoaderTest {
                                 import com.android.tools.metalava.api.docplugin.DocPluginSpi;
                                 import com.android.tools.metalava.api.model.ApiAnnotation;
                                 import com.android.tools.metalava.api.model.ApiItem;
+                                import com.android.tools.metalava.api.reporter.ApiIssue;
+                                import com.android.tools.metalava.api.reporter.ApiIssueCategory;
+                                import com.android.tools.metalava.api.reporter.ApiSeverity;
                                 import java.util.Collections;
                                 import java.util.Set;
 
@@ -165,9 +168,22 @@ class DocPluginLoaderTest {
                                         requireLoadable("com.android.tools.metalava.api.model.ApiItem");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiFileLocation");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiDiagnostic");
+                                        requireLoadable("com.android.tools.metalava.api.reporter.ApiIssue");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiSeverity");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiIssueCategory");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiSuppressionMode");
+
+                                        // Exercise constructing an ApiIssue inside the isolated plugin ClassLoader.
+                                        ApiIssue issue =
+                                                ApiIssue.builder(
+                                                                "IsolationCheck",
+                                                                ApiSeverity.WARNING,
+                                                                "Isolation smoke test")
+                                                        .setCategory(ApiIssueCategory.DOCUMENTATION)
+                                                        .build();
+                                        if (!"IsolationCheck".equals(issue.getName())) {
+                                            throw new AssertionError("Unexpected issue name: " + issue.getName());
+                                        }
                                         requireLoadable("kotlin.Pair");
                                         requireLoadable("javax.xml.parsers.DocumentBuilderFactory");
 

@@ -64,4 +64,38 @@ public class ApiReporterJavaCallerTest {
         assertThat(ApiSuppressionMode.STANDARD.getName()).isEqualTo("standard");
         assertThat(ApiSuppressionMode.BASELINE_AND_CLI.getName()).isEqualTo("baseline-and-cli");
     }
+
+    @Test
+    public void testApiIssueBuilderFromJava() {
+        ApiIssue issue =
+                ApiIssue.builder(
+                                "MediaProviderMissingColumn",
+                                ApiSeverity.ERROR,
+                                "Column annotation references a missing column")
+                        .setCategory(ApiIssueCategory.DOCUMENTATION)
+                        .setGuidelineUrl("https://developer.android.com/guide/columns")
+                        .setDocUrl("http://go/media-provider/MediaProviderMissingColumn")
+                        .setSuppression(ApiSuppressionMode.STANDARD)
+                        .build();
+
+        assertThat(issue.getName()).isEqualTo("MediaProviderMissingColumn");
+        assertThat(issue.getDefaultSeverity()).isSameInstanceAs(ApiSeverity.ERROR);
+        assertThat(issue.getCategory()).isSameInstanceAs(ApiIssueCategory.DOCUMENTATION);
+        assertThat(issue.getSummary()).isEqualTo("Column annotation references a missing column");
+        assertThat(issue.getGuidelineUrl()).isEqualTo("https://developer.android.com/guide/columns");
+        assertThat(issue.getDocUrl())
+                .isEqualTo("http://go/media-provider/MediaProviderMissingColumn");
+        assertThat(issue.getSuppression()).isSameInstanceAs(ApiSuppressionMode.STANDARD);
+
+        ApiIssue updated =
+                issue.toBuilder()
+                        .setDefaultSeverity(ApiSeverity.WARNING)
+                        .setSummary("Updated column summary")
+                        .setSuppression(ApiSuppressionMode.BASELINE_AND_CLI)
+                        .build();
+        assertThat(updated.getDefaultSeverity()).isSameInstanceAs(ApiSeverity.WARNING);
+        assertThat(updated.getSummary()).isEqualTo("Updated column summary");
+        assertThat(updated.getSuppression()).isSameInstanceAs(ApiSuppressionMode.BASELINE_AND_CLI);
+        assertThat(updated).isNotEqualTo(issue);
+    }
 }

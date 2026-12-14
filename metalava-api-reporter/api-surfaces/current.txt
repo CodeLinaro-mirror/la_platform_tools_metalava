@@ -27,6 +27,40 @@ package com.android.tools.metalava.api.reporter {
     property public abstract int line;
   }
 
+  public final class ApiIssue {
+    method public static com.android.tools.metalava.api.reporter.ApiIssue.Builder builder(String name, com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity, String summary);
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiIssueCategory getCategory();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiSeverity getDefaultSeverity();
+    method @InaccessibleFromKotlin public String? getDocUrl();
+    method @InaccessibleFromKotlin public String? getGuidelineUrl();
+    method @InaccessibleFromKotlin public String getName();
+    method @InaccessibleFromKotlin public String getSummary();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiSuppressionMode getSuppression();
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder toBuilder();
+    property public com.android.tools.metalava.api.reporter.ApiIssueCategory category;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity;
+    property public String? docUrl;
+    property public String? guidelineUrl;
+    property public String name;
+    property public String summary;
+    property public com.android.tools.metalava.api.reporter.ApiSuppressionMode suppression;
+    field public static final com.android.tools.metalava.api.reporter.ApiIssue.Companion Companion;
+  }
+
+  public static final class ApiIssue.Builder {
+    method public com.android.tools.metalava.api.reporter.ApiIssue build();
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setCategory(com.android.tools.metalava.api.reporter.ApiIssueCategory category);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setDefaultSeverity(com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setDocUrl(String? docUrl);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setGuidelineUrl(String? guidelineUrl);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setSummary(String summary);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setSuppression(com.android.tools.metalava.api.reporter.ApiSuppressionMode suppression);
+  }
+
+  public static final class ApiIssue.Companion {
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder builder(String name, com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity, String summary);
+  }
+
   public final class ApiIssueCategory {
     method @InaccessibleFromKotlin public String getDescription();
     method @InaccessibleFromKotlin public String getId();
