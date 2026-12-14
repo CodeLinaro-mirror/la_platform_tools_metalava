@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.reporter
 
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 import java.io.File
 import java.nio.file.Path
 import java.util.Objects
@@ -28,23 +29,26 @@ import java.util.Objects
  * indicated by a non-positive value. Even when [line] is available then [characterPosition] may be
  * unknown.
  */
-abstract class FileLocation {
+abstract class FileLocation : ApiFileLocation {
     /** The absolute path to the location, or `null` if it could not be found. */
     abstract val path: Path?
+
+    override val filename: String?
+        get() = path?.toString()
 
     /**
      * The 1-base line number.
      *
      * If this is non-positive then it indicates that it could not be found or was not provided.
      */
-    abstract val line: Int
+    abstract override val line: Int
 
     /**
      * The 1-based character position from the start of the line.
      *
      * If this is non-positive then it indicates that it could not be found or was not provided.
      */
-    open val characterPosition: Int
+    override val characterPosition: Int
         get() = -1
 
     /**

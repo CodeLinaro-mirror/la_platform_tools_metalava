@@ -16,10 +16,12 @@
 
 package com.android.tools.metalava.reporter
 
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import org.junit.Test
 
@@ -144,6 +146,20 @@ class FileLocationTest {
         assertEquals(lazyLocation, detached)
         assertEquals(detached, lazyLocation)
         assertEquals(lazyLocation.hashCode(), detached.hashCode())
+    }
+
+    @Test
+    fun `FileLocation implements ApiFileLocation`() {
+        val unknown: ApiFileLocation = FileLocation.UNKNOWN
+        assertNull(unknown.filename)
+        assertEquals(0, unknown.line)
+        assertEquals(0, unknown.characterPosition)
+
+        val located: ApiFileLocation =
+            FileLocation.createLocation(testPath, line = 14, characterPosition = 5)
+        assertEquals(testPath.toString(), located.filename)
+        assertEquals(14, located.line)
+        assertEquals(5, located.characterPosition)
     }
 
     companion object {
