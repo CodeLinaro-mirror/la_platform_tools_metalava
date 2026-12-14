@@ -19,7 +19,6 @@ package com.android.tools.metalava.reporter
 import java.io.File
 import java.io.PrintWriter
 import java.io.Writer
-import java.nio.file.Path
 
 interface Reporter {
     /**
@@ -144,10 +143,9 @@ abstract class AbstractBasicReporter(
 ) : BaseReporter() {
     /** Encapsulates the information from a single call to [report] that was not filtered out. */
     protected data class Report(
-        val path: Path?,
-        val line: Int,
-        val charPosition: Int,
+        val location: FileLocation,
         val issue: Issues.Issue,
+        val severity: Severity,
         val message: String,
     )
 
@@ -158,17 +156,21 @@ abstract class AbstractBasicReporter(
         location: FileLocation,
         maximumSeverity: Severity,
     ): Boolean {
+        require(maximumSeverity != Severity.INHERIT) {
+            "maximumSeverity cannot be Severity.INHERIT for issue '${id.name}'"
+        }
+
         if (isSuppressed(id, reportable, message)) {
             return false
         }
 
-        val usableLocation = reportable?.fileLocation ?: location
+        val effectiveSeverity = minOf(id.concreteDefaultLevel(), maximumSeverity)
+        val usableLocation = (reportable?.fileLocation ?: location).detached()
         val report =
             Report(
-                path = usableLocation.path,
-                line = usableLocation.line,
-                charPosition = usableLocation.characterPosition,
+                location = usableLocation,
                 issue = id,
+                severity = effectiveSeverity,
                 message = message,
             )
         return handleReport(report)
@@ -182,19 +184,19 @@ abstract class AbstractBasicReporter(
 
     /** Format [this] as a single-line string suitable for output or comparison in tests. */
     protected fun Report.format(): String = buildString {
-        path?.let { path ->
+        location.path?.let { path ->
             val stringPath = path.toString()
             if (stringPath.isNotEmpty()) {
                 this.append(stringPath)
                 this.append(":")
             }
         }
-        val line = line
+        val line = location.line
         if (line > 0) {
             this.append(line)
             this.append(":")
         }
-        val characterPosition = charPosition
+        val characterPosition = location.characterPosition
         if (characterPosition > 0) {
             this.append(characterPosition)
             this.append(":")
@@ -203,7 +205,6 @@ abstract class AbstractBasicReporter(
             this.append(" ")
         }
         val issue = issue
-        val severity = issue.defaultLevel
         if (includeSeverity) {
             append(severity)
             this.append(": ")
@@ -267,9 +268,9 @@ class RecordingReporter(
     companion object {
         private val reportComparator =
             compareBy<Report>(
-                { it.path },
-                { it.line },
-                { it.charPosition },
+                { it.location.path },
+                { it.location.line },
+                { it.location.characterPosition },
                 { it.issue.name },
                 { it.message },
             )

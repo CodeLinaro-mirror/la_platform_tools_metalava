@@ -130,11 +130,11 @@ private class DiagnosticHandlerReporter(
         handler.accept(
             DefaultApiDiagnostic(
                 issueName = report.issue.name,
-                severity = report.issue.defaultLevel.toString(),
+                severity = report.severity.toString(),
                 message = report.message,
-                filename = report.path?.toString(),
-                line = report.line,
-                characterPosition = report.charPosition,
+                filename = report.location.filename,
+                line = report.location.line,
+                characterPosition = report.location.characterPosition,
                 formattedMessage = report.format(),
             )
         )

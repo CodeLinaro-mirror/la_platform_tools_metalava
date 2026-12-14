@@ -15,6 +15,9 @@
  */
 package com.android.tools.metalava.reporter
 
+import java.util.Collections
+import java.util.IdentityHashMap
+
 object Issues : IssueSet() {
     /** A list of all the issues registered in [IssueRegistry.default], sorted by name. */
     val all: List<Issue>
@@ -107,6 +110,33 @@ object Issues : IssueSet() {
                         "https:// URL without whitespace"
                 }
             }
+        }
+
+        /**
+         * Resolves the concrete default [Severity] for this issue, following [parent] links
+         * whenever [defaultLevel] is [Severity.INHERIT].
+         *
+         * @throws IllegalStateException if the parent chain cycles or ends without a concrete
+         *   severity.
+         */
+        fun concreteDefaultLevel(): Severity {
+            if (defaultLevel != Severity.INHERIT) {
+                return defaultLevel
+            }
+            val visited = Collections.newSetFromMap(IdentityHashMap<Issue, Boolean>())
+            var current: Issue? = this
+            while (current != null) {
+                if (!visited.add(current)) {
+                    error(
+                        "Cyclic parent chain while resolving concrete default severity for '$name'"
+                    )
+                }
+                if (current.defaultLevel != Severity.INHERIT) {
+                    return current.defaultLevel
+                }
+                current = current.parent
+            }
+            error("Issue '$name' has Severity.INHERIT without a concrete ancestor")
         }
 
         override fun toString(): String {

@@ -17,9 +17,12 @@
 package com.android.tools.metalava.reporter
 
 import java.io.File
+import java.nio.file.Path
 import java.nio.file.Paths
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,6 +32,12 @@ class RecordingReporterTest {
     private object TestIssues : IssueSet() {
         val ALPHA_ERROR by issue(Severity.ERROR, summary = "Alpha test error")
         val BETA_ERROR by issue(Severity.ERROR, summary = "Beta test error")
+        val CHILD_ERROR by
+            issue(
+                parent = ALPHA_ERROR,
+                category = Issues.Category.UNKNOWN,
+                summary = "Child error inheriting AlphaError",
+            )
     }
 
     /** Context object used to supply [reporter] to the lambda in [checkReporter]. */
@@ -192,5 +201,106 @@ class RecordingReporterTest {
             )
         )
         assertEquals("error: kept [BetaError]", reporter.removeIssues())
+    }
+
+    @Test
+    fun `Test effective severity honors maximumSeverity and resolves INHERIT child issues`() {
+        checkReporter(
+            expectedOutput =
+                """
+                    warning: capped to warning [AlphaError]
+                    hidden: capped to hidden [AlphaError]
+                    error: inherited error [ChildError]
+                    info: inherited capped to info [ChildError]
+                """
+                    .trimIndent(),
+        ) {
+            reporter.report(
+                TestIssues.ALPHA_ERROR,
+                NULL_REPORTABLE,
+                "capped to warning",
+                FileLocation.UNKNOWN,
+                maximumSeverity = Severity.WARNING,
+            )
+            reporter.report(
+                TestIssues.ALPHA_ERROR,
+                NULL_REPORTABLE,
+                "capped to hidden",
+                FileLocation.UNKNOWN,
+                maximumSeverity = Severity.HIDDEN,
+            )
+            reporter.report(
+                TestIssues.CHILD_ERROR,
+                NULL_REPORTABLE,
+                "inherited error",
+                FileLocation.UNKNOWN,
+            )
+            reporter.report(
+                TestIssues.CHILD_ERROR,
+                NULL_REPORTABLE,
+                "inherited capped to info",
+                FileLocation.UNKNOWN,
+                maximumSeverity = Severity.INFO,
+            )
+        }
+
+        val reporter = RecordingReporter()
+        assertThrows(IllegalArgumentException::class.java) {
+            reporter.report(
+                TestIssues.ALPHA_ERROR,
+                NULL_REPORTABLE,
+                "invalid max severity",
+                FileLocation.UNKNOWN,
+                maximumSeverity = Severity.INHERIT,
+            )
+        }
+
+        // Invalid maximumSeverity must still fail fast even when the issue is suppressed.
+        val suppressedReporter = RecordingReporter(excludedIssues = setOf(TestIssues.ALPHA_ERROR))
+        assertThrows(IllegalArgumentException::class.java) {
+            suppressedReporter.report(
+                TestIssues.ALPHA_ERROR,
+                NULL_REPORTABLE,
+                "invalid max severity on suppressed issue",
+                FileLocation.UNKNOWN,
+                maximumSeverity = Severity.INHERIT,
+            )
+        }
+    }
+
+    @Test
+    fun `Test AbstractBasicReporter detaches FileLocation on Report`() {
+        val capturedLocations = mutableListOf<FileLocation>()
+        val capturedSeverities = mutableListOf<Severity>()
+        val reporter =
+            object : AbstractBasicReporter() {
+                override fun handleReport(report: Report): Boolean {
+                    capturedLocations.add(report.location)
+                    capturedSeverities.add(report.severity)
+                    return true
+                }
+            }
+        val liveLocation =
+            object : FileLocation() {
+                override val path: Path = Paths.get("src/Foo.java")
+                override val line: Int = 10
+                override val characterPosition: Int = 3
+            }
+
+        assertTrue(
+            reporter.report(
+                TestIssues.CHILD_ERROR,
+                NULL_REPORTABLE,
+                "capped child",
+                liveLocation,
+                maximumSeverity = Severity.WARNING,
+            )
+        )
+
+        val location = capturedLocations.single()
+        assertNotSame(liveLocation, location)
+        assertEquals(liveLocation, location)
+        assertEquals(location, liveLocation)
+        assertEquals(Severity.WARNING, capturedSeverities.single())
     }
 }
