@@ -242,7 +242,11 @@ internal class SingleClassCollector(
     ) {
         val stub =
             activePackageStub?.takeIf { it.qualifiedName == currentPackageName }
-                ?: ParsedPackageStub(currentPackageName, currentPackageModifiers)
+                ?: ParsedPackageStub(
+                    currentPackageName,
+                    currentPackageModifiers,
+                    currentPackageLocation,
+                )
         currentHeader =
             ParsedClassHeader(
                 packageName = currentPackageName,
@@ -301,6 +305,7 @@ internal class SingleClassCollector(
                 name = name,
                 modifiers = modifiers,
                 targetLanguages = targetLanguages,
+                fileLocation = eagerFileLocation(sourcePosition.offset),
                 parsedTypeParameters = typeParameters,
                 typeScope = callableScope,
                 parameters = parameters.map { it.toStreamingParameter(callableScope) },
@@ -346,6 +351,7 @@ internal class SingleClassCollector(
                 name = name,
                 modifiers = modifiers,
                 targetLanguages = targetLanguages,
+                fileLocation = eagerFileLocation(sourcePosition.offset),
                 parsedTypeParameters = typeParameters,
                 typeScope = callableScope,
                 returnType = ParsedSignatureType.create(returnTypeString.type, callableScope),
@@ -372,6 +378,7 @@ internal class SingleClassCollector(
                 name = name,
                 modifiers = modifiers,
                 targetLanguages = targetLanguages,
+                fileLocation = eagerFileLocation(sourcePosition.offset),
                 type = ParsedSignatureType.create(typeString.type, activeClassTypeScope),
                 isEnumConstant = isEnumConstant,
                 rawValueString = valueString,

@@ -467,7 +467,8 @@ internal class KWaySignatureIterator(
             enclosingClasses.clear()
             activePackageName = pkgName
             validatePackageAnnotations(pkgName, pkgModifiers, cursor.packageLocation)
-            activePackageStub = ParsedPackageStub(pkgName, pkgModifiers.toImmutable())
+            activePackageStub =
+                ParsedPackageStub(pkgName, pkgModifiers.toImmutable(), cursor.packageLocation)
             cursor.validatedPackageModifiers = pkgModifiers
             return
         }

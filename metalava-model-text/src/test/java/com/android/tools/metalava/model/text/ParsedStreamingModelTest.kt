@@ -59,7 +59,11 @@ class ParsedStreamingModelTest {
             SingleSignatureFileParser(collector, path, apiText, lineMap, kotlinNameTypeOrder)
         assertNotNull(parser.parseNextHeader())
         val stub =
-            ParsedPackageStub(collector.currentPackageName, collector.currentPackageModifiers)
+            ParsedPackageStub(
+                collector.currentPackageName,
+                collector.currentPackageModifiers,
+                collector.currentPackageLocation,
+            )
         collector.prepareForBody(stub, enclosingScope)
         parser.parseClassBody()
         return checkNotNull(collector.completedClass)
@@ -621,7 +625,11 @@ class ParsedStreamingModelTest {
             )
         assertNotNull(parser.parseNextHeader())
         val stub =
-            ParsedPackageStub(collector.currentPackageName, collector.currentPackageModifiers)
+            ParsedPackageStub(
+                collector.currentPackageName,
+                collector.currentPackageModifiers,
+                collector.currentPackageLocation,
+            )
         collector.prepareForBody(stub, ErasedTypeScope.Empty)
         parser.parseClassBody()
         val completed = checkNotNull(collector.completedClass)
@@ -714,5 +722,43 @@ class ParsedStreamingModelTest {
         assertTrue(mergedToNonStatic.typeScope.contains("T"))
         assertTrue(mergedToNonStatic.typeScope.contains("A"))
         assertEquals("test.pkg.Base<T>", mergedToNonStatic.superClassType?.toTypeString())
+    }
+
+    @Test
+    fun `ParsedStreamingModel tracks detached fileLocation on package, header, class, and members`() {
+        val parsed =
+            parseSingleClass(
+                """
+                    package test.pkg {
+                      public class Located {
+                        ctor public Located(String arg);
+                        method public void work(int value);
+                        field public static final int COUNT = 1;
+                      }
+                    }
+                """
+            )
+
+        assertEquals("test.txt", parsed.header.packageStub.fileLocation.filename)
+        assertEquals(1, parsed.header.packageStub.fileLocation.line)
+
+        assertEquals("test.txt", parsed.header.fileLocation.filename)
+        assertEquals(2, parsed.header.fileLocation.line)
+        assertSame(parsed.header.fileLocation, parsed.fileLocation)
+
+        val ctor = parsed.constructors.single()
+        assertEquals("test.txt", ctor.fileLocation.filename)
+        assertEquals(3, ctor.fileLocation.line)
+        assertEquals(3, ctor.copyUnbound().fileLocation.line)
+
+        val method = parsed.methods.single()
+        assertEquals("test.txt", method.fileLocation.filename)
+        assertEquals(4, method.fileLocation.line)
+        assertEquals(4, method.copyUnbound().fileLocation.line)
+
+        val field = parsed.fields.single()
+        assertEquals("test.txt", field.fileLocation.filename)
+        assertEquals(5, field.fileLocation.line)
+        assertEquals(5, field.copyUnbound().fileLocation.line)
     }
 }
