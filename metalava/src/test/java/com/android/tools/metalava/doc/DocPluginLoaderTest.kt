@@ -163,11 +163,15 @@ class DocPluginLoaderTest {
                                         // Verify allowed host/JDK packages resolve cleanly.
                                         requireLoadable("com.android.tools.metalava.api.docplugin.AnnotationDocPlugin");
                                         requireLoadable("com.android.tools.metalava.api.model.ApiItem");
+                                        requireLoadable("com.android.tools.metalava.api.reporter.ApiFileLocation");
+                                        requireLoadable("com.android.tools.metalava.api.reporter.ApiDiagnostic");
                                         requireLoadable("kotlin.Pair");
                                         requireLoadable("javax.xml.parsers.DocumentBuilderFactory");
 
                                         // Verify internal Metalava, docplugin subpackages, and host third-party classes are hidden.
                                         requireHidden("com.android.tools.metalava.model.Codebase");
+                                        requireHidden("com.android.tools.metalava.reporter.FileLocation");
+                                        requireHidden("com.android.tools.metalava.reporter.Issues");
                                         requireHidden("com.android.tools.metalava.doc.DocAnalyzer");
                                         requireHidden("com.android.tools.metalava.api.docplugin.internal.HiddenDocPluginSubpackageClass");
                                         requireHidden("com.google.gson.Gson");

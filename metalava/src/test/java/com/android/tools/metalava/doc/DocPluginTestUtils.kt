@@ -18,6 +18,7 @@ package com.android.tools.metalava.doc
 
 import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.io.FileOutputStream
@@ -30,8 +31,8 @@ import javax.tools.ToolProvider
 
 /**
  * Compiles Java [sources] with `javac` against only `:metalava-doc-plugin-api`,
- * `:metalava-api-model`, and `kotlin-stdlib`, then packages the compiled classes, optional
- * [resources], and optional
+ * `:metalava-api-model`, `:metalava-api-reporter`, and `kotlin-stdlib`, then packages the compiled
+ * classes, optional [resources], and optional
  * `META-INF/services/com.android.tools.metalava.api.docplugin.AnnotationDocPlugin` file into a real
  * JAR inside [workDir].
  */
@@ -57,6 +58,7 @@ internal fun compileDocPluginJar(
         listOf(
                 AnnotationDocPlugin::class.java,
                 ApiItem::class.java,
+                ApiFileLocation::class.java,
                 Unit::class.java,
             )
             .map { File(it.protectionDomain.codeSource.location.toURI()).absolutePath }

@@ -32,15 +32,18 @@ import java.io.File
 internal object DocPluginLoader {
     /**
      * API visibility policy exposing ONLY `com.android.tools.metalava.api.docplugin` (excluding
-     * subpackages), `com.android.tools.metalava.api.model.*` (including subpackages), and the
-     * standard Kotlin runtime prefixes to external documentation plugins.
+     * subpackages), `com.android.tools.metalava.api.model.*` (including subpackages),
+     * `com.android.tools.metalava.api.reporter.*` (including subpackages), and the standard Kotlin
+     * runtime prefixes to external documentation plugins.
      */
     private val DOC_PLUGIN_API_POLICY =
         PluginApiPolicy(
             exactPackages = setOf("com.android.tools.metalava.api.docplugin"),
             packagePrefixes =
-                setOf("com.android.tools.metalava.api.model.") +
-                    PluginApiPolicy.KOTLIN_RUNTIME_PREFIXES,
+                setOf(
+                    "com.android.tools.metalava.api.model.",
+                    "com.android.tools.metalava.api.reporter.",
+                ) + PluginApiPolicy.KOTLIN_RUNTIME_PREFIXES,
         )
 
     /**
