@@ -18,26 +18,17 @@ package com.android.tools.metalava.api.reporter
 
 /** Read-only view of a diagnostic reported by Metalava while reading or processing API inputs. */
 interface ApiDiagnostic {
-    /** Metalava issue identifier name (for example, `"UnqualifiedTypeError"`). */
-    val issueName: String
+    /** Structured issue definition that produced this diagnostic. */
+    val issue: ApiIssue
 
-    /**
-     * Default severity name of the issue (for example, `"error"`, `"warning"`, `"info"`, or
-     * `"hidden"`).
-     */
-    val severity: String
+    /** Concrete effective severity at which this diagnostic was reported. */
+    val effectiveSeverity: ApiSeverity
 
     /** Human-readable diagnostic message. */
     val message: String
 
-    /** Source filename or path associated with this diagnostic, or `null` if unavailable. */
-    val filename: String?
-
-    /** 1-based line number within [filename], or a non-positive value if unavailable. */
-    val line: Int
-
-    /** 1-based character position within [line], or a non-positive value if unavailable. */
-    val characterPosition: Int
+    /** Source or signature file location associated with this diagnostic. */
+    val fileLocation: ApiFileLocation
 
     /** Single-line formatted diagnostic string matching Metalava's standard report format. */
     val formattedMessage: String

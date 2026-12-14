@@ -16,10 +16,14 @@
 
 package com.android.tools.metalava.reporter
 
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 import com.android.tools.metalava.api.reporter.ApiIssue
 import com.android.tools.metalava.api.reporter.ApiIssueCategory
 import com.android.tools.metalava.api.reporter.ApiSeverity
 import com.android.tools.metalava.api.reporter.ApiSuppressionMode
+import java.nio.file.Path
+import java.util.Objects
 
 /** Converts this public [ApiSeverity] constant to Metalava's internal [Severity]. */
 fun ApiSeverity.toInternalSeverity(): Severity =
@@ -110,3 +114,65 @@ fun Issues.Issue.toApiIssue(docUrl: String? = null): ApiIssue =
         .setDocUrl(docUrl)
         .setSuppression(suppression.toApiSuppressionMode())
         .build()
+
+/**
+ * Immutable [ApiDiagnostic] snapshot safe to retain or pass across threads after reporting
+ * completes.
+ *
+ * Any [FileLocation] passed as [fileLocation] is eagerly [detached][FileLocation.detached] so
+ * retained diagnostics never pin backing source text, line maps, or AST elements.
+ */
+class DefaultApiDiagnostic(
+    override val issue: ApiIssue,
+    override val effectiveSeverity: ApiSeverity,
+    override val message: String,
+    fileLocation: ApiFileLocation,
+    override val formattedMessage: String,
+) : ApiDiagnostic {
+    override val fileLocation: ApiFileLocation =
+        if (fileLocation is FileLocation) fileLocation.detached() else fileLocation
+
+    override fun equals(other: Any?): Boolean =
+        this === other ||
+            (other is DefaultApiDiagnostic &&
+                issue == other.issue &&
+                effectiveSeverity == other.effectiveSeverity &&
+                message == other.message &&
+                fileLocation == other.fileLocation &&
+                formattedMessage == other.formattedMessage)
+
+    override fun hashCode(): Int =
+        Objects.hash(issue, effectiveSeverity, message, fileLocation, formattedMessage)
+
+    override fun toString(): String = formattedMessage
+}
+
+/**
+ * Converts this internal [Report] into a detached [ApiDiagnostic] using [formattedMessage] and
+ * optional [docUrl].
+ *
+ * @throws IllegalArgumentException if [Report.issue] is `null` or [Report.severity] is
+ *   [Severity.INHERIT].
+ */
+fun Report.toApiDiagnostic(
+    formattedMessage: String,
+    docUrl: String? = null,
+): ApiDiagnostic {
+    val reportIssue =
+        requireNotNull(issue) {
+            "Cannot convert Report without an associated Issues.Issue to ApiDiagnostic: $message"
+        }
+    val location =
+        if (relativePath != null) {
+            FileLocation.createLocation(Path.of(relativePath), line)
+        } else {
+            FileLocation.UNKNOWN
+        }
+    return DefaultApiDiagnostic(
+        issue = reportIssue.toApiIssue(docUrl = docUrl),
+        effectiveSeverity = severity.toApiSeverity(),
+        message = message,
+        fileLocation = location,
+        formattedMessage = formattedMessage,
+    )
+}

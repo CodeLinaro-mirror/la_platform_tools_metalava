@@ -19,6 +19,7 @@ package com.android.tools.metalava.api.signature
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiCodebase
 import com.android.tools.metalava.api.reporter.ApiDiagnostic
+import com.android.tools.metalava.api.reporter.ApiSeverity
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -231,6 +232,12 @@ class SignatureReaderConcurrencyTest {
                 future.get(60, TimeUnit.SECONDS)
             }
             assertEquals(threadCount * iterationsPerThread, sharedDiagnostics.size)
+            for (diagnostic in sharedDiagnostics) {
+                assertEquals("UnqualifiedTypeError", diagnostic.issue.name)
+                assertEquals(ApiSeverity.HIDDEN, diagnostic.effectiveSeverity)
+                assertNotNull(diagnostic.fileLocation.filename)
+                assertTrue(diagnostic.fileLocation.line > 0)
+            }
         } finally {
             executor.shutdownNow()
         }
@@ -266,32 +273,48 @@ class SignatureReaderConcurrencyTest {
     }
 
     /**
-     * Parses a signature with a unique annotation name in a separate stack frame and returns only a
-     * [WeakReference] so no local strong reference prevents garbage collection.
+     * Parses a signature with a unique annotation name in a separate stack frame and returns only
+     * [WeakReference]s to the parsed [ApiCodebase] and its backing signature text so no local
+     * strong reference prevents garbage collection.
      */
-    private fun parseWeakCodebase(index: Int): WeakReference<ApiCodebase> {
+    private fun parseWeakCodebase(
+        index: Int,
+        retainedDiagnostics: MutableList<ApiDiagnostic>? = null,
+    ): List<WeakReference<Any>> {
         val signatureText =
             """
                 // Signature format: 2.0
                 package test.gc {
                   public class Sample$index {
-                    method @test.gc.UniqueAnno$index public String greet();
+                    method @test.gc.UniqueAnno$index public String greet(UnknownGcType$index value);
                   }
                 }
             """
                 .trimIndent()
+        val options =
+            if (retainedDiagnostics == null) {
+                SignatureParseOptions.DEFAULT
+            } else {
+                SignatureParseOptions.builder()
+                    .setDiagnosticHandler(retainedDiagnostics::add)
+                    .build()
+            }
         val codebase =
             SignatureReader.parse(
                 SignatureInput.fromText("gc-$index.txt", signatureText),
-                SignatureParseOptions.DEFAULT,
+                options,
             )
         assertNotNull(codebase.findApiClass("test.gc.Sample$index"))
-        return WeakReference(codebase)
+        return listOf(WeakReference(codebase), WeakReference(signatureText))
     }
 
     @Test
-    fun `repeated parse calls with default options do not retain parsed codebases`() {
-        val references = (0 until 8).map { parseWeakCodebase(it) }
+    fun `repeated parse calls with default options and retained diagnostics do not pin codebases`() {
+        val retainedDiagnostics = mutableListOf<ApiDiagnostic>()
+        val references =
+            (0 until 4).flatMap { parseWeakCodebase(it) } +
+                (4 until 8).flatMap { parseWeakCodebase(it, retainedDiagnostics) }
+        assertEquals(4, retainedDiagnostics.size)
 
         for (attempt in 0 until 20) {
             System.gc()
@@ -309,8 +332,12 @@ class SignatureReaderConcurrencyTest {
         assertEquals(
             0,
             retainedCount,
-            "Expected all parsed ApiCodebase instances to be garbage-collected, but $retainedCount remained strongly reachable",
+            "Expected all parsed ApiCodebase instances and signature texts to be garbage-collected, but $retainedCount remained strongly reachable",
         )
+
+        // Keep retainedDiagnostics strongly reachable across the GC loop so any accidental back-
+        // reference from ApiDiagnostic.fileLocation to LineMap/Codebase would fail the assertion.
+        assertEquals(4, retainedDiagnostics.count { it.fileLocation.line == 4 })
     }
 
     @Test

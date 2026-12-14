@@ -50,6 +50,72 @@ public class ApiReporterJavaCallerTest {
     }
 
     @Test
+    public void testApiDiagnosticJavaAccessors() {
+        ApiIssue issue =
+                ApiIssue.builder(
+                                "UnqualifiedTypeError",
+                                ApiSeverity.HIDDEN,
+                                "Unqualified type appeared in signature file")
+                        .setCategory(ApiIssueCategory.UNKNOWN)
+                        .build();
+        ApiFileLocation location =
+                new ApiFileLocation() {
+                    @Override
+                    public String getFilename() {
+                        return "unqualified.txt";
+                    }
+
+                    @Override
+                    public int getLine() {
+                        return 4;
+                    }
+
+                    @Override
+                    public int getCharacterPosition() {
+                        return 12;
+                    }
+                };
+        ApiDiagnostic diagnostic =
+                new ApiDiagnostic() {
+                    @Override
+                    public ApiIssue getIssue() {
+                        return issue;
+                    }
+
+                    @Override
+                    public ApiSeverity getEffectiveSeverity() {
+                        return ApiSeverity.WARNING;
+                    }
+
+                    @Override
+                    public String getMessage() {
+                        return "Unqualified type 'Foo'";
+                    }
+
+                    @Override
+                    public ApiFileLocation getFileLocation() {
+                        return location;
+                    }
+
+                    @Override
+                    public String getFormattedMessage() {
+                        return "unqualified.txt:4:12: warning: Unqualified type 'Foo' "
+                                + "[UnqualifiedTypeError]";
+                    }
+                };
+
+        assertThat(diagnostic.getIssue()).isSameInstanceAs(issue);
+        assertThat(diagnostic.getIssue().getName()).isEqualTo("UnqualifiedTypeError");
+        assertThat(diagnostic.getEffectiveSeverity()).isSameInstanceAs(ApiSeverity.WARNING);
+        assertThat(diagnostic.getMessage()).isEqualTo("Unqualified type 'Foo'");
+        assertThat(diagnostic.getFileLocation()).isSameInstanceAs(location);
+        assertThat(diagnostic.getFileLocation().getFilename()).isEqualTo("unqualified.txt");
+        assertThat(diagnostic.getFileLocation().getLine()).isEqualTo(4);
+        assertThat(diagnostic.getFileLocation().getCharacterPosition()).isEqualTo(12);
+        assertThat(diagnostic.getFormattedMessage()).contains("[UnqualifiedTypeError]");
+    }
+
+    @Test
     public void testApiIssueBuilderAndConstantsFromJava() {
         ApiIssue issue =
                 ApiIssue.builder(

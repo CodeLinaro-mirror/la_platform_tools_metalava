@@ -34,6 +34,7 @@ import com.android.tools.metalava.api.model.isPublic
 import com.android.tools.metalava.api.model.isStatic
 import com.android.tools.metalava.api.model.isString
 import com.android.tools.metalava.api.reporter.ApiDiagnostic
+import com.android.tools.metalava.api.reporter.ApiSeverity
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -487,11 +488,12 @@ class SignatureReaderEndToEndTest {
             )
         assertNotNull(unqualifiedCodebase.findApiClass("test.recoverable.Sample"))
         val unqualifiedDiag = unqualifiedDiagnostics.single()
-        assertEquals("UnqualifiedTypeError", unqualifiedDiag.issueName)
-        assertEquals("hidden", unqualifiedDiag.severity)
+        assertEquals("UnqualifiedTypeError", unqualifiedDiag.issue.name)
+        assertEquals(ApiSeverity.HIDDEN, unqualifiedDiag.issue.defaultSeverity)
+        assertEquals(ApiSeverity.HIDDEN, unqualifiedDiag.effectiveSeverity)
         assertTrue(unqualifiedDiag.message.contains("UnknownType"))
-        assertEquals("unqualified.txt", unqualifiedDiag.filename)
-        assertEquals(4, unqualifiedDiag.line)
+        assertEquals("unqualified.txt", unqualifiedDiag.fileLocation.filename)
+        assertEquals(4, unqualifiedDiag.fileLocation.line)
         assertTrue(unqualifiedDiag.formattedMessage.contains("unqualified.txt:4:"))
         assertTrue(unqualifiedDiag.formattedMessage.contains("[UnqualifiedTypeError]"))
 
@@ -518,11 +520,11 @@ class SignatureReaderEndToEndTest {
             )
         assertNotNull(nullabilityCodebase.findApiClass("test.recoverable.Sample"))
         val nullabilityDiag = nullabilityDiagnostics.single()
-        assertTrue(nullabilityDiag.issueName.isNotEmpty())
-        assertTrue(nullabilityDiag.severity.isNotEmpty())
+        assertTrue(nullabilityDiag.issue.name.isNotEmpty())
+        assertTrue(nullabilityDiag.effectiveSeverity.name.isNotEmpty())
         assertTrue(nullabilityDiag.message.isNotEmpty())
-        assertEquals("nullability-v2.txt", nullabilityDiag.filename)
-        assertEquals(4, nullabilityDiag.line)
+        assertEquals("nullability-v2.txt", nullabilityDiag.fileLocation.filename)
+        assertEquals(4, nullabilityDiag.fileLocation.line)
         assertTrue(nullabilityDiag.formattedMessage.contains("nullability-v2.txt:4:"))
     }
 

@@ -2,20 +2,16 @@
 package com.android.tools.metalava.api.reporter {
 
   public interface ApiDiagnostic {
-    method @InaccessibleFromKotlin public int getCharacterPosition();
-    method @InaccessibleFromKotlin public String? getFilename();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiSeverity getEffectiveSeverity();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiFileLocation getFileLocation();
     method @InaccessibleFromKotlin public String getFormattedMessage();
-    method @InaccessibleFromKotlin public String getIssueName();
-    method @InaccessibleFromKotlin public int getLine();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiIssue getIssue();
     method @InaccessibleFromKotlin public String getMessage();
-    method @InaccessibleFromKotlin public String getSeverity();
-    property public abstract int characterPosition;
-    property public abstract String? filename;
+    property public abstract com.android.tools.metalava.api.reporter.ApiSeverity effectiveSeverity;
+    property public abstract com.android.tools.metalava.api.reporter.ApiFileLocation fileLocation;
     property public abstract String formattedMessage;
-    property public abstract String issueName;
-    property public abstract int line;
+    property public abstract com.android.tools.metalava.api.reporter.ApiIssue issue;
     property public abstract String message;
-    property public abstract String severity;
   }
 
   public interface ApiFileLocation {

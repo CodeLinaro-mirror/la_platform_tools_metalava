@@ -22,10 +22,11 @@ import com.android.tools.metalava.api.reporter.ApiIssueSet
 import com.android.tools.metalava.api.reporter.ApiSeverity
 import com.android.tools.metalava.api.reporter.ApiSuppressionMode
 import com.google.common.truth.Truth.assertThat
+import java.nio.file.Path
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/** Unit tests for `ApiReporterAdapter` conversions and validation rule parity. */
+/** Unit tests for `ApiReporterAdapter` conversions, [DefaultApiDiagnostic], and rule parity. */
 class ApiReporterAdapterTest {
 
     private object AdapterTestIssues : IssueSet() {
@@ -128,6 +129,111 @@ class ApiReporterAdapterTest {
             assertThat(apiIssue.guidelineUrl).isEqualTo(issue.guidelineUrl)
             assertThat(apiIssue.suppression)
                 .isSameInstanceAs(issue.suppression.toApiSuppressionMode())
+        }
+    }
+
+    @Test
+    fun `DefaultApiDiagnostic detaches live FileLocation subclasses and supports value equality`() {
+        val backingPayload = Any()
+        val liveLocation =
+            object : FileLocation() {
+                @Suppress("unused") val retainedRef: Any = backingPayload
+                override val path: Path = Path.of("src/Sample.java")
+                override val line: Int = 14
+                override val characterPosition: Int = 5
+            }
+        val apiIssue = AdapterTestIssues.PARENT_ERROR.toApiIssue()
+        val diag1 =
+            DefaultApiDiagnostic(
+                issue = apiIssue,
+                effectiveSeverity = ApiSeverity.WARNING,
+                message = "Problem found",
+                fileLocation = liveLocation,
+                formattedMessage = "src/Sample.java:14:5: warning: Problem found [ParentError]",
+            )
+
+        // Live FileLocation subclass must be replaced with a detached FileLocation snapshot that
+        // preserves symmetric equality and hashCode with the original location.
+        assertThat(diag1.fileLocation).isNotSameInstanceAs(liveLocation)
+        assertThat(diag1.fileLocation).isEqualTo(liveLocation)
+        assertThat(liveLocation).isEqualTo(diag1.fileLocation)
+        assertThat(diag1.fileLocation.hashCode()).isEqualTo(liveLocation.hashCode())
+        assertThat(diag1.fileLocation.filename).isEqualTo("src/Sample.java")
+        assertThat(diag1.fileLocation.line).isEqualTo(14)
+        assertThat(diag1.fileLocation.characterPosition).isEqualTo(5)
+        assertThat(diag1.toString())
+            .isEqualTo("src/Sample.java:14:5: warning: Problem found [ParentError]")
+
+        val diag2 =
+            DefaultApiDiagnostic(
+                issue = apiIssue,
+                effectiveSeverity = ApiSeverity.WARNING,
+                message = "Problem found",
+                fileLocation = FileLocation.createLocation(Path.of("src/Sample.java"), 14, 5),
+                formattedMessage = "src/Sample.java:14:5: warning: Problem found [ParentError]",
+            )
+        assertThat(diag1).isEqualTo(diag2)
+        assertThat(diag1.hashCode()).isEqualTo(diag2.hashCode())
+    }
+
+    @Test
+    fun `Report toApiDiagnostic converts valid reports and rejects null issue or INHERIT severity`() {
+        val report =
+            Report(
+                severity = Severity.WARNING_ERROR_WHEN_NEW,
+                relativePath = "api/current.txt",
+                line = 27,
+                message = "Something changed",
+                issue = AdapterTestIssues.CHILD_INHERITED,
+            )
+        val diag =
+            report.toApiDiagnostic(
+                formattedMessage =
+                    "api/current.txt:27: warning: Something changed (ErrorWhenNew) [ChildInherited]",
+                docUrl = "https://example.com/ChildInherited",
+            )
+        assertThat(diag.issue.name).isEqualTo("ChildInherited")
+        assertThat(diag.issue.defaultSeverity).isSameInstanceAs(ApiSeverity.ERROR)
+        assertThat(diag.issue.docUrl).isEqualTo("https://example.com/ChildInherited")
+        assertThat(diag.effectiveSeverity).isSameInstanceAs(ApiSeverity.WARNING_ERROR_WHEN_NEW)
+        assertThat(diag.message).isEqualTo("Something changed")
+        assertThat(diag.fileLocation.filename).isEqualTo("api/current.txt")
+        assertThat(diag.fileLocation.line).isEqualTo(27)
+        assertThat(diag.fileLocation.characterPosition).isEqualTo(0)
+
+        val noPathReport =
+            Report(
+                severity = Severity.INFO,
+                relativePath = null,
+                line = 0,
+                message = "Global note",
+                issue = AdapterTestIssues.PARENT_ERROR,
+            )
+        val noPathDiag = noPathReport.toApiDiagnostic(formattedMessage = "info: Global note")
+        assertThat(noPathDiag.fileLocation).isSameInstanceAs(FileLocation.UNKNOWN)
+        assertThat(noPathDiag.fileLocation.filename).isNull()
+        assertThat(noPathDiag.fileLocation.line).isEqualTo(0)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            Report(
+                    severity = Severity.ERROR,
+                    relativePath = null,
+                    line = 0,
+                    message = "No issue attached",
+                    issue = null,
+                )
+                .toApiDiagnostic(formattedMessage = "error: No issue attached")
+        }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            Report(
+                    severity = Severity.INHERIT,
+                    relativePath = null,
+                    line = 0,
+                    message = "Unresolved severity",
+                    issue = AdapterTestIssues.CHILD_INHERITED,
+                )
+                .toApiDiagnostic(formattedMessage = "inherit: Unresolved severity")
         }
     }
 

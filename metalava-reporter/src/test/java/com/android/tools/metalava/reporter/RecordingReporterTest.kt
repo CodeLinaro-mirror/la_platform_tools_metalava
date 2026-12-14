@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.reporter
 
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
+import com.android.tools.metalava.api.reporter.ApiSeverity
 import java.io.File
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -269,14 +271,12 @@ class RecordingReporterTest {
     }
 
     @Test
-    fun `Test AbstractBasicReporter detaches FileLocation on Report`() {
-        val capturedLocations = mutableListOf<FileLocation>()
-        val capturedSeverities = mutableListOf<Severity>()
+    fun `Test AbstractBasicReporter detaches FileLocation and converts Report to ApiDiagnostic`() {
+        val captured = mutableListOf<ApiDiagnostic>()
         val reporter =
             object : AbstractBasicReporter() {
                 override fun handleReport(report: Report): Boolean {
-                    capturedLocations.add(report.location)
-                    capturedSeverities.add(report.severity)
+                    captured.add(report.toApiDiagnostic())
                     return true
                 }
             }
@@ -297,10 +297,17 @@ class RecordingReporterTest {
             )
         )
 
-        val location = capturedLocations.single()
-        assertNotSame(liveLocation, location)
-        assertEquals(liveLocation, location)
-        assertEquals(location, liveLocation)
-        assertEquals(Severity.WARNING, capturedSeverities.single())
+        val diag = captured.single()
+        assertEquals("ChildError", diag.issue.name)
+        assertEquals(ApiSeverity.ERROR, diag.issue.defaultSeverity)
+        assertEquals(ApiSeverity.WARNING, diag.effectiveSeverity)
+        assertEquals("capped child", diag.message)
+        assertNotSame(liveLocation, diag.fileLocation)
+        assertEquals(liveLocation, diag.fileLocation)
+        assertEquals(diag.fileLocation, liveLocation)
+        assertEquals("src/Foo.java", diag.fileLocation.filename)
+        assertEquals(10, diag.fileLocation.line)
+        assertEquals(3, diag.fileLocation.characterPosition)
+        assertEquals("src/Foo.java:10:3: warning: capped child [ChildError]", diag.formattedMessage)
     }
 }

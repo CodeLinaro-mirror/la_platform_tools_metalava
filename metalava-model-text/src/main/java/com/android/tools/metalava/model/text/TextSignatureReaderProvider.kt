@@ -127,28 +127,7 @@ private class DiagnosticHandlerReporter(
     private val handler: Consumer<ApiDiagnostic>,
 ) : AbstractBasicReporter() {
     override fun handleReport(report: Report): Boolean {
-        handler.accept(
-            DefaultApiDiagnostic(
-                issueName = report.issue.name,
-                severity = report.severity.toString(),
-                message = report.message,
-                filename = report.location.filename,
-                line = report.location.line,
-                characterPosition = report.location.characterPosition,
-                formattedMessage = report.format(),
-            )
-        )
+        handler.accept(report.toApiDiagnostic())
         return true
     }
 }
-
-/** Immutable [ApiDiagnostic] snapshot populated from an [AbstractBasicReporter] report. */
-private class DefaultApiDiagnostic(
-    override val issueName: String,
-    override val severity: String,
-    override val message: String,
-    override val filename: String?,
-    override val line: Int,
-    override val characterPosition: Int,
-    override val formattedMessage: String,
-) : ApiDiagnostic

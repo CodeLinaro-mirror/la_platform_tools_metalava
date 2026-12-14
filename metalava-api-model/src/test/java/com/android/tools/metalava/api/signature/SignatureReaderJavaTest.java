@@ -98,15 +98,15 @@ public class SignatureReaderJavaTest {
         Consumer<ApiDiagnostic> handler =
                 diagnostic ->
                         formatted.add(
-                                diagnostic.getIssueName()
+                                diagnostic.getIssue().getName()
                                         + ":"
-                                        + diagnostic.getSeverity()
+                                        + diagnostic.getEffectiveSeverity().getName()
                                         + ":"
-                                        + diagnostic.getFilename()
+                                        + diagnostic.getFileLocation().getFilename()
                                         + ":"
-                                        + diagnostic.getLine()
+                                        + diagnostic.getFileLocation().getLine()
                                         + ":"
-                                        + diagnostic.getCharacterPosition()
+                                        + diagnostic.getFileLocation().getCharacterPosition()
                                         + ":"
                                         + diagnostic.getMessage()
                                         + ":"

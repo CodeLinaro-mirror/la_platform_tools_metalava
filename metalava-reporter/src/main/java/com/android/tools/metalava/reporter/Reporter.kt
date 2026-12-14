@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.reporter
 
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import java.io.File
 import java.io.PrintWriter
 import java.io.Writer
@@ -217,6 +218,16 @@ abstract class AbstractBasicReporter(
         this.append(issue.name)
         this.append("]")
     }
+
+    /** Converts this [Report] into a detached public [ApiDiagnostic]. */
+    protected fun Report.toApiDiagnostic(docUrl: String? = null): ApiDiagnostic =
+        DefaultApiDiagnostic(
+            issue = issue.toApiIssue(docUrl = docUrl),
+            effectiveSeverity = severity.toApiSeverity(),
+            message = message,
+            fileLocation = location,
+            formattedMessage = format(),
+        )
 
     /** Handle a [Report]. */
     protected abstract fun handleReport(report: Report): Boolean
