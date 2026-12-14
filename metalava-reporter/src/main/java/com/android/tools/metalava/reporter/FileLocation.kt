@@ -47,6 +47,13 @@ abstract class FileLocation {
     open val characterPosition: Int
         get() = -1
 
+    /**
+     * Returns a detached [FileLocation] snapshot holding only its resolved [path], [line], and
+     * [characterPosition], without retaining references to backing source text, line maps, or AST
+     * elements.
+     */
+    open fun detached(): FileLocation = FixedFileLocation(path, line, characterPosition)
+
     /** The optional [BaselineKey] for the [path]. */
     open val baselineKey: BaselineKey?
         get() = path?.let { BaselineKey.forPath(it) }
@@ -131,14 +138,12 @@ abstract class FileLocation {
         }
 
     /** A fixed location, known at construction time. */
-    private data class FixedFileLocation(
+    private class FixedFileLocation(
         override val path: Path?,
         override val line: Int = 0,
         override val characterPosition: Int = 0,
     ) : FileLocation() {
-        // Delegate to the super class as otherwise this would be replaced with a version generated
-        // for the data class.
-        override fun toString() = super.toString()
+        override fun detached(): FileLocation = this
     }
 
     companion object {
