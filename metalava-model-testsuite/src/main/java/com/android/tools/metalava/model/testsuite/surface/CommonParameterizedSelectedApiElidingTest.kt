@@ -1302,6 +1302,177 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                     expectedLegacyNo = expectedLegacy,
                 )
             }
+
+            buildTests(
+                name = "javadoc deprecated override of non-deprecated method",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public class Parent {
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class Child extends Parent {
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public void foo() {}
+
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public String toString() { return ""; }
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "public",
+
+                    // TODO(b/319838410): Neither Child.foo() nor Child.toString() should be
+                    // elidable because both are deprecated via Javadoc while their overridden
+                    // super methods are not.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.pkg.Parent
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Parent()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.foo()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.Child
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Child()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.foo()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
+                                method test.pkg.Child.toString()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "javadoc deprecated override of deprecated method",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public class Parent {
+                                    @Deprecated
+                                    public void annotationDeprecated() {}
+
+                                    /** @deprecated Use something else. */
+                                    public void javadocDeprecated() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class Child extends Parent {
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public void annotationDeprecated() {}
+
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public void javadocDeprecated() {}
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "public",
+
+                    // TODO(b/319838410): Both Child.annotationDeprecated() and
+                    // Child.javadocDeprecated() should be elidable because both override already
+                    // deprecated super methods.
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.pkg.Parent
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Parent()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.annotationDeprecated()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.javadocDeprecated()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.Child
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Child()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.annotationDeprecated()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.javadocDeprecated()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "javadoc deprecated override in javadoc deprecated class",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public class Parent {
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                /** @deprecated Use something else. */
+                                public class Child extends Parent {
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "public",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.pkg.Parent
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Parent()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.foo()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.Child
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Child()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.foo()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
         }
 
         /**

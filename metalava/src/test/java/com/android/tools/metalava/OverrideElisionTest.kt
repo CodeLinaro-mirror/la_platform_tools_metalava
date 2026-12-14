@@ -1297,4 +1297,92 @@ class OverrideElisionTest : DriverTest() {
                 """,
         )
     }
+
+    @Test
+    fun `Retains Javadoc-only deprecated overrides of non-deprecated methods and elides duplicate deprecated overrides`() {
+        checkOverrideElision(
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Parent {
+                                public Parent() {}
+                                public void active() {}
+
+                                /** @deprecated Use something else. */
+                                @Deprecated
+                                public void annotationDeprecated() {}
+
+                                /** @deprecated Use something else. */
+                                public void javadocDeprecated() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Child extends Parent {
+                                public Child() {}
+
+                                /** @deprecated Use something else. */
+                                @Override
+                                public void active() {}
+
+                                /** @deprecated Use something else. */
+                                @Override
+                                public void annotationDeprecated() {}
+
+                                /** @deprecated Use something else. */
+                                @Override
+                                public void javadocDeprecated() {}
+
+                                /** @deprecated Use something else. */
+                                @Override
+                                public String toString() { return ""; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @deprecated Use something else. */
+                            public class DeprecatedChild extends Parent {
+                                public DeprecatedChild() {}
+
+                                /** @deprecated Use something else. */
+                                @Override
+                                public void active() {}
+                            }
+                        """
+                    ),
+                ),
+            // TODO(b/319838410): Child should retain active() and toString() (newly deprecated via
+            // Javadoc) and elide annotationDeprecated() and javadocDeprecated() (already deprecated
+            // in Parent).
+            expectedApiSignature =
+                """
+                    package test.pkg {
+                      public class Child extends test.pkg.Parent {
+                        ctor public Child();
+                        method @Deprecated public void annotationDeprecated();
+                        method @Deprecated public void javadocDeprecated();
+                      }
+                      @Deprecated public class DeprecatedChild extends test.pkg.Parent {
+                        ctor @Deprecated public DeprecatedChild();
+                      }
+                      public class Parent {
+                        ctor public Parent();
+                        method public void active();
+                        method @Deprecated public void annotationDeprecated();
+                        method @Deprecated public void javadocDeprecated();
+                      }
+                    }
+                """,
+        )
+    }
 }
