@@ -232,17 +232,23 @@ class ApiModelTest {
     }
 
     @Test
-    fun `ApiClassHeader exposes fileLocation`() {
+    fun `ApiItem and ApiClassHeader expose fileLocation`() {
+        val pkgLocation = FakeApiFileLocation("Sample.java", line = 1, characterPosition = 1)
         val classLocation = FakeApiFileLocation("Sample.java", line = 3, characterPosition = 1)
-        val pkg = FakeApiPackage("test.pkg")
+        val fieldLocation = FakeApiFileLocation("Sample.java", line = 4, characterPosition = 5)
+        val pkg = FakeApiPackage("test.pkg", fileLocation = pkgLocation)
         val cls = FakeApiClass("test.pkg.Sample", pkg, fileLocation = classLocation)
+        val field = FakeApiField("COUNT", cls, FakeApiType("int"), fileLocation = fieldLocation)
 
         val header: ApiClassHeader = cls
+        val item: ApiItem = field
+        assertThat(pkg.fileLocation).isSameInstanceAs(pkgLocation)
         assertThat(header.fileLocation).isSameInstanceAs(classLocation)
         assertThat(cls.fileLocation).isSameInstanceAs(classLocation)
-        assertThat(header.fileLocation.filename).isEqualTo("Sample.java")
-        assertThat(header.fileLocation.line).isEqualTo(3)
-        assertThat(header.fileLocation.characterPosition).isEqualTo(1)
+        assertThat(item.fileLocation).isSameInstanceAs(fieldLocation)
+        assertThat(item.fileLocation.filename).isEqualTo("Sample.java")
+        assertThat(item.fileLocation.line).isEqualTo(4)
+        assertThat(item.fileLocation.characterPosition).isEqualTo(5)
     }
 }
 
@@ -274,9 +280,12 @@ internal class FakeApiAnnotation(
         explicitAttributes[name] ?: defaultAttributes[name]
 }
 
-internal class FakeApiPackage(
+internal class FakeApiPackage
+@JvmOverloads
+constructor(
     override val qualifiedName: String,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
+    override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
 ) : ApiPackage {
     val classes = mutableListOf<ApiClass>()
     val typeAliases = mutableListOf<ApiTypeAlias>()
@@ -292,7 +301,9 @@ internal class FakeApiPackage(
     override val itemDescription: String = "package $qualifiedName"
 }
 
-internal class FakeApiTypeAlias(
+internal class FakeApiTypeAlias
+@JvmOverloads
+constructor(
     override val qualifiedName: String,
     override val containingPackage: ApiPackage,
     override val aliasedType: ApiType,
@@ -300,6 +311,7 @@ internal class FakeApiTypeAlias(
     override val containingClass: ApiClass? = null,
     override val hasTypeParameters: Boolean = false,
     override val supportedTargetLanguages: Set<ApiTargetLanguage> = setOf(ApiTargetLanguage.KOTLIN),
+    override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
 ) : ApiTypeAlias {
     override val simpleName: String = qualifiedName.substringAfterLast('.')
     override val fullName: String =
@@ -352,7 +364,9 @@ constructor(
     override val permitTypes: List<ApiClassType> = emptyList()
 }
 
-internal class FakeApiProperty(
+internal class FakeApiProperty
+@JvmOverloads
+constructor(
     override val name: String,
     override val containingClass: ApiClass,
     override val type: ApiType,
@@ -364,6 +378,7 @@ internal class FakeApiProperty(
     override val contextParameters: List<ApiParameter> = emptyList(),
     override val propertySetterVisibility: ApiVisibility? = null,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
+    override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
 ) : ApiProperty {
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
@@ -372,13 +387,16 @@ internal class FakeApiProperty(
     override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
-internal class FakeApiField(
+internal class FakeApiField
+@JvmOverloads
+constructor(
     override val name: String,
     override val containingClass: ApiClass,
     override val type: ApiType,
     override val constantValue: ApiValue? = null,
     override val isEnumConstant: Boolean = false,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
+    override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
 ) : ApiField {
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
@@ -388,7 +406,9 @@ internal class FakeApiField(
     override var owningProperty: ApiProperty? = null
 }
 
-internal class FakeApiMethod(
+internal class FakeApiMethod
+@JvmOverloads
+constructor(
     override val name: String,
     override val containingClass: ApiClass,
     override val returnType: ApiType,
@@ -396,6 +416,7 @@ internal class FakeApiMethod(
     override val throwsTypes: List<ApiType> = emptyList(),
     override val hasTypeParameters: Boolean = false,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
+    override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
 ) : ApiMethod {
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
@@ -407,12 +428,15 @@ internal class FakeApiMethod(
     override var owningProperty: ApiProperty? = null
 }
 
-internal class FakeApiConstructor(
+internal class FakeApiConstructor
+@JvmOverloads
+constructor(
     override val containingClass: ApiClass,
     override val returnType: ApiClassType,
     override val parameters: List<ApiParameter> = emptyList(),
     override val throwsTypes: List<ApiType> = emptyList(),
     override val modifiers: ApiModifiers = FakeApiModifiers(),
+    override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
 ) : ApiConstructor {
     override val name: String = containingClass.simpleName
     override val parent: ApiItem = containingClass
@@ -423,11 +447,14 @@ internal class FakeApiConstructor(
     override val typeParameters: List<ApiTypeParameter> = emptyList()
 }
 
-internal class FakeApiParameter(
+internal class FakeApiParameter
+@JvmOverloads
+constructor(
     override val name: String,
     override val type: ApiType,
     override val parent: ApiCallable,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
+    override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
 ) : ApiParameter {
     override val containingClass: ApiClass = parent.containingClass
     override val containingPackage: ApiPackage = parent.containingClass.containingPackage

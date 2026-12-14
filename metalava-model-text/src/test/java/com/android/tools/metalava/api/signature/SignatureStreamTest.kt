@@ -549,6 +549,12 @@ class SignatureStreamTest {
         assertEquals(eager.fullName, streamed.fullName, "$ctx fullName")
         assertEquals(eager.simpleName, streamed.simpleName, "$ctx simpleName")
         assertEquals(eager.kind, streamed.kind, "$ctx kind")
+        assertEquals(eager.fileLocation.line, streamed.fileLocation.line, "$ctx fileLocation.line")
+        assertEquals(
+            eager.containingPackage.fileLocation.line,
+            streamed.containingPackage.fileLocation.line,
+            "$ctx containingPackage.fileLocation.line",
+        )
         assertEquals(eager.jvmInternalName, streamed.jvmInternalName, "$ctx jvmInternalName")
         assertEquals(eager.hasTypeParameters, streamed.hasTypeParameters, "$ctx hasTypeParameters")
         assertTypeParametersParity(ctx, eager.typeParameters, streamed.typeParameters)
@@ -609,6 +615,7 @@ class SignatureStreamTest {
         for ((ef, sf) in eager.fields.zip(streamed.fields)) {
             val fctx = "$ctx.${ef.name}"
             assertEquals(ef.name, sf.name, "$fctx name")
+            assertEquals(ef.fileLocation.line, sf.fileLocation.line, "$fctx fileLocation.line")
             assertEquals(
                 ef.supportedTargetLanguages,
                 sf.supportedTargetLanguages,
@@ -685,6 +692,7 @@ class SignatureStreamTest {
         syntheticNullability: Set<String>,
     ) {
         assertEquals(eager.name, streamed.name, "$ctx name")
+        assertEquals(eager.fileLocation.line, streamed.fileLocation.line, "$ctx fileLocation.line")
         assertEquals(
             eager.supportedTargetLanguages,
             streamed.supportedTargetLanguages,
@@ -704,6 +712,11 @@ class SignatureStreamTest {
         assertEquals(eager.parameters.size, streamed.parameters.size, "$ctx param count")
         for ((ep, sp) in eager.parameters.zip(streamed.parameters)) {
             assertEquals(ep.name, sp.name, "$ctx param name")
+            assertEquals(
+                ep.fileLocation.line,
+                sp.fileLocation.line,
+                "$ctx param ${ep.name} fileLocation.line",
+            )
             assertEquals(
                 ep.modifiers.modifiers,
                 sp.modifiers.modifiers,

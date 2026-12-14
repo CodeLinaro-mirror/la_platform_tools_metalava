@@ -35,6 +35,7 @@ import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiTypeParameter
 import com.android.tools.metalava.api.model.ApiValue
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
@@ -61,7 +62,7 @@ import com.android.tools.metalava.reporter.FileLocation
 internal class ParsedPackageStub(
     override val qualifiedName: String,
     override val modifiers: ApiModifiers,
-    val fileLocation: FileLocation = FileLocation.UNKNOWN,
+    override val fileLocation: FileLocation = FileLocation.UNKNOWN,
 ) : ApiPackage {
     override val allClasses: List<ApiClass> = emptyList()
     override val allTypeAliases: List<ApiTypeAlias> = emptyList()
@@ -375,6 +376,9 @@ internal class ParsedStreamingParameter(
     override val parent: ApiCallable
         get() = owner
 
+    override val fileLocation: ApiFileLocation
+        get() = owner.fileLocation
+
     override val containingClass: ApiClass
         get() = owner.containingClass
 
@@ -454,7 +458,7 @@ internal class ParsedConstructor(
 
     /** Whether this constructor carried the synthetic `@ForRemoval` marker. */
     val isForRemoval: Boolean,
-    val fileLocation: FileLocation = FileLocation.UNKNOWN,
+    override val fileLocation: FileLocation = FileLocation.UNKNOWN,
 ) : ApiConstructor {
     /** Enclosing class that owns this constructor, bound when [ParsedClass] is constructed. */
     private lateinit var owner: ParsedClass
@@ -531,7 +535,7 @@ internal class ParsedMethod(
 
     /** Whether this method carried the synthetic `@ForRemoval` marker. */
     val isForRemoval: Boolean,
-    val fileLocation: FileLocation = FileLocation.UNKNOWN,
+    override val fileLocation: FileLocation = FileLocation.UNKNOWN,
 ) : ApiMethod {
     /** Enclosing class that owns this method, bound when [ParsedClass] is constructed. */
     private lateinit var owner: ParsedClass
@@ -608,7 +612,7 @@ internal class ParsedField(
 
     /** Whether this field carried the synthetic `@ForRemoval` marker. */
     val isForRemoval: Boolean,
-    val fileLocation: FileLocation = FileLocation.UNKNOWN,
+    override val fileLocation: FileLocation = FileLocation.UNKNOWN,
 ) : ApiField {
     /** Enclosing class that owns this field, bound when [ParsedClass] is constructed. */
     private lateinit var owner: ParsedClass

@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.api.model
 
+import com.android.tools.metalava.api.reporter.ApiFileLocation
+
 /**
  * Common read-only base interface for every API declaration (package, class, typealias, member,
  * parameter).
@@ -23,6 +25,9 @@ package com.android.tools.metalava.api.model
 interface ApiItem {
     /** Modifiers, visibility, and annotations applied to this item. */
     val modifiers: ApiModifiers
+
+    /** Source or signature file location of this declaration. */
+    val fileLocation: ApiFileLocation
 
     /** Enclosing declaration of this item, or `null` for root packages. */
     val parent: ApiItem?

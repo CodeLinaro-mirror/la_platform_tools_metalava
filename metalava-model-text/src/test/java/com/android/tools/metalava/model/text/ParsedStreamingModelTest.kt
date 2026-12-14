@@ -725,7 +725,7 @@ class ParsedStreamingModelTest {
     }
 
     @Test
-    fun `ParsedStreamingModel tracks detached fileLocation on package, header, class, and members`() {
+    fun `ParsedStreamingModel exposes detached fileLocation on package, header, class, members, and parameters`() {
         val parsed =
             parseSingleClass(
                 """
@@ -739,8 +739,8 @@ class ParsedStreamingModelTest {
                 """
             )
 
-        assertEquals("test.txt", parsed.header.packageStub.fileLocation.filename)
-        assertEquals(1, parsed.header.packageStub.fileLocation.line)
+        assertEquals("test.txt", parsed.containingPackage.fileLocation.filename)
+        assertEquals(1, parsed.containingPackage.fileLocation.line)
 
         assertEquals("test.txt", parsed.header.fileLocation.filename)
         assertEquals(2, parsed.header.fileLocation.line)
@@ -749,11 +749,13 @@ class ParsedStreamingModelTest {
         val ctor = parsed.constructors.single()
         assertEquals("test.txt", ctor.fileLocation.filename)
         assertEquals(3, ctor.fileLocation.line)
+        assertEquals(3, ctor.parameters.single().fileLocation.line)
         assertEquals(3, ctor.copyUnbound().fileLocation.line)
 
         val method = parsed.methods.single()
         assertEquals("test.txt", method.fileLocation.filename)
         assertEquals(4, method.fileLocation.line)
+        assertEquals(4, method.parameters.single().fileLocation.line)
         assertEquals(4, method.copyUnbound().fileLocation.line)
 
         val field = parsed.fields.single()

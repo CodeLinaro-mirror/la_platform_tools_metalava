@@ -134,6 +134,14 @@ class CommonApiModelTest : BaseModelTest() {
             val outerClassItem = codebase.assertClass("test.pkg.Outer")
             val apiOuter: ApiClass = assertNotNull(apiCodebase.findApiClass("test.pkg.Outer"))
             assertSame(outerClassItem, apiOuter)
+            assertEquals(outerClassItem.fileLocation, apiOuter.fileLocation)
+            assertNotNull(apiOuter.fileLocation.filename)
+            if (inputFormat == InputFormat.SIGNATURE) {
+                assertEquals(2, apiOuter.containingPackage?.fileLocation?.line)
+                assertEquals(11, apiOuter.fileLocation.line)
+            } else {
+                assertEquals(7, apiOuter.fileLocation.line)
+            }
             assertNull(apiCodebase.findApiClass("java.lang.Exception"))
             assertEquals("test.pkg.Outer", apiOuter.qualifiedName)
             assertEquals("Outer", apiOuter.simpleName)
@@ -160,6 +168,10 @@ class CommonApiModelTest : BaseModelTest() {
             assertSame(apiOuter, apiInner.containingClass)
             assertSame(apiOuter, apiInner.parent)
             assertFalse(apiInner.hasTypeParameters)
+            assertEquals(
+                if (inputFormat == InputFormat.SIGNATURE) 16 else 17,
+                apiInner.fileLocation.line,
+            )
 
             val apiColor = assertNotNull(apiCodebase.findApiClass("test.pkg.Color"))
             assertEquals(ApiClassKind.ENUM, apiColor.kind)
@@ -168,8 +180,16 @@ class CommonApiModelTest : BaseModelTest() {
 
             val ctor = apiOuter.constructors.single()
             assertEquals("test.pkg.Outer", ctor.returnType.toErasedTypeString())
+            assertEquals(
+                if (inputFormat == InputFormat.SIGNATURE) 12 else 11,
+                ctor.fileLocation.line,
+            )
             val ctorParam = ctor.parameters.single()
             assertEquals("args", ctorParam.name)
+            assertEquals(
+                if (inputFormat == InputFormat.SIGNATURE) 12 else 11,
+                ctorParam.fileLocation.line,
+            )
             // Formal parameters carry no explicit visibility modifier and default to
             // PACKAGE_PRIVATE across providers; accessing visibility must not fail.
             assertEquals(ApiVisibility.PACKAGE_PRIVATE, ctorParam.modifiers.visibility)
@@ -183,6 +203,7 @@ class CommonApiModelTest : BaseModelTest() {
             )
 
             val transformMethod = apiOuter.methods.single { it.name == "transform" }
+            assertEquals(13, transformMethod.fileLocation.line)
             assertTrue(transformMethod.hasTypeParameters)
             assertEquals(listOf("U"), transformMethod.typeParameters.map { it.name })
             val returnClassType = assertIs<ApiClassType>(transformMethod.returnType)
@@ -192,6 +213,10 @@ class CommonApiModelTest : BaseModelTest() {
 
             val flagField = assertNotNull(apiOuter.findField("FLAG_NAME"))
             assertFalse(flagField.isEnumConstant)
+            assertEquals(
+                if (inputFormat == InputFormat.SIGNATURE) 14 else 9,
+                flagField.fileLocation.line,
+            )
             assertEquals(
                 setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE),
                 flagField.supportedTargetLanguages,
@@ -356,6 +381,11 @@ class CommonApiModelTest : BaseModelTest() {
             assertNull(stringAlias.containingClass)
             assertSame(pkg, stringAlias.parent)
             assertEquals("typealias test.pkg.StringAlias", stringAlias.itemDescription)
+            assertNotNull(stringAlias.fileLocation.filename)
+            assertEquals(
+                if (inputFormat == InputFormat.SIGNATURE) 7 else 5,
+                stringAlias.fileLocation.line,
+            )
 
             val genericAlias = assertNotNull(apiCodebase.findApiTypeAlias("test.pkg.GenericAlias"))
             assertTrue(genericAlias.hasTypeParameters)
@@ -437,6 +467,11 @@ class CommonApiModelTest : BaseModelTest() {
 
             val label = byName.getValue("label")
             assertEquals("java.lang.String", label.type.toErasedTypeString())
+            assertNotNull(label.fileLocation.filename)
+            assertEquals(
+                if (inputFormat == InputFormat.SIGNATURE) 14 else 3,
+                label.fileLocation.line,
+            )
             assertEquals(setOf(ApiTargetLanguage.KOTLIN), label.supportedTargetLanguages)
             assertNull(label.setter)
             assertNull(label.receiver)

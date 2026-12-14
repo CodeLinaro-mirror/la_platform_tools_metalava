@@ -1211,6 +1211,7 @@ class DocPluginIntegrationTest : DriverTest() {
                     ) { _, _, _ ->
                         throw UnsupportedOperationException()
                     } as ApiModifiers
+                override val fileLocation = com.android.tools.metalava.reporter.FileLocation.UNKNOWN
                 override val parent: ApiItem? = null
                 override val containingClass: ApiClass? = null
                 override val containingPackage: ApiPackage? = null
@@ -2836,6 +2837,118 @@ class DocPluginIntegrationTest : DriverTest() {
 
         assertThat(boundNames).containsExactly("test.pkg.MyAlias")
         assertThat(recordingReporter.issues).contains("Attribute 'cls' is invalid")
+    }
+
+    @Test
+    fun `compiled JAR plugin can read ApiItem fileLocation through isolated ClassLoader`() {
+        requirePluginLoadingSupported()
+        val pluginJar =
+            compilePluginJar(
+                jarName = "location-doc-plugin.jar",
+                sources =
+                    mapOf(
+                        "test/plugin/LocationDocPlugin.java" to
+                            """
+                                package test.plugin;
+
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin;
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocSession;
+                                import com.android.tools.metalava.api.docplugin.DocLookupContext;
+                                import com.android.tools.metalava.api.docplugin.DocOutputSink;
+                                import com.android.tools.metalava.api.docplugin.DocPlacement;
+                                import com.android.tools.metalava.api.docplugin.DocPluginInitContext;
+                                import com.android.tools.metalava.api.docplugin.DocPluginSpi;
+                                import com.android.tools.metalava.api.model.ApiAnnotation;
+                                import com.android.tools.metalava.api.model.ApiItem;
+                                import com.android.tools.metalava.api.reporter.ApiFileLocation;
+                                import java.util.Collections;
+                                import java.util.Set;
+
+                                public final class LocationDocPlugin implements AnnotationDocPlugin {
+                                    @Override
+                                    public String getId() {
+                                        return "test.location";
+                                    }
+
+                                    @Override
+                                    public int getSpiVersion() {
+                                        return DocPluginSpi.SPI_VERSION;
+                                    }
+
+                                    @Override
+                                    public Set<String> getSupportedAnnotations() {
+                                        return Collections.singleton("test.pkg.Locate");
+                                    }
+
+                                    @Override
+                                    public AnnotationDocSession createSession(DocPluginInitContext context) {
+                                        return new AnnotationDocSession() {
+                                            @Override
+                                            public void process(
+                                                    ApiAnnotation annotation,
+                                                    ApiItem target,
+                                                    DocLookupContext lookup,
+                                                    DocOutputSink sink) {
+                                                ApiFileLocation loc = target.getFileLocation();
+                                                String file = loc.getFilename();
+                                                String base =
+                                                        file == null
+                                                                ? "unknown"
+                                                                : file.substring(file.lastIndexOf('/') + 1);
+                                                sink.append(
+                                                        "Declared at " + base + ":" + loc.getLine(),
+                                                        DocPlacement.MAIN);
+                                            }
+                                        };
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                    ),
+                serviceProviders = listOf("test.plugin.LocationDocPlugin"),
+            )
+
+        check(
+            extraArguments = arrayOf(ARG_DOC_PLUGIN, pluginJar.path),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface Locate {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            @Locate
+                            public class Sample {
+                                @Locate
+                                public void action() {}
+                            }
+                        """
+                    ),
+                ),
+            docStubs = true,
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            /** Declared at Sample.java:4 */
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class Sample {
+                            public Sample() { throw new RuntimeException("Stub!"); }
+                            /** Declared at Sample.java:6 */
+                            public void action() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
+        )
     }
 
     /** Compiles [sources] into a real test plugin JAR under [temporaryFolder]. */

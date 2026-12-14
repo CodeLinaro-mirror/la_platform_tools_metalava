@@ -24,6 +24,7 @@ import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiTypeParameter
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 
 /**
  * Adapts an internal [ClassItem] with [ClassKind.TYPEALIAS] to the public [ApiTypeAlias] interface.
@@ -42,6 +43,9 @@ internal class ClassItemTypeAliasAdapter(
 
     override val modifiers: ApiModifiers
         get() = delegate.modifiers
+
+    override val fileLocation: ApiFileLocation
+        get() = delegate.fileLocation
 
     override val parent: ApiItem?
         get() = delegate.parent

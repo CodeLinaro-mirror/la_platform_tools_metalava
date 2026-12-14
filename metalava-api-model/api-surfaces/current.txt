@@ -154,11 +154,13 @@ package com.android.tools.metalava.api.model {
   public interface ApiItem {
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClass? getContainingClass();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiPackage? getContainingPackage();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiFileLocation getFileLocation();
     method @InaccessibleFromKotlin public String getItemDescription();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiModifiers getModifiers();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiItem? getParent();
     property public abstract com.android.tools.metalava.api.model.ApiClass? containingClass;
     property public abstract com.android.tools.metalava.api.model.ApiPackage? containingPackage;
+    property public abstract com.android.tools.metalava.api.reporter.ApiFileLocation fileLocation;
     property public abstract String itemDescription;
     property public abstract com.android.tools.metalava.api.model.ApiModifiers modifiers;
     property public abstract com.android.tools.metalava.api.model.ApiItem? parent;

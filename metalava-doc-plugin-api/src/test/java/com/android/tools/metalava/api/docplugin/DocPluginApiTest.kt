@@ -24,6 +24,7 @@ import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.lang.reflect.Proxy
@@ -258,6 +259,12 @@ class DocPluginApiTest {
                 ) { _, _, _ ->
                     throw UnsupportedOperationException()
                 } as ApiModifiers
+            override val fileLocation: ApiFileLocation =
+                object : ApiFileLocation {
+                    override val filename: String? = null
+                    override val line: Int = 0
+                    override val characterPosition: Int = 0
+                }
             override val parent: ApiItem? = null
             override val containingClass: ApiClass? = null
             override val containingPackage: ApiPackage? = null
