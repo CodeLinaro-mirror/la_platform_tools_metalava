@@ -23,6 +23,7 @@ plugins {
 dependencies {
     api(project(":metalava-doc-plugin-api"))
     compileOnlyApi(project(":metalava-api-model"))
+    compileOnlyApi(project(":metalava-api-reporter"))
 
     implementation(project(":metalava"))
     implementation(project(":metalava-model"))

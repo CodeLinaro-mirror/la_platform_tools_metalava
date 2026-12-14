@@ -28,7 +28,13 @@ import com.android.tools.metalava.api.docplugin.DocPluginSpi;
 import com.android.tools.metalava.api.model.ApiAnnotation;
 import com.android.tools.metalava.api.model.ApiItem;
 import com.android.tools.metalava.api.model.ApiValue;
+import com.android.tools.metalava.api.reporter.ApiDiagnostic;
+import com.android.tools.metalava.api.reporter.ApiIssue;
+import com.android.tools.metalava.api.reporter.ApiIssueCategory;
+import com.android.tools.metalava.api.reporter.ApiIssueProvider;
+import com.android.tools.metalava.api.reporter.ApiSeverity;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import org.junit.Test;
 
@@ -119,7 +125,82 @@ public class DocPluginTestFixtureJavaTest {
 
         assertThat(result.getExitCode()).isEqualTo(0);
         assertThat(result.getIssues()).isEmpty();
+        assertThat(result.getDiagnostics()).isEmpty();
         assertThat(result.stubFor("test.pkg.Sample"))
                 .contains("requires [signature|privileged]");
+    }
+
+    @Test
+    public void javaBuilderCapturesStructuredDiagnostics() {
+        ApiIssue customIssue =
+                ApiIssue.builder("JavaCustomDocIssue", ApiSeverity.WARNING, "Java custom issue")
+                        .setCategory(ApiIssueCategory.DOCUMENTATION)
+                        .setDocUrl("https://java-plugin.example.com/JavaCustomDocIssue")
+                        .build();
+        AnnotationDocPlugin plugin =
+                new AnnotationDocPlugin() {
+                    @Override
+                    public String getId() {
+                        return "test.java.diag";
+                    }
+
+                    @Override
+                    public int getSpiVersion() {
+                        return DocPluginSpi.SPI_VERSION;
+                    }
+
+                    @Override
+                    public Set<String> getSupportedAnnotations() {
+                        return Collections.singleton("test.pkg.Flag");
+                    }
+
+                    @Override
+                    public ApiIssueProvider getIssueProvider() {
+                        return new ApiIssueProvider() {
+                            @Override
+                            public List<ApiIssue> getIssues() {
+                                return Collections.singletonList(customIssue);
+                            }
+                        };
+                    }
+
+                    @Override
+                    public AnnotationDocSession createSession(DocPluginInitContext context) {
+                        return new AnnotationDocSession() {
+                            @Override
+                            public void process(
+                                    ApiAnnotation annotation,
+                                    ApiItem target,
+                                    DocLookupContext lookup,
+                                    DocOutputSink sink) {
+                                lookup.report(customIssue, target, "java diagnostic body");
+                            }
+                        };
+                    }
+                };
+
+        DocPluginTestResult result =
+                DocPluginTestFixture.builder()
+                        .plugin(plugin)
+                        .sources(
+                                DocPluginTestSource.java(
+                                        "package test.pkg;\n"
+                                                + "/** @hide */\n"
+                                                + "public @interface Flag {}\n"),
+                                DocPluginTestSource.java(
+                                        "package test.pkg;\n"
+                                                + "@Flag\n"
+                                                + "public class Sample {}\n"))
+                        .run();
+
+        assertThat(result.getExitCode()).isEqualTo(0);
+        assertThat(result.getDiagnostics()).hasSize(1);
+        ApiDiagnostic diag = result.getDiagnostics().get(0);
+        assertThat(diag.getIssue().getName()).isEqualTo("JavaCustomDocIssue");
+        assertThat(diag.getIssue().getDocUrl())
+                .isEqualTo("https://java-plugin.example.com/JavaCustomDocIssue");
+        assertThat(diag.getEffectiveSeverity()).isEqualTo(ApiSeverity.WARNING);
+        assertThat(diag.getMessage()).isEqualTo("java diagnostic body");
+        assertThat(diag.getFileLocation().getLine()).isEqualTo(3);
     }
 }

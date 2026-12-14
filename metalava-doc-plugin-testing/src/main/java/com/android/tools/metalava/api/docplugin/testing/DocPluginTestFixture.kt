@@ -25,6 +25,7 @@ import com.android.tools.metalava.ARG_DOC_STUBS
 import com.android.tools.metalava.ARG_MANIFEST
 import com.android.tools.metalava.Driver
 import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import com.android.tools.metalava.cli.common.ARG_CLASS_PATH
 import com.android.tools.metalava.cli.common.ARG_JDK_HOME
 import com.android.tools.metalava.cli.common.ARG_SOURCE_PATH
@@ -33,8 +34,10 @@ import com.android.tools.metalava.cli.common.TestEnvironment
 import com.android.tools.metalava.cli.compatibility.ARG_CHECK_COMPATIBILITY_API_RELEASED
 import com.android.tools.metalava.model.ModelOptions
 import com.android.tools.metalava.model.source.SourceModelProvider
+import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.ReporterEnvironment
 import com.android.tools.metalava.reporter.Severity
+import com.android.tools.metalava.reporter.toApiDiagnostic
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -300,6 +303,7 @@ class DocPluginTestFixture private constructor() {
             val stdoutBuffer = StringWriter()
             val stderrBuffer = StringWriter()
             val recordedIssues = mutableListOf<String>()
+            val recordedDiagnostics = mutableListOf<ApiDiagnostic>()
             val rootPath = workDir.toPath().toAbsolutePath().normalize()
 
             val reporterEnvironment =
@@ -308,6 +312,18 @@ class DocPluginTestFixture private constructor() {
 
                     override fun printReport(message: String, severity: Severity) {
                         recordedIssues.add(message.trim())
+                    }
+
+                    override fun printReport(
+                        report: Report,
+                        formattedMessage: String,
+                        docUrl: String?,
+                    ) {
+                        val trimmed = formattedMessage.trim()
+                        recordedIssues.add(trimmed)
+                        if (report.issue != null) {
+                            recordedDiagnostics.add(report.toApiDiagnostic(trimmed, docUrl))
+                        }
                     }
                 }
 
@@ -346,6 +362,7 @@ class DocPluginTestFixture private constructor() {
                 stdout = stdoutBuffer.toString(),
                 stderr = stderrBuffer.toString(),
                 exitCode = exitCode,
+                diagnostics = recordedDiagnostics.toList(),
             )
         }
 

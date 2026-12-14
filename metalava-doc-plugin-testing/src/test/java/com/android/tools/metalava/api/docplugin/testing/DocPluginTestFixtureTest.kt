@@ -28,6 +28,10 @@ import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.reporter.ApiIssueCategory
+import com.android.tools.metalava.api.reporter.ApiIssueProvider
+import com.android.tools.metalava.api.reporter.ApiIssueSet
+import com.android.tools.metalava.api.reporter.ApiSeverity
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -536,5 +540,97 @@ class DocPluginTestFixtureTest {
         assertThat(stub).contains("hasManifest=true, level=normal.")
         assertThat(stub).contains("hasManifest=true, level=dangerous|instant.")
         assertThat(stub).contains("hasManifest=true, level=signature|privileged.")
+    }
+
+    @Test
+    fun `captures structured ApiDiagnostic entries for plugin-registered issues`() {
+        val pluginIssues =
+            object : ApiIssueSet() {
+                override val docUrlTemplate: String = "https://plugin.example.com/docs/{issue}"
+
+                val MISSING_PROPERTY_DOC by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Property annotation is missing required description",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+            }
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.structured.diag"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Check")
+                override val issueProvider: ApiIssueProvider = pluginIssues
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.report(
+                                pluginIssues.MISSING_PROPERTY_DOC,
+                                target,
+                                "missing description on ${target.itemDescription}",
+                            )
+                        }
+                    }
+            }
+
+        val sources =
+            listOf(
+                DocPluginTestSource.java(
+                    """
+                        package test.pkg;
+
+                        /** @hide */
+                        public @interface Check {}
+                    """,
+                ),
+                DocPluginTestSource.java(
+                    """
+                        package test.pkg;
+
+                        public class Sample {
+                            @Check
+                            public void checkMe() {}
+
+                            @SuppressWarnings("MissingPropertyDoc")
+                            @Check
+                            public void suppressed() {}
+                        }
+                    """,
+                ),
+            )
+
+        val result =
+            DocPluginTestFixture.run {
+                plugin(plugin)
+                sources(sources)
+                extraArgs("--error", "MissingPropertyDoc")
+            }
+
+        assertThat(result.exitCode).isNotEqualTo(0)
+        assertThat(result.diagnostics).hasSize(1)
+        val diagnostic = result.diagnostics.single()
+        assertThat(diagnostic.issue.name).isEqualTo("MissingPropertyDoc")
+        assertThat(diagnostic.issue.defaultSeverity).isEqualTo(ApiSeverity.WARNING)
+        assertThat(diagnostic.issue.category).isEqualTo(ApiIssueCategory.DOCUMENTATION)
+        assertThat(diagnostic.issue.docUrl)
+            .isEqualTo("https://plugin.example.com/docs/MissingPropertyDoc")
+        assertThat(diagnostic.effectiveSeverity).isEqualTo(ApiSeverity.ERROR)
+        assertThat(diagnostic.message)
+            .isEqualTo("missing description on method test.pkg.Sample.checkMe()")
+        assertThat(diagnostic.fileLocation.filename).isEqualTo("src/test/pkg/Sample.java")
+        assertThat(diagnostic.fileLocation.line).isEqualTo(5)
+        assertThat(diagnostic.formattedMessage)
+            .isEqualTo(
+                "src/test/pkg/Sample.java:5: error: missing description on method " +
+                    "test.pkg.Sample.checkMe() [MissingPropertyDoc] " +
+                    "(see https://plugin.example.com/docs/MissingPropertyDoc)"
+            )
+        assertThat(result.issues).containsExactly(diagnostic.formattedMessage)
     }
 }

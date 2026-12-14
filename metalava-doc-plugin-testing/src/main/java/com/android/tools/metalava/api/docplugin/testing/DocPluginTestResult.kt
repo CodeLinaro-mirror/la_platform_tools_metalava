@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.api.docplugin.testing
 
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
+
 /**
  * Result of executing Metalava's real `DocAnalyzer` + doc stub writer via [DocPluginTestFixture].
  */
@@ -30,6 +32,8 @@ data class DocPluginTestResult(
     val stderr: String,
     /** Process-equivalent exit code returned by Metalava (`0` on success). */
     val exitCode: Int,
+    /** Structured Metalava diagnostics reported during the invocation. */
+    val diagnostics: List<ApiDiagnostic> = emptyList(),
 ) {
     /**
      * Returns the generated documentation stub for [qualifiedClassName] (e.g. `"test.pkg.Foo"`), or
