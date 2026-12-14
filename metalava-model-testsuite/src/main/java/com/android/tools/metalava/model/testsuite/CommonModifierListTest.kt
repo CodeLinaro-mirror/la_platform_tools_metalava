@@ -295,22 +295,17 @@ class CommonModifierListTest : BaseModelTest() {
 
             // Combined final + @Deprecated implied by containing class (direct and via enclosing
             // deprecated class), with and without insignificant modifiers.
-            // TODO(b/319838410): These should all be true because both final and deprecated are
-            // implied by the containing class.
-            assertFalse(deprecatedFinalPublic.equivalentTo(deprecatedFinalSubFoo, plainPublic))
-            assertFalse(
+            assertTrue(deprecatedFinalPublic.equivalentTo(deprecatedFinalSubFoo, plainPublic))
+            assertTrue(
                 deprecatedFinalPublic.equivalentTo(implicitlyDeprecatedFinalSubFoo, plainPublic)
             )
-            assertFalse(deprecatedFinalSyncPublic.equivalentTo(deprecatedFinalSubFoo, plainPublic))
+            assertTrue(deprecatedFinalSyncPublic.equivalentTo(deprecatedFinalSubFoo, plainPublic))
 
             if (inputFormat == InputFormat.SIGNATURE) {
                 // Verify parsed signature models retain both modifiers on the method itself.
                 assertTrue(deprecatedFinalSubFoo.modifiers.isFinal)
                 assertTrue(deprecatedFinalSubFoo.modifiers.isDeprecated)
-
-                // TODO(b/319838410): Should be true because both final and deprecated are implied
-                // by DeprecatedFinalSub.
-                assertFalse(
+                assertTrue(
                     deprecatedFinalSubFoo.modifiers.equivalentTo(
                         deprecatedFinalSubFoo,
                         baseFoo.modifiers,

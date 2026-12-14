@@ -211,28 +211,22 @@ internal sealed class DefaultBaseModifierList(
 
         val masked1 = flags and mask
         val masked2 = flags2 and mask
-        val same = masked1 xor masked2
-        if (same == 0) {
+        var diff = masked1 xor masked2
+        if (diff == 0) {
             return true
-        } else {
-            if (
-                same == FINAL &&
-                    // Only differ in final: not significant if implied by containing class
-                    isFinal &&
-                    (owner as? MethodItem)?.containingClass?.modifiers?.isFinal == true
-            ) {
-                return true
-            } else if (
-                same == DEPRECATED &&
-                    // Only differ in deprecated: not significant if implied by containing class
-                    isDeprecated &&
-                    (owner as? MethodItem)?.containingClass?.effectivelyDeprecated == true
-            ) {
-                return true
-            }
         }
 
-        return false
+        val containingClass = (owner as? MethodItem)?.containingClass ?: return false
+        if ((diff and FINAL) != 0 && isFinal && containingClass.modifiers.isFinal) {
+            // Difference in final is not significant if implied by containing class.
+            diff = diff and FINAL.inv()
+        }
+        if ((diff and DEPRECATED) != 0 && isDeprecated && containingClass.effectivelyDeprecated) {
+            // Difference in deprecated is not significant if implied by containing class.
+            diff = diff and DEPRECATED.inv()
+        }
+
+        return diff == 0
     }
 
     override fun mayBeSubtypeOfJavaSealedType() = flags and ModifierFlags.SEALED_SUBTYPE_MASK != 0
