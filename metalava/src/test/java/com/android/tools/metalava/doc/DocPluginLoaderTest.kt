@@ -165,6 +165,9 @@ class DocPluginLoaderTest {
                                         requireLoadable("com.android.tools.metalava.api.model.ApiItem");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiFileLocation");
                                         requireLoadable("com.android.tools.metalava.api.reporter.ApiDiagnostic");
+                                        requireLoadable("com.android.tools.metalava.api.reporter.ApiSeverity");
+                                        requireLoadable("com.android.tools.metalava.api.reporter.ApiIssueCategory");
+                                        requireLoadable("com.android.tools.metalava.api.reporter.ApiSuppressionMode");
                                         requireLoadable("kotlin.Pair");
                                         requireLoadable("javax.xml.parsers.DocumentBuilderFactory");
 

@@ -46,4 +46,22 @@ public class ApiReporterJavaCallerTest {
         assertThat(location.getLine()).isEqualTo(42);
         assertThat(location.getCharacterPosition()).isEqualTo(7);
     }
+
+    @Test
+    public void testConstantClassesFromJava() {
+        assertThat(ApiSeverity.HIDDEN.getName()).isEqualTo("hidden");
+        assertThat(ApiSeverity.INFO.getName()).isEqualTo("info");
+        assertThat(ApiSeverity.WARNING.getName()).isEqualTo("warning");
+        assertThat(ApiSeverity.WARNING_ERROR_WHEN_NEW.getName())
+                .isEqualTo("warning-error-when-new");
+        assertThat(ApiSeverity.ERROR.getName()).isEqualTo("error");
+
+        assertThat(ApiIssueCategory.DOCUMENTATION.getId()).isEqualTo("Documentation");
+        assertThat(ApiIssueCategory.DOCUMENTATION.getDescription()).isEqualTo("Documentation");
+        assertThat(ApiIssueCategory.UNKNOWN.getId()).isEqualTo("Unknown");
+        assertThat(ApiIssueCategory.UNKNOWN.getDescription()).isEqualTo("Default");
+
+        assertThat(ApiSuppressionMode.STANDARD.getName()).isEqualTo("standard");
+        assertThat(ApiSuppressionMode.BASELINE_AND_CLI.getName()).isEqualTo("baseline-and-cli");
+    }
 }

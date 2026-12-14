@@ -27,5 +27,52 @@ package com.android.tools.metalava.api.reporter {
     property public abstract int line;
   }
 
+  public final class ApiIssueCategory {
+    method @InaccessibleFromKotlin public String getDescription();
+    method @InaccessibleFromKotlin public String getId();
+    property public String description;
+    property public String id;
+    field public static final com.android.tools.metalava.api.reporter.ApiIssueCategory.Companion Companion;
+    field public static final com.android.tools.metalava.api.reporter.ApiIssueCategory DOCUMENTATION;
+    field public static final com.android.tools.metalava.api.reporter.ApiIssueCategory UNKNOWN;
+  }
+
+  public static final class ApiIssueCategory.Companion {
+    property public com.android.tools.metalava.api.reporter.ApiIssueCategory DOCUMENTATION;
+    property public com.android.tools.metalava.api.reporter.ApiIssueCategory UNKNOWN;
+  }
+
+  public final class ApiSeverity {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity.Companion Companion;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity ERROR;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity HIDDEN;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity INFO;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity WARNING;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity WARNING_ERROR_WHEN_NEW;
+  }
+
+  public static final class ApiSeverity.Companion {
+    property public com.android.tools.metalava.api.reporter.ApiSeverity ERROR;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity HIDDEN;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity INFO;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity WARNING;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity WARNING_ERROR_WHEN_NEW;
+  }
+
+  public final class ApiSuppressionMode {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.reporter.ApiSuppressionMode BASELINE_AND_CLI;
+    field public static final com.android.tools.metalava.api.reporter.ApiSuppressionMode.Companion Companion;
+    field public static final com.android.tools.metalava.api.reporter.ApiSuppressionMode STANDARD;
+  }
+
+  public static final class ApiSuppressionMode.Companion {
+    property public com.android.tools.metalava.api.reporter.ApiSuppressionMode BASELINE_AND_CLI;
+    property public com.android.tools.metalava.api.reporter.ApiSuppressionMode STANDARD;
+  }
+
 }
 
