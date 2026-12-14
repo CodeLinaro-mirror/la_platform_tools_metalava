@@ -66,6 +66,14 @@ internal const val EMBED_IMPLEMENTATION_CONFIGURATION = "embedImplementation"
 /** Consumable configuration on unpublished projects exposing raw outputs for embedding. */
 internal const val EMBED_ELEMENTS_CONFIGURATION = "embedElements"
 
+/**
+ * Metadata-only consumable configuration on Java projects (extending `embedApi` when `java-library`
+ * is applied) exposing projects transitively embedded via `embedApi`, allowing published hosts to
+ * verify in a Project-Isolation-safe way that an unpublished boundary dependency is already
+ * provided by a published dependency.
+ */
+private const val EMBED_API_PROVIDES_ELEMENTS_CONFIGURATION = "embedApiProvidesElements"
+
 /** Resolvable configuration traversing only the transitive embedded project cluster. */
 private const val EMBED_CLUSTER_CONFIGURATION = "embedCluster"
 
@@ -89,6 +97,9 @@ private const val EMBED_PROMOTED_RUNTIME_CONFIGURATION = "embedPromotedRuntime"
 
 /** Gradle [Category] attribute value identifying raw embeddable project outputs. */
 private const val METALAVA_EMBED_CATEGORY = "metalava-embed"
+
+/** Gradle [Category] attribute value identifying `embedApi` provider metadata variants. */
+private const val METALAVA_EMBED_API_PROVIDES_CATEGORY = "metalava-embed-api-provides"
 
 /** Name of the task that merges `META-INF/services/` files into a host project's JAR. */
 private const val MERGE_SERVICE_FILES_TASK = "mergeServiceFiles"
@@ -138,6 +149,19 @@ internal fun configureEmbedding(project: Project) {
     project.plugins.withType(JavaPlugin::class.java) {
         val embedImplementation =
             project.configurations.dependencyScope(EMBED_IMPLEMENTATION_CONFIGURATION)
+
+        // Expose a metadata-only consumable variant on every Java project (extending embedApi when
+        // java-library is also applied) so published hosts can verify transitive embedApi chains
+        // without breaking Project Isolation, even when a leaf embedded subproject applies only
+        // `java`.
+        project.configurations.consumable(EMBED_API_PROVIDES_ELEMENTS_CONFIGURATION) { config ->
+            config.attributes { attrs ->
+                attrs.attribute(
+                    Category.CATEGORY_ATTRIBUTE,
+                    project.objects.named(METALAVA_EMBED_API_PROVIDES_CATEGORY),
+                )
+            }
+        }
 
         // Use a dedicated Category attribute so embedCluster matches only unpublished subprojects'
         // embedElements variants and stops cleanly at regular api/implementation boundaries.
@@ -278,6 +302,12 @@ internal fun configureEmbedding(project: Project) {
 
         embedCluster.configure { it.extendsFrom(embedApi.get()) }
         embedRuntimeResolvable.configure { it.extendsFrom(embedApi.get()) }
+
+        // Extend the metadata-only embedApiProvidesElements variant with embedApi now that
+        // java-library is applied.
+        project.configurations.named(EMBED_API_PROVIDES_ELEMENTS_CONFIGURATION).configure {
+            it.extendsFrom(embedApi.get())
+        }
 
         project.configurations
             .matching { it.name in LOCAL_EMBED_CLASSPATH_CONFIGS }
@@ -585,6 +615,7 @@ private fun promoteBoundaryDependencies(
 
     val isPublishedHost = project.plugins.hasPlugin(MavenPublishPlugin::class.java)
     val publishedCheckCache = hashMapOf<String, Boolean>()
+    val pendingUnpublishedProjects = mutableListOf<Pair<String, String>>()
 
     val root = resolutionResult.rootComponent.get()
     val visited = hashSetOf<ComponentIdentifier>()
@@ -644,14 +675,13 @@ private fun promoteBoundaryDependencies(
                                 isPublishedMetalavaProject(project, targetId.projectPath)
                             }
                         if (!isTargetPublished) {
-                            throw GradleException(
-                                "Embedded project '$currentEmbeddedPath' depends on unpublished " +
-                                    "project '${targetId.projectPath}', which is not embedded by " +
-                                    "'${project.path}'. Add " +
-                                    "$EMBED_IMPLEMENTATION_CONFIGURATION(project(\"${targetId.projectPath}\")) " +
-                                    "(or $EMBED_API_CONFIGURATION) to '${project.path}' or apply " +
-                                    "'maven-publish' to '${targetId.projectPath}'."
+                            // Defer validation until after BFS finishes so existingProjectPaths
+                            // includes both host-declared and promoted published siblings
+                            // regardless of ResolutionResult edge order.
+                            pendingUnpublishedProjects.add(
+                                currentEmbeddedPath to targetId.projectPath
                             )
+                            continue
                         }
                     }
 
@@ -704,6 +734,35 @@ private fun promoteBoundaryDependencies(
             }
         }
     }
+
+    // Validate unpublished boundary projects after BFS completes so existingProjectPaths includes
+    // every published sibling declared on or promoted into targetOutgoingConfig regardless of
+    // ResolutionResult edge order.
+    if (pendingUnpublishedProjects.isNotEmpty()) {
+        val publishedSiblings =
+            existingProjectPaths.filter { siblingPath ->
+                publishedCheckCache.getOrPut(siblingPath) {
+                    isPublishedMetalavaProject(project, siblingPath)
+                }
+            }
+        val embeddedByPublishedSiblings =
+            collectEmbeddedApiPathsProvidedByPublishedSiblings(project, publishedSiblings)
+        for ((currentEmbeddedPath, unpublishedPath) in pendingUnpublishedProjects) {
+            if (unpublishedPath !in embeddedByPublishedSiblings) {
+                throw GradleException(
+                    "Embedded project '$currentEmbeddedPath' depends on unpublished " +
+                        "project '$unpublishedPath', which is not embedded by " +
+                        "'${project.path}' or by any published dependency on " +
+                        "'${targetOutgoingConfig.name}'. Add " +
+                        "$EMBED_IMPLEMENTATION_CONFIGURATION(project(\"$unpublishedPath\")) " +
+                        "(or $EMBED_API_CONFIGURATION) to '${project.path}', declare a " +
+                        "published dependency that embeds it via " +
+                        "$EMBED_API_CONFIGURATION on '${targetOutgoingConfig.name}', " +
+                        "or apply 'maven-publish' to '$unpublishedPath'."
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -746,6 +805,74 @@ private fun isPublishedMetalavaProject(project: Project, projectPath: String): B
         deps.all { dep ->
             dep is ResolvedDependencyResult && dep.resolvedCategory() == "build-info"
         }
+}
+
+/**
+ * Returns the set of unpublished local project paths transitively embedded via `embedApi` inside
+ * the published Metalava projects in [publishedSiblingPaths].
+ *
+ * Resolves each sibling's metadata-only `embedApiProvidesElements` variant via a detached
+ * configuration so this check stays Project-Isolation-safe and never triggers compilation.
+ */
+private fun collectEmbeddedApiPathsProvidedByPublishedSiblings(
+    project: Project,
+    publishedSiblingPaths: Collection<String>,
+): Set<String> {
+    if (publishedSiblingPaths.isEmpty()) {
+        return emptySet()
+    }
+    val provided = linkedSetOf<String>()
+    for (siblingPath in publishedSiblingPaths) {
+        val checkConfig =
+            project.configurations.detachedConfiguration(
+                project.dependencies.project(mapOf("path" to siblingPath))
+            )
+        checkConfig.attributes { attrs ->
+            attrs.attribute(
+                Category.CATEGORY_ATTRIBUTE,
+                project.objects.named(METALAVA_EMBED_API_PROVIDES_CATEGORY),
+            )
+        }
+        val root = checkConfig.incoming.resolutionResult.rootComponent.get()
+        val visited = hashSetOf<ComponentIdentifier>(root.id)
+        val queue = ArrayDeque<ResolvedComponentResult>()
+
+        // Verify the sibling itself selected embedApiProvidesElements (not an attribute-less
+        // legacy consumable configuration) before walking its transitive embedApi graph.
+        for (edge in root.dependencies) {
+            if (
+                edge is ResolvedDependencyResult &&
+                    !edge.isConstraint &&
+                    edge.resolvedCategory() == METALAVA_EMBED_API_PROVIDES_CATEGORY
+            ) {
+                val siblingNode = edge.selected
+                if (visited.add(siblingNode.id)) {
+                    queue.add(siblingNode)
+                }
+            }
+        }
+
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            for (edge in current.dependencies) {
+                if (
+                    edge is ResolvedDependencyResult &&
+                        !edge.isConstraint &&
+                        edge.resolvedCategory() == METALAVA_EMBED_API_PROVIDES_CATEGORY
+                ) {
+                    val target = edge.selected
+                    if (visited.add(target.id)) {
+                        val targetId = target.id
+                        if (targetId is ProjectComponentIdentifier) {
+                            provided.add(targetId.projectPath)
+                        }
+                        queue.add(target)
+                    }
+                }
+            }
+        }
+    }
+    return provided
 }
 
 /**

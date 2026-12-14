@@ -1856,6 +1856,456 @@ class ProjectEmbeddingTest {
     }
 
     @Test
+    fun `embedApi allows unpublished compileOnlyApi sibling already embedded via embedApi in published dependency`() {
+        val workspace = TestMetalavaWorkspace.create(tempFolder)
+        workspace.addSubproject(
+            path = ":embed-base",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("org.jetbrains.kotlin.jvm")
+                        id("metalava-build-plugin")
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/kotlin/com/example/apibase/ApiBaseLocation.kt" to
+                        """
+                            package com.example.apibase
+
+                            interface ApiBaseLocation {
+                                val line: Int
+                            }
+                        """
+                            .trimIndent()
+                ),
+        )
+        workspace.addSubproject(
+            path = ":published-base",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("org.jetbrains.kotlin.jvm")
+                        id("metalava-build-plugin")
+                        id("maven-publish")
+                    }
+                    dependencies {
+                        embedApi(project(":embed-base"))
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/kotlin/com/example/base/BaseLocation.kt" to
+                        """
+                            package com.example.base
+
+                            import com.example.apibase.ApiBaseLocation
+
+                            class BaseLocation(override val line: Int) : ApiBaseLocation
+                        """
+                            .trimIndent()
+                ),
+        )
+        workspace.addSubproject(
+            path = ":embed-model",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("org.jetbrains.kotlin.jvm")
+                        id("metalava-build-plugin")
+                    }
+                    dependencies {
+                        compileOnlyApi(project(":embed-base"))
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/kotlin/com/example/apimodel/ApiModelItem.kt" to
+                        """
+                            package com.example.apimodel
+
+                            import com.example.apibase.ApiBaseLocation
+
+                            interface ApiModelItem {
+                                val fileLocation: ApiBaseLocation
+                            }
+                        """
+                            .trimIndent()
+                ),
+        )
+        workspace.addSubproject(
+            path = ":host-model",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("org.jetbrains.kotlin.jvm")
+                        id("metalava-build-plugin")
+                        id("maven-publish")
+                    }
+                    dependencies {
+                        embedApi(project(":embed-model"))
+                        api(project(":published-base"))
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/kotlin/com/example/model/ModelItem.kt" to
+                        """
+                            package com.example.model
+
+                            import com.example.apimodel.ApiModelItem
+                            import com.example.base.BaseLocation
+
+                            class ModelItem(override val fileLocation: BaseLocation) : ApiModelItem
+                        """
+                            .trimIndent()
+                ),
+        )
+        workspace.addSubproject(
+            path = ":downstream",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("org.jetbrains.kotlin.jvm")
+                        id("metalava-build-plugin")
+                    }
+                    dependencies {
+                        implementation(project(":host-model"))
+                        testImplementation("junit:junit:4.13.2")
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/test/kotlin/com/example/downstream/CrossSiblingEmbedTest.kt" to
+                        """
+                            package com.example.downstream
+
+                            import com.example.apibase.ApiBaseLocation
+                            import com.example.apimodel.ApiModelItem
+                            import com.example.base.BaseLocation
+                            import com.example.model.ModelItem
+                            import org.junit.Assert.assertEquals
+                            import org.junit.Assert.assertTrue
+                            import org.junit.Test
+
+                            class CrossSiblingEmbedTest {
+                                @Test
+                                fun `downstream resolves each embedded api from its owning published jar`() {
+                                    val item: ApiModelItem = ModelItem(BaseLocation(42))
+                                    val location: ApiBaseLocation = item.fileLocation
+                                    assertEquals(42, location.line)
+
+                                    val baseSource =
+                                        ApiBaseLocation::class.java.protectionDomain.codeSource.location.path
+                                    val modelSource =
+                                        ApiModelItem::class.java.protectionDomain.codeSource.location.path
+                                    assertTrue(
+                                        "Expected ApiBaseLocation from published-base JAR, was: ${'$'}baseSource",
+                                        baseSource.endsWith("published-base-$TEST_VERSION.jar"),
+                                    )
+                                    assertTrue(
+                                        "Expected ApiModelItem from host-model JAR, was: ${'$'}modelSource",
+                                        modelSource.endsWith("host-model-$TEST_VERSION.jar"),
+                                    )
+                                }
+                            }
+                        """
+                            .trimIndent()
+                ),
+        )
+
+        workspace.run(
+            ":downstream:test",
+            "publish",
+            "createBuildInfo",
+            "createAggregateBuildInfoFiles",
+        )
+
+        val baseDir = workspace.publishedArtifactDir("published-base")
+        val baseEntries = jarEntries(File(baseDir, "published-base-$TEST_VERSION.jar"))
+        assertThat(baseEntries)
+            .containsAtLeast(
+                "com/example/base/BaseLocation.class",
+                "com/example/apibase/ApiBaseLocation.class",
+            )
+
+        // host-model must embed embed-model without duplicating embed-base classes.
+        val hostDir = workspace.publishedArtifactDir("host-model")
+        val hostEntries = jarEntries(File(hostDir, "host-model-$TEST_VERSION.jar"))
+        assertThat(hostEntries)
+            .containsAtLeast(
+                "com/example/model/ModelItem.class",
+                "com/example/apimodel/ApiModelItem.class",
+            )
+        assertThat(hostEntries).doesNotContain("com/example/apibase/ApiBaseLocation.class")
+
+        // Published metadata for host-model must declare published-base and never leak either
+        // unpublished embedded coordinate.
+        val hostPom = File(hostDir, "host-model-$TEST_VERSION.pom")
+        assertThat(hostPom.readText()).doesNotContain("embed-model")
+        assertThat(hostPom.readText()).doesNotContain("embed-base")
+        assertThat(
+                parsePomDependencies(hostPom)[
+                    "com.android.tools.metalava:published-base:$TEST_VERSION"]
+            )
+            .isEqualTo("compile")
+
+        val hostModule =
+            JsonParser.parseString(File(hostDir, "host-model-$TEST_VERSION.module").readText())
+                .asJsonObject
+        for (variant in listOf("apiElements", "runtimeElements")) {
+            val deps = moduleVariantDependencies(hostModule, variant)
+            assertThat(deps).contains("com.android.tools.metalava:published-base:$TEST_VERSION")
+            assertThat(deps).doesNotContain("com.android.tools.metalava:embed-model:$TEST_VERSION")
+            assertThat(deps).doesNotContain("com.android.tools.metalava:embed-base:$TEST_VERSION")
+        }
+
+        val aggregateText = File(workspace.distDir, "androidx_aggregate_build_info.txt").readText()
+        assertThat(aggregateText).doesNotContain("embed-model")
+        assertThat(aggregateText).doesNotContain("embed-base")
+    }
+
+    @Test
+    fun `embedApi rejects unpublished compileOnlyApi sibling when published provider is implementation-only or uses embedImplementation`() {
+        fun runScenario(hostDepScope: String, siblingEmbedScope: String) =
+            TestMetalavaWorkspace.create(tempFolder).apply {
+                addSubproject(
+                    path = ":embed-base",
+                    buildScript =
+                        """
+                            plugins {
+                                `java-library`
+                                id("metalava-build-plugin")
+                            }
+                        """
+                            .trimIndent(),
+                    sources =
+                        mapOf(
+                            "src/main/java/com/example/apibase/ApiBase.java" to
+                                "package com.example.apibase; public interface ApiBase {}"
+                        ),
+                )
+                addSubproject(
+                    path = ":published-base",
+                    buildScript =
+                        """
+                            plugins {
+                                `java-library`
+                                id("metalava-build-plugin")
+                                id("maven-publish")
+                            }
+                            dependencies {
+                                $siblingEmbedScope(project(":embed-base"))
+                            }
+                        """
+                            .trimIndent(),
+                    sources =
+                        mapOf(
+                            "src/main/java/com/example/base/BaseImpl.java" to
+                                "package com.example.base; public class BaseImpl {}"
+                        ),
+                )
+                addSubproject(
+                    path = ":embed-model",
+                    buildScript =
+                        """
+                            plugins {
+                                `java-library`
+                                id("metalava-build-plugin")
+                            }
+                            dependencies {
+                                compileOnlyApi(project(":embed-base"))
+                            }
+                        """
+                            .trimIndent(),
+                    sources =
+                        mapOf(
+                            "src/main/java/com/example/apimodel/ApiModel.java" to
+                                "package com.example.apimodel; import com.example.apibase.ApiBase; public interface ApiModel { ApiBase base(); }"
+                        ),
+                )
+                addSubproject(
+                    path = ":host-model",
+                    buildScript =
+                        """
+                            plugins {
+                                `java-library`
+                                id("metalava-build-plugin")
+                                id("maven-publish")
+                            }
+                            dependencies {
+                                embedApi(project(":embed-model"))
+                                $hostDepScope(project(":published-base"))
+                            }
+                        """
+                            .trimIndent(),
+                )
+            }
+
+        // Case 1: published-base embeds embed-base via embedApi, but host-model only declares
+        // implementation(:published-base), so apiElements does not expose published-base.
+        val implOnlyFail =
+            runScenario(hostDepScope = "implementation", siblingEmbedScope = "embedApi")
+                .runAndFail(":host-model:publish")
+        assertThat(implOnlyFail.output)
+            .contains(
+                "Embedded project ':embed-model' depends on unpublished project ':embed-base'"
+            )
+
+        // Case 2: host-model declares api(:published-base), but published-base embeds embed-base
+        // privately via embedImplementation rather than embedApi.
+        val privateEmbedFail =
+            runScenario(hostDepScope = "api", siblingEmbedScope = "embedImplementation")
+                .runAndFail(":host-model:publish")
+        assertThat(privateEmbedFail.output)
+            .contains(
+                "Embedded project ':embed-model' depends on unpublished project ':embed-base'"
+            )
+    }
+
+    @Test
+    fun `embedApi resolves promoted published sibling and multi-hop plain-java embedApi leaf in any order`() {
+        val workspace = TestMetalavaWorkspace.create(tempFolder)
+
+        // Plain `java` (not `java-library`) unpublished leaf embedded transitively via embedApi.
+        workspace.addSubproject(
+            path = ":embed-leaf",
+            buildScript =
+                """
+                    plugins {
+                        java
+                        id("metalava-build-plugin")
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/com/example/leaf/ApiLeaf.java" to
+                        "package com.example.leaf; public interface ApiLeaf {}"
+                ),
+        )
+        workspace.addSubproject(
+            path = ":embed-mid",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                    }
+                    dependencies {
+                        embedApi(project(":embed-leaf"))
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/com/example/mid/ApiMid.java" to
+                        "package com.example.mid; import com.example.leaf.ApiLeaf; public interface ApiMid extends ApiLeaf {}"
+                ),
+        )
+        workspace.addSubproject(
+            path = ":z-published-base",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                        id("maven-publish")
+                    }
+                    dependencies {
+                        embedApi(project(":embed-mid"))
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/com/example/base/BaseImpl.java" to
+                        "package com.example.base; public class BaseImpl {}"
+                ),
+        )
+
+        // Declare the unpublished leaf before `:z-published-base` without `:host-model` repeating
+        // `api(project(":z-published-base"))`, verifying post-BFS validation sees promoted siblings
+        // regardless of dependency order.
+        workspace.addSubproject(
+            path = ":embed-model",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                    }
+                    dependencies {
+                        compileOnlyApi(project(":embed-leaf"))
+                        api(project(":z-published-base"))
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/com/example/apimodel/ApiModel.java" to
+                        "package com.example.apimodel; import com.example.leaf.ApiLeaf; public interface ApiModel { ApiLeaf leaf(); }"
+                ),
+        )
+        workspace.addSubproject(
+            path = ":host-model",
+            buildScript =
+                """
+                    plugins {
+                        `java-library`
+                        id("metalava-build-plugin")
+                        id("maven-publish")
+                    }
+                    dependencies {
+                        embedApi(project(":embed-model"))
+                    }
+                """
+                    .trimIndent(),
+            sources =
+                mapOf(
+                    "src/main/java/com/example/model/ModelImpl.java" to
+                        "package com.example.model; public class ModelImpl {}"
+                ),
+        )
+
+        workspace.run("publish")
+
+        val baseDir = workspace.publishedArtifactDir("z-published-base")
+        val baseEntries = jarEntries(File(baseDir, "z-published-base-$TEST_VERSION.jar"))
+        assertThat(baseEntries)
+            .containsAtLeast(
+                "com/example/base/BaseImpl.class",
+                "com/example/mid/ApiMid.class",
+                "com/example/leaf/ApiLeaf.class",
+            )
+
+        val hostDir = workspace.publishedArtifactDir("host-model")
+        val hostEntries = jarEntries(File(hostDir, "host-model-$TEST_VERSION.jar"))
+        assertThat(hostEntries).contains("com/example/apimodel/ApiModel.class")
+        assertThat(hostEntries).doesNotContain("com/example/leaf/ApiLeaf.class")
+
+        val hostPom = File(hostDir, "host-model-$TEST_VERSION.pom")
+        assertThat(hostPom.readText()).doesNotContain("embed-leaf")
+        assertThat(hostPom.readText()).doesNotContain("embed-mid")
+        assertThat(hostPom.readText()).doesNotContain("embed-model")
+        assertThat(
+                parsePomDependencies(hostPom)[
+                    "com.android.tools.metalava:z-published-base:$TEST_VERSION"]
+            )
+            .isEqualTo("compile")
+    }
+
+    @Test
     fun `IDE sync exports embedApi directly and blocks publishing and buildInfo`() {
         val workspace = TestMetalavaWorkspace.create(tempFolder)
         workspace.addSubproject(
