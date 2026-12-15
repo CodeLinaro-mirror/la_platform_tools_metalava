@@ -220,4 +220,55 @@ class DefaultReporterTest {
 
         assertThat(readOutput.toString()).isEmpty()
     }
+
+    @Test
+    fun `writeSavedReports invokes structured ReporterEnvironment hook with resolved docUrl`() {
+        val captured = mutableListOf<Triple<Report, String, String?>>()
+        val registry = IssueRegistry.of(TestIssues)
+        val formatter =
+            DefaultReportFormatter.forIssueDocUrlTemplate(
+                issueDocUrlTemplate = "https://example.com/issues/{issue}",
+                issueRegistry = registry,
+            )
+        val environment =
+            object : ReporterEnvironment {
+                override val rootFolder: Path = temporaryFolder.root.toPath()
+
+                override fun printReport(message: String, severity: Severity) {
+                    throw AssertionError("Structured printReport overload should be called instead")
+                }
+
+                override fun printReport(
+                    report: Report,
+                    formattedMessage: String,
+                    docUrl: String?,
+                ) {
+                    captured.add(Triple(report, formattedMessage, docUrl))
+                }
+            }
+
+        val reporter =
+            DefaultReporter(
+                environment = environment,
+                issueConfiguration = IssueConfiguration(),
+                config = DefaultReporter.Config(outputReportFormatter = formatter),
+            )
+        reporter.report(
+            TestIssues.TEST_ERROR,
+            File("src/Sample.java"),
+            "structured hook message",
+        )
+        reporter.writeSavedReports()
+
+        val (report, formatted, docUrl) = captured.single()
+        assertThat(report.issue).isSameInstanceAs(TestIssues.TEST_ERROR)
+        assertThat(report.severity).isEqualTo(Severity.ERROR)
+        assertThat(report.message).isEqualTo("structured hook message")
+        assertThat(docUrl).isEqualTo("https://example.com/issues/TestError")
+        assertThat(formatted)
+            .isEqualTo(
+                "src/Sample.java: error: structured hook message [TestError] " +
+                    "(see https://example.com/issues/TestError)"
+            )
+    }
 }

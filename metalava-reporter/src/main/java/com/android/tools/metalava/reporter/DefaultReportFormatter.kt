@@ -19,12 +19,13 @@ package com.android.tools.metalava.reporter
 /**
  * Formats a [Report] for output.
  *
- * When [issueDocUrlTemplate] is non-null, appends a single-line ` (see <url>)` suffix to reports
- * with an associated [Issues.Issue], substituting [ISSUE_PLACEHOLDER] with [Issues.Issue.name].
+ * When a documentation URL resolves for [Report.issue] (via [issueRegistry] or by substituting
+ * [ISSUE_PLACEHOLDER] in [issueDocUrlTemplate]), appends a single-line ` (see <url>)` suffix.
  */
 open class DefaultReportFormatter
 protected constructor(
     private val issueDocUrlTemplate: String? = null,
+    private val issueRegistry: IssueRegistry? = null,
 ) : ReportFormatter {
 
     init {
@@ -58,6 +59,15 @@ protected constructor(
         }
     }
 
+    override fun resolveDocUrl(report: Report): String? {
+        val issue = report.issue ?: return null
+        return if (issueRegistry != null) {
+            issueRegistry.resolveDocUrl(issue, issueDocUrlTemplate)
+        } else {
+            issueDocUrlTemplate?.replace(ISSUE_PLACEHOLDER, issue.name)
+        }
+    }
+
     override fun format(report: Report) = buildString {
         val (severity, relativePath, line, message, id) = report
         beginImportantSection(this)
@@ -88,8 +98,7 @@ protected constructor(
         append(message)
         append(severity.messageSuffix)
         id?.let<Issues.Issue, Unit> { issue ->
-            val docUrl = issueDocUrlTemplate?.replace(ISSUE_PLACEHOLDER, issue.name)
-            appendIssueReference(this, issue, docUrl)
+            appendIssueReference(this, issue, resolveDocUrl(report))
         }
     }
 
@@ -100,13 +109,17 @@ protected constructor(
         val DEFAULT = DefaultReportFormatter()
 
         /**
-         * Returns a [DefaultReportFormatter] using [issueDocUrlTemplate], or [DEFAULT] when `null`.
+         * Returns a [DefaultReportFormatter] using [issueDocUrlTemplate] and optional
+         * [issueRegistry], or [DEFAULT] when both are `null`.
          */
-        fun forIssueDocUrlTemplate(issueDocUrlTemplate: String?): ReportFormatter =
-            if (issueDocUrlTemplate == null) {
+        fun forIssueDocUrlTemplate(
+            issueDocUrlTemplate: String?,
+            issueRegistry: IssueRegistry? = null,
+        ): ReportFormatter =
+            if (issueDocUrlTemplate == null && issueRegistry == null) {
                 DEFAULT
             } else {
-                DefaultReportFormatter(issueDocUrlTemplate)
+                DefaultReportFormatter(issueDocUrlTemplate, issueRegistry)
             }
 
         /**

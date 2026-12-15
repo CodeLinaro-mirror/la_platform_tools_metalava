@@ -216,10 +216,11 @@ class DefaultReporter(
             }
         }
 
-        // Print out all the save reports.
+        // Print out all the saved reports.
         for (report in reports) {
             val formattedMessage = config.outputReportFormatter.format(report)
-            environment.printReport(formattedMessage, report.severity)
+            val docUrl = config.outputReportFormatter.resolveDocUrl(report)
+            environment.printReport(report, formattedMessage, docUrl)
         }
     }
 
@@ -253,6 +254,15 @@ interface ReporterEnvironment {
 
     /** Print the report. */
     fun printReport(message: String, severity: Severity)
+
+    /**
+     * Structured hook invoked by [DefaultReporter.writeSavedReports] with the underlying [report],
+     * its [formattedMessage], and any resolved documentation [docUrl]. Defaults to delegating to
+     * [printReport] with [formattedMessage] and [Report.severity].
+     */
+    fun printReport(report: Report, formattedMessage: String, docUrl: String? = null) {
+        printReport(formattedMessage, report.severity)
+    }
 }
 
 class DefaultReporterEnvironment(

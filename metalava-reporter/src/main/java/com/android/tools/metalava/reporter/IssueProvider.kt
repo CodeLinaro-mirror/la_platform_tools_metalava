@@ -48,4 +48,16 @@ interface IssueProvider {
      * this provider does not bundle companion documentation for [issue].
      */
     fun loadDocumentation(issue: Issues.Issue): String? = null
+
+    /**
+     * Resolves the documentation URL to display for [issue], given Metalava's optional
+     * [defaultTemplate] (configured via `--issue-doc-url-template`).
+     *
+     * Built-in Metalava providers inherit the default implementation, which substitutes
+     * [DefaultReportFormatter.ISSUE_PLACEHOLDER] in [defaultTemplate]. External plugin providers
+     * override this method to return plugin-owned documentation URLs and ignore [defaultTemplate]
+     * so built-in URL templates do not produce broken links for plugin issues.
+     */
+    fun resolveDocUrl(issue: Issues.Issue, defaultTemplate: String?): String? =
+        defaultTemplate?.replace(DefaultReportFormatter.ISSUE_PLACEHOLDER, issue.name)
 }

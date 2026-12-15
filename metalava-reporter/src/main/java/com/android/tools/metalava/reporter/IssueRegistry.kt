@@ -77,6 +77,21 @@ private constructor(
         if (nameToIssue[issue.name] === issue) providersByIssueName[issue.name] else null
 
     /**
+     * Resolves the documentation URL for [issue] via its registering [IssueProvider], falling back
+     * to substituting [DefaultReportFormatter.ISSUE_PLACEHOLDER] in [defaultTemplate] when [issue]
+     * is not registered in this registry.
+     */
+    fun resolveDocUrl(issue: Issues.Issue, defaultTemplate: String?): String? {
+        val provider =
+            providerFor(issue)
+                ?: return defaultTemplate?.replace(
+                    DefaultReportFormatter.ISSUE_PLACEHOLDER,
+                    issue.name,
+                )
+        return provider.resolveDocUrl(issue, defaultTemplate)
+    }
+
+    /**
      * Returns a new [IssueRegistry] containing all issues from this registry plus [extraProviders],
      * validating uniqueness and parent references across the combined set. Returns `this` if
      * [extraProviders] is empty.

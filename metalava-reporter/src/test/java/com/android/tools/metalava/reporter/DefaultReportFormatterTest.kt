@@ -119,4 +119,110 @@ class DefaultReportFormatterTest {
             }
         assertThat(placeholderError.message).contains("must contain '{issue}'")
     }
+
+    @Test
+    fun `delegates doc URL resolution to IssueRegistry providers`() {
+        val customSet =
+            object : IssueSet() {
+                val WITH_URL by issue(Severity.ERROR, summary = "Plugin issue with URL")
+                val WITHOUT_URL by issue(Severity.WARNING, summary = "Plugin issue without URL")
+            }
+        val pluginProvider =
+            object : IssueProvider {
+                override val issues: List<Issues.Issue> = customSet.issues
+
+                override fun resolveDocUrl(issue: Issues.Issue, defaultTemplate: String?): String? =
+                    when (issue) {
+                        customSet.WITH_URL -> "https://plugin.example.com/docs/WithUrl"
+                        else -> null
+                    }
+            }
+        val registry = IssueRegistry.of(Issues, pluginProvider)
+
+        val builtinReport =
+            Report(
+                severity = Severity.ERROR,
+                relativePath = "src/Foo.java",
+                line = 5,
+                message = "Built-in failure",
+                issue = Issues.IO_ERROR,
+            )
+        val pluginWithUrlReport =
+            Report(
+                severity = Severity.ERROR,
+                relativePath = "src/Foo.java",
+                line = 10,
+                message = "Plugin failure",
+                issue = customSet.WITH_URL,
+            )
+        val pluginWithoutUrlReport =
+            Report(
+                severity = Severity.WARNING,
+                relativePath = "src/Foo.java",
+                line = 15,
+                message = "Plugin warning",
+                issue = customSet.WITHOUT_URL,
+            )
+
+        // Even with no default CLI template, plugin-owned doc URLs resolve through the registry.
+        val noDefaultFormatter =
+            DefaultReportFormatter.forIssueDocUrlTemplate(
+                issueDocUrlTemplate = null,
+                issueRegistry = registry,
+            )
+        assertThat(noDefaultFormatter).isNotSameInstanceAs(DefaultReportFormatter.DEFAULT)
+        assertThat(noDefaultFormatter.resolveDocUrl(builtinReport)).isNull()
+        assertThat(noDefaultFormatter.resolveDocUrl(pluginWithUrlReport))
+            .isEqualTo("https://plugin.example.com/docs/WithUrl")
+        assertThat(noDefaultFormatter.format(pluginWithUrlReport))
+            .isEqualTo(
+                "src/Foo.java:10: error: Plugin failure [WithUrl] " +
+                    "(see https://plugin.example.com/docs/WithUrl)"
+            )
+        assertThat(noDefaultFormatter.resolveDocUrl(pluginWithoutUrlReport)).isNull()
+        assertThat(noDefaultFormatter.format(pluginWithoutUrlReport))
+            .isEqualTo("src/Foo.java:15: warning: Plugin warning [WithoutUrl]")
+
+        // With a default CLI template, built-in issues use it while plugin issues without a URL do
+        // not fall back to the built-in template.
+        val withDefaultFormatter =
+            DefaultReportFormatter.forIssueDocUrlTemplate(
+                issueDocUrlTemplate = "http://go/metalava-issue/{issue}",
+                issueRegistry = registry,
+            )
+        assertThat(withDefaultFormatter.resolveDocUrl(builtinReport))
+            .isEqualTo("http://go/metalava-issue/IoError")
+        assertThat(withDefaultFormatter.format(builtinReport))
+            .isEqualTo(
+                "src/Foo.java:5: error: Built-in failure [IoError] " +
+                    "(see http://go/metalava-issue/IoError)"
+            )
+        assertThat(withDefaultFormatter.resolveDocUrl(pluginWithUrlReport))
+            .isEqualTo("https://plugin.example.com/docs/WithUrl")
+        assertThat(withDefaultFormatter.resolveDocUrl(pluginWithoutUrlReport)).isNull()
+        assertThat(withDefaultFormatter.format(pluginWithoutUrlReport))
+            .isEqualTo("src/Foo.java:15: warning: Plugin warning [WithoutUrl]")
+
+        // Unregistered issues (including distinct instances sharing a registered plugin issue's
+        // name) are not matched to the plugin provider and fall back to defaultTemplate.
+        val unregisteredSameName =
+            Issues.Issue(
+                name = customSet.WITH_URL.name,
+                defaultLevel = Severity.WARNING,
+                parent = null,
+                category = Issues.Category.UNKNOWN,
+                summary = "Unregistered issue sharing a plugin issue name",
+            )
+        val unregisteredReport =
+            Report(
+                severity = Severity.WARNING,
+                relativePath = "src/Foo.java",
+                line = 20,
+                message = "Unregistered warning",
+                issue = unregisteredSameName,
+            )
+        assertThat(noDefaultFormatter.resolveDocUrl(unregisteredReport)).isNull()
+        assertThat(withDefaultFormatter.resolveDocUrl(unregisteredReport))
+            .isEqualTo("http://go/metalava-issue/WithUrl")
+    }
 }
