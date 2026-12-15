@@ -202,11 +202,13 @@ class DefaultValueParser(
         val peekType = tokens.peekType()
         return when {
             peekType == SharedTokenType.STRING_LITERAL -> {
-                val token = tokens.consume()
+                val constant =
+                    parseStringLiteralOrConcatenation(optionalTypeItem, tokens, sourceText)
+                        ?: unknownToken(optionalTypeItem, sourceText)
                 if (expectEndOfStream && tokens.peekType() != SharedTokenType.EOF) {
                     unknownToken(optionalTypeItem, sourceText)
                 }
-                parseStringLiteral(optionalTypeItem, token.text(sourceText))
+                constant
             }
             peekType == SharedTokenType.CHAR_LITERAL -> {
                 val token = tokens.consume()
@@ -524,8 +526,7 @@ class DefaultValueParser(
         val constant =
             when {
                 peekType == SharedTokenType.STRING_LITERAL -> {
-                    val token = tokens.consume()
-                    parseStringLiteral(optionalTypeItem, token.text(sourceText))
+                    parseStringLiteralOrConcatenation(optionalTypeItem, tokens, sourceText)
                 }
                 peekType == SharedTokenType.CHAR_LITERAL -> {
                     val token = tokens.consume()
@@ -560,10 +561,39 @@ class DefaultValueParser(
         return if (tokens.peekType() == SharedTokenType.EOF) constant else null
     }
 
-    /** Parses a double-quoted [text] token into a String [ConstantValue]. */
-    private fun parseStringLiteral(optionalTypeItem: TypeItem?, text: String): ConstantValue {
-        val string = parseStringLiteralValue(text) { throw IllegalArgumentException(it) }!!
-        return createLiteralValue(optionalTypeItem, string)
+    /**
+     * Parses a double-quoted string literal, folding any legacy `STRING_LITERAL (PLUS
+     * STRING_LITERAL)+` concatenation sequences emitted by older Metalava versions.
+     *
+     * Returns `null` if a `+` is not followed by another double-quoted string literal.
+     */
+    private fun parseStringLiteralOrConcatenation(
+        optionalTypeItem: TypeItem?,
+        tokens: TokenStream,
+        sourceText: String,
+    ): ConstantValue? {
+        val firstToken = tokens.consume()
+        val firstString =
+            parseStringLiteralValue(firstToken.text(sourceText)) {
+                throw IllegalArgumentException(it)
+            }!!
+        if (tokens.peekType() != SharedTokenType.PLUS) {
+            return createLiteralValue(optionalTypeItem, firstString)
+        }
+        val combined = StringBuilder(firstString)
+        while (tokens.peekType() == SharedTokenType.PLUS) {
+            tokens.consume() // consume '+'
+            if (tokens.peekType() != SharedTokenType.STRING_LITERAL) {
+                return null
+            }
+            val nextToken = tokens.consume()
+            val nextString =
+                parseStringLiteralValue(nextToken.text(sourceText)) {
+                    throw IllegalArgumentException(it)
+                }!!
+            combined.append(nextString)
+        }
+        return createLiteralValue(optionalTypeItem, combined.toString())
     }
 
     /** Parses a single-quoted [text] token into a Char [ConstantValue]. */

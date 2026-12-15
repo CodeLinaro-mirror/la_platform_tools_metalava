@@ -200,4 +200,37 @@ class ValueFactoryTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun `DefaultValueParser folds legacy string literal concatenations`() {
+        val parser = ValueParser.DEFAULT
+
+        val single = parser.parse(stringType(), "\"hello \" + \"world\" + \"!\"")
+        assertEquals("\"hello world!\"", single?.toValueString())
+
+        val escaped = parser.parse(stringType(), "\"line1\\n\" + \"line2\\t\\\"ok\\\"\"")
+        assertEquals(literalValue("line1\nline2\t\"ok\""), escaped)
+
+        val array =
+            parser.parse(
+                arrayTypeItem(stringType()),
+                "{\"part1 \" + \"part2\", \"solo\", \"a\" + \"b\" + \"c\"}",
+            )
+        assertEquals(arrayValueFromAny("part1 part2", "solo", "abc"), array)
+
+        val fieldConst =
+            parser.providerFor(stringType(), "\"foo\" + \"bar\"", ValueUseSite.FIELD).value
+        assertEquals(literalValue("foobar"), fieldConst)
+
+        // Malformed concatenations must still fail fast.
+        assertThrows(ValueProviderException::class.java) {
+            parser.parse(stringType(), "\"hello\" + 42")
+        }
+        assertThrows(ValueProviderException::class.java) {
+            parser.parse(stringType(), "\"hello\" +")
+        }
+        assertThrows(ValueProviderException::class.java) {
+            parser.providerFor(stringType(), "\"hello\" + 42", ValueUseSite.FIELD).value
+        }
+    }
 }

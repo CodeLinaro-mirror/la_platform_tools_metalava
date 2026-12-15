@@ -958,4 +958,30 @@ class SignatureReaderEndToEndTest {
             )
         }
     }
+
+    @Test
+    fun `legacy string literal concatenations parse cleanly in annotations and fields`() {
+        val signature =
+            """
+                // Signature format: 4.0
+                package test.legacy {
+                  public class ComposeSample {
+                    method @kotlin.Deprecated(message="This is an experimental API " + "subject to change.") public void run();
+                    field public static final String MESSAGE = "hello " + "world";
+                  }
+                }
+            """
+                .trimIndent()
+
+        val codebase = SignatureReader.parse(SignatureInput.fromText("legacy.txt", signature))
+        val cls = assertNotNull(codebase.findApiClass("test.legacy.ComposeSample"))
+        val run = cls.methods.single { it.name == "run" }
+        val deprecated = assertNotNull(run.modifiers.findAnnotation("kotlin.Deprecated"))
+        assertEquals(
+            "This is an experimental API subject to change.",
+            deprecated.attributeValue("message")?.asString(),
+        )
+        val field = assertNotNull(cls.findField("MESSAGE"))
+        assertEquals("hello world", field.constantValue?.asString())
+    }
 }
