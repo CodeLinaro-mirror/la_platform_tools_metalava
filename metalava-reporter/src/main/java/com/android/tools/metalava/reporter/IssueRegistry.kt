@@ -196,8 +196,12 @@ private constructor(
                 for (issue in provider.issues) {
                     val existingProvider = providersByIssueName.putIfAbsent(issue.name, provider)
                     check(existingProvider == null) {
+                        val existingName =
+                            existingProvider?.providerDescription
+                                ?: existingProvider?.javaClass?.name
+                        val newName = provider.providerDescription ?: provider.javaClass.name
                         "Duplicate issue '${issue.name}' registered by both " +
-                            "'${existingProvider?.javaClass?.name}' and '${provider.javaClass.name}'"
+                            "'$existingName' and '$newName'"
                     }
                     nameToIssue[issue.name] = issue
                 }

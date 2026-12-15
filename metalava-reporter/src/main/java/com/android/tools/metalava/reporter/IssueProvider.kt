@@ -36,6 +36,13 @@ package com.android.tools.metalava.reporter
  */
 interface IssueProvider {
     /**
+     * Optional human-readable description of this provider used in registration error messages.
+     * When `null` (the default), [IssueRegistry] falls back to the provider's runtime class name.
+     */
+    val providerDescription: String?
+        get() = null
+
+    /**
      * All [Issues.Issue] definitions contributed by this provider.
      *
      * Every issue must have a unique [Issues.Issue.name] across all active providers. Accessing
