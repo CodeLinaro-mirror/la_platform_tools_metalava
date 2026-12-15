@@ -65,6 +65,8 @@ public class ApiModelJavaCallerTest {
         assertThat(classLocation.getFilename()).isNull();
         assertThat(classLocation.getLine()).isEqualTo(0);
         assertThat(classLocation.getCharacterPosition()).isEqualTo(0);
+        assertThat(header.isForRemoval()).isFalse();
+        assertThat(cdef.isForRemoval()).isFalse();
         assertThat(cdef.getKind()).isEqualTo(ApiClassKind.ENUM);
         assertThat(cdef.getPermitTypes()).isEmpty();
         assertThat(cdef.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);
@@ -125,6 +127,7 @@ public class ApiModelJavaCallerTest {
                         ApiTargetLanguage.KOTLIN,
                         ApiTargetLanguage.JAVA,
                         ApiTargetLanguage.BYTECODE);
+        assertThat(member.isForRemoval()).isFalse();
         assertThat(found.isEnumConstant()).isTrue();
         assertThat(found.getConstantValue().asString()).isEqualTo("fast");
         assertThat(found.getConstantValue().toValueString()).isEqualTo("\"fast\"");
@@ -177,6 +180,7 @@ public class ApiModelJavaCallerTest {
         assertThat(apiAlias.getHasTypeParameters()).isTrue();
         assertThat(apiAlias.getSupportedTargetLanguages())
                 .containsExactly(ApiTargetLanguage.KOTLIN);
+        assertThat(apiAlias.isForRemoval()).isFalse();
         assertThat(apiAlias.getContainingPackage()).isSameInstanceAs(apiPkg);
 
         ApiCodebase codebase = new FakeApiCodebase(Collections.singletonList(pkg));

@@ -68,6 +68,12 @@ interface ApiClassHeader {
     val supportedTargetLanguages: Set<ApiTargetLanguage>
 
     /**
+     * Whether this declaration carried Metalava's synthetic `@ForRemoval` marker (distinct from
+     * Java's `@Deprecated(forRemoval = true)`).
+     */
+    val isForRemoval: Boolean
+
+    /**
      * Binary internal name of this class as seen in JVM/DEX bytecode (e.g.
      * `"android/view/WindowManager$LayoutParams"`, without leading `L` or trailing `;`).
      */

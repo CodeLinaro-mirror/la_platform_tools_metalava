@@ -80,6 +80,9 @@ internal class ClassItemTypeAliasAdapter(
     override val supportedTargetLanguages: Set<ApiTargetLanguage>
         get() = delegate.supportedTargetLanguages
 
+    override val isForRemoval: Boolean
+        get() = delegate.isForRemoval
+
     /** Returns the wrapped [ClassItem] for internal Metalava consumers. */
     fun unwrap(): ClassItem = delegate
 

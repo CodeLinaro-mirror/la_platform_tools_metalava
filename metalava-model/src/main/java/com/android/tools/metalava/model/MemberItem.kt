@@ -29,6 +29,9 @@ interface MemberItem : ClassContentItem, SelectableItem, ApiMember {
     override val supportedTargetLanguages: Set<ApiTargetLanguage>
         get() = targetLanguages.toApiTargetLanguages()
 
+    override val isForRemoval: Boolean
+        get() = selectedApi.hasRemovedAnnotation()
+
     /** Returns the internal name of the method, as seen in bytecode */
     fun internalName(): String = name
 

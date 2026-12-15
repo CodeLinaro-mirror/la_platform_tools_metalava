@@ -611,4 +611,66 @@ class SignatureReaderEndToEndTest {
             unsortedCodebase.allClasses.map { it.qualifiedName }.toSet(),
         )
     }
+
+    @Test
+    fun `isForRemoval is exposed across parsed and streamed declarations distinct from Deprecated`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.removal {
+                  public class KeptClass {
+                    ctor public KeptClass();
+                  }
+                  @ForRemoval public class MarkedClass {
+                    ctor @ForRemoval public MarkedClass();
+                    ctor public MarkedClass(int);
+                    method @Deprecated(forRemoval=true) public void deprecatedForRemovalOnly();
+                    method @ForRemoval public void removedMethod();
+                    property public int keptProp;
+                    property @ForRemoval public int removedProp;
+                    field public static final int KEPT_FIELD = 2;
+                    field @ForRemoval public static final int REMOVED_FIELD = 1;
+                  }
+                  public typealias KeptAlias = java.lang.String;
+                  @ForRemoval public typealias RemovedAlias = java.lang.String;
+                }
+            """
+                .trimIndent()
+
+        val input = SignatureInput.fromText("removal.txt", signature)
+        val codebase = SignatureReader.parse(input)
+
+        val markedClass = assertNotNull(codebase.findApiClass("test.removal.MarkedClass"))
+        assertTrue(markedClass.isForRemoval)
+        assertEquals(listOf(true, false), markedClass.constructors.map { it.isForRemoval })
+        val removedMethod = markedClass.methods.single { it.name == "removedMethod" }
+        val deprecatedOnly = markedClass.methods.single { it.name == "deprecatedForRemovalOnly" }
+        assertTrue(removedMethod.isForRemoval)
+        assertFalse(deprecatedOnly.isForRemoval)
+        assertTrue(markedClass.properties.single { it.name == "removedProp" }.isForRemoval)
+        assertFalse(markedClass.properties.single { it.name == "keptProp" }.isForRemoval)
+        assertTrue(assertNotNull(markedClass.findField("REMOVED_FIELD")).isForRemoval)
+        assertFalse(assertNotNull(markedClass.findField("KEPT_FIELD")).isForRemoval)
+
+        assertFalse(assertNotNull(codebase.findApiClass("test.removal.KeptClass")).isForRemoval)
+        assertTrue(
+            assertNotNull(codebase.findApiTypeAlias("test.removal.RemovedAlias")).isForRemoval
+        )
+        assertFalse(assertNotNull(codebase.findApiTypeAlias("test.removal.KeptAlias")).isForRemoval)
+
+        // Verify streaming parity via SignatureReader.streamClasses.
+        SignatureReader.streamClasses(listOf(input)).use { stream ->
+            val streamed = stream.toList().associateBy { it.qualifiedName }
+            val streamedMarked = assertNotNull(streamed["test.removal.MarkedClass"])
+            assertTrue(streamedMarked.isForRemoval)
+            assertEquals(listOf(true, false), streamedMarked.constructors.map { it.isForRemoval })
+            assertTrue(streamedMarked.methods.single { it.name == "removedMethod" }.isForRemoval)
+            assertFalse(
+                streamedMarked.methods.single { it.name == "deprecatedForRemovalOnly" }.isForRemoval
+            )
+            assertTrue(assertNotNull(streamedMarked.findField("REMOVED_FIELD")).isForRemoval)
+            assertFalse(assertNotNull(streamedMarked.findField("KEPT_FIELD")).isForRemoval)
+            assertFalse(assertNotNull(streamed["test.removal.KeptClass"]).isForRemoval)
+        }
+    }
 }

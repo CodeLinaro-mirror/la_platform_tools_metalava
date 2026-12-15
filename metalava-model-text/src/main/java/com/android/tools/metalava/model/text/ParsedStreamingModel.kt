@@ -125,7 +125,7 @@ internal class ParsedClassHeader(
     val explicitPermitTypeStrings: List<String> = emptyList(),
 
     /** Whether this declaration carried the synthetic `@ForRemoval` marker. */
-    val isForRemoval: Boolean,
+    override val isForRemoval: Boolean,
 
     /** Shared codebase-free [ApiPackage] stub for [packageName]. */
     val packageStub: ParsedPackageStub,
@@ -214,6 +214,9 @@ internal class ParsedClass(
 
     override val supportedTargetLanguages: Set<ApiTargetLanguage>
         get() = header.supportedTargetLanguages
+
+    override val isForRemoval: Boolean
+        get() = header.isForRemoval
 
     override val hasTypeParameters: Boolean
         get() = header.typeParameters.isNotEmpty()
@@ -457,7 +460,7 @@ internal class ParsedConstructor(
     override val throwsTypes: List<ApiType>,
 
     /** Whether this constructor carried the synthetic `@ForRemoval` marker. */
-    val isForRemoval: Boolean,
+    override val isForRemoval: Boolean,
     override val fileLocation: FileLocation = FileLocation.UNKNOWN,
 ) : ApiConstructor {
     /** Enclosing class that owns this constructor, bound when [ParsedClass] is constructed. */
@@ -534,7 +537,7 @@ internal class ParsedMethod(
     override val throwsTypes: List<ApiType>,
 
     /** Whether this method carried the synthetic `@ForRemoval` marker. */
-    val isForRemoval: Boolean,
+    override val isForRemoval: Boolean,
     override val fileLocation: FileLocation = FileLocation.UNKNOWN,
 ) : ApiMethod {
     /** Enclosing class that owns this method, bound when [ParsedClass] is constructed. */
@@ -611,7 +614,7 @@ internal class ParsedField(
     val rawValueString: String?,
 
     /** Whether this field carried the synthetic `@ForRemoval` marker. */
-    val isForRemoval: Boolean,
+    override val isForRemoval: Boolean,
     override val fileLocation: FileLocation = FileLocation.UNKNOWN,
 ) : ApiField {
     /** Enclosing class that owns this field, bound when [ParsedClass] is constructed. */

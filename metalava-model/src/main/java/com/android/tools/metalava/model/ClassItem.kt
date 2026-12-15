@@ -62,6 +62,9 @@ interface ClassItem :
     override val supportedTargetLanguages: Set<ApiTargetLanguage>
         get() = targetLanguages.toApiTargetLanguages()
 
+    override val isForRemoval: Boolean
+        get() = selectedApi.hasRemovedAnnotation()
+
     override val fileLocation: FileLocation
 
     /**

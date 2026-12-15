@@ -32,5 +32,11 @@ interface ApiMember : ApiItem {
      */
     val supportedTargetLanguages: Set<ApiTargetLanguage>
 
+    /**
+     * Whether this member carried Metalava's synthetic `@ForRemoval` marker (distinct from Java's
+     * `@Deprecated(forRemoval = true)`).
+     */
+    val isForRemoval: Boolean
+
     override val containingClass: ApiClass
 }

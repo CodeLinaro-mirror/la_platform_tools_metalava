@@ -312,6 +312,7 @@ constructor(
     override val hasTypeParameters: Boolean = false,
     override val supportedTargetLanguages: Set<ApiTargetLanguage> = setOf(ApiTargetLanguage.KOTLIN),
     override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
+    override val isForRemoval: Boolean = false,
 ) : ApiTypeAlias {
     override val simpleName: String = qualifiedName.substringAfterLast('.')
     override val fullName: String =
@@ -334,6 +335,7 @@ constructor(
     override val interfaceTypes: List<ApiClassType> = emptyList(),
     override val hasTypeParameters: Boolean = false,
     override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
+    override val isForRemoval: Boolean = false,
 ) : ApiClass {
     override val supportedTargetLanguages: Set<ApiTargetLanguage> =
         setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)
@@ -379,6 +381,7 @@ constructor(
     override val propertySetterVisibility: ApiVisibility? = null,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
     override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
+    override val isForRemoval: Boolean = false,
 ) : ApiProperty {
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
@@ -397,6 +400,7 @@ constructor(
     override val isEnumConstant: Boolean = false,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
     override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
+    override val isForRemoval: Boolean = false,
 ) : ApiField {
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
@@ -417,6 +421,7 @@ constructor(
     override val hasTypeParameters: Boolean = false,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
     override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
+    override val isForRemoval: Boolean = false,
 ) : ApiMethod {
     override val parent: ApiItem = containingClass
     override val containingPackage: ApiPackage = containingClass.containingPackage
@@ -437,6 +442,7 @@ constructor(
     override val throwsTypes: List<ApiType> = emptyList(),
     override val modifiers: ApiModifiers = FakeApiModifiers(),
     override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
+    override val isForRemoval: Boolean = false,
 ) : ApiConstructor {
     override val name: String = containingClass.simpleName
     override val parent: ApiItem = containingClass
