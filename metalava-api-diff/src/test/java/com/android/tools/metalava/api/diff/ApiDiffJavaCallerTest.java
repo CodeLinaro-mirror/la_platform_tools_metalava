@@ -137,6 +137,9 @@ public class ApiDiffJavaCallerTest {
                         changes.getModifierChanges().isNewDeprecatedForRemoval();
                         changes.getModifierChanges().isEmpty();
                         changes.isNewlyDeprecated();
+                        changes.hasForRemovalChanged();
+                        changes.isOldForRemoval();
+                        changes.isNewForRemoval();
                         changes.getDocChange();
                         changes.hasDeclarationChanges();
                     }
@@ -162,6 +165,9 @@ public class ApiDiffJavaCallerTest {
                         changes.getModifierChanges();
                         changes.getAnnotationChanges();
                         changes.getDocChange();
+                        changes.hasForRemovalChanged();
+                        changes.isOldForRemoval();
+                        changes.isNewForRemoval();
                     }
 
                     @Override
@@ -183,6 +189,9 @@ public class ApiDiffJavaCallerTest {
                             changes.getInheritanceChange().getOldInheritedFrom();
                             changes.getInheritanceChange().getNewInheritedFrom();
                         }
+                        changes.hasForRemovalChanged();
+                        changes.isOldForRemoval();
+                        changes.isNewForRemoval();
                     }
 
                     @Override
@@ -213,6 +222,9 @@ public class ApiDiffJavaCallerTest {
                         changes.getAnnotationChanges();
                         changes.getDocChange();
                         changes.getInheritanceChange();
+                        changes.hasForRemovalChanged();
+                        changes.isOldForRemoval();
+                        changes.isNewForRemoval();
                     }
 
                     @Override
@@ -226,6 +238,9 @@ public class ApiDiffJavaCallerTest {
                         changes.getAnnotationChanges();
                         changes.getDocChange();
                         changes.getInheritanceChange();
+                        changes.hasForRemovalChanged();
+                        changes.isOldForRemoval();
+                        changes.isNewForRemoval();
                     }
 
                     @Override
@@ -267,6 +282,9 @@ public class ApiDiffJavaCallerTest {
                         changes.getAnnotationChanges();
                         changes.getDocChange();
                         changes.isNewlyDeprecated();
+                        changes.hasForRemovalChanged();
+                        changes.isOldForRemoval();
+                        changes.isNewForRemoval();
                     }
 
                     @Override

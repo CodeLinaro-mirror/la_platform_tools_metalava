@@ -236,6 +236,18 @@ interface ApiClassChange {
     val isNewlyDeprecated: Boolean
 
     /**
+     * Returns `true` when Metalava's synthetic `@ForRemoval` marker status changed (distinct from
+     * `@Deprecated(forRemoval = true)`).
+     */
+    fun hasForRemovalChanged(): Boolean
+
+    /** `true` when the old class carried Metalava's synthetic `@ForRemoval` marker. */
+    val isOldForRemoval: Boolean
+
+    /** `true` when the new class carries Metalava's synthetic `@ForRemoval` marker. */
+    val isNewForRemoval: Boolean
+
+    /**
      * Returns `true` when the class header or documentation itself changed (ignoring member diffs).
      */
     fun hasDeclarationChanges(): Boolean
@@ -263,6 +275,18 @@ interface ApiTypeAliasChange {
 
     /** `true` when `!old.modifiers.isDeprecated && new.modifiers.isDeprecated`. */
     val isNewlyDeprecated: Boolean
+
+    /**
+     * Returns `true` when Metalava's synthetic `@ForRemoval` marker status changed (distinct from
+     * `@Deprecated(forRemoval = true)`).
+     */
+    fun hasForRemovalChanged(): Boolean
+
+    /** `true` when the old type alias carried Metalava's synthetic `@ForRemoval` marker. */
+    val isOldForRemoval: Boolean
+
+    /** `true` when the new type alias carries Metalava's synthetic `@ForRemoval` marker. */
+    val isNewForRemoval: Boolean
 }
 
 /** Differences recorded for a matched constructor. */
@@ -298,6 +322,18 @@ interface ApiConstructorChange {
 
     /** Constructor documentation change, or `null` if unchanged or doc tracking is disabled. */
     val docChange: ApiDocChange?
+
+    /**
+     * Returns `true` when Metalava's synthetic `@ForRemoval` marker status changed (distinct from
+     * `@Deprecated(forRemoval = true)`).
+     */
+    fun hasForRemovalChanged(): Boolean
+
+    /** `true` when the old constructor carried Metalava's synthetic `@ForRemoval` marker. */
+    val isOldForRemoval: Boolean
+
+    /** `true` when the new constructor carries Metalava's synthetic `@ForRemoval` marker. */
+    val isNewForRemoval: Boolean
 }
 
 /** Differences recorded for a matched method. */
@@ -346,6 +382,18 @@ interface ApiMethodChange {
 
     /** Inheritance transition when a local method matched an inherited supertype method. */
     val inheritanceChange: ApiInheritanceChange?
+
+    /**
+     * Returns `true` when Metalava's synthetic `@ForRemoval` marker status changed (distinct from
+     * `@Deprecated(forRemoval = true)`).
+     */
+    fun hasForRemovalChanged(): Boolean
+
+    /** `true` when the old method carried Metalava's synthetic `@ForRemoval` marker. */
+    val isOldForRemoval: Boolean
+
+    /** `true` when the new method carries Metalava's synthetic `@ForRemoval` marker. */
+    val isNewForRemoval: Boolean
 }
 
 /** Differences recorded for a matched Kotlin property. */
@@ -415,6 +463,18 @@ interface ApiPropertyChange {
 
     /** Inheritance transition when a local property matched an inherited supertype property. */
     val inheritanceChange: ApiInheritanceChange?
+
+    /**
+     * Returns `true` when Metalava's synthetic `@ForRemoval` marker status changed (distinct from
+     * `@Deprecated(forRemoval = true)`).
+     */
+    fun hasForRemovalChanged(): Boolean
+
+    /** `true` when the old property carried Metalava's synthetic `@ForRemoval` marker. */
+    val isOldForRemoval: Boolean
+
+    /** `true` when the new property carries Metalava's synthetic `@ForRemoval` marker. */
+    val isNewForRemoval: Boolean
 }
 
 /** Differences recorded for a matched field or enum constant. */
@@ -444,4 +504,16 @@ interface ApiFieldChange {
 
     /** Inheritance transition when a local field matched an inherited supertype field. */
     val inheritanceChange: ApiInheritanceChange?
+
+    /**
+     * Returns `true` when Metalava's synthetic `@ForRemoval` marker status changed (distinct from
+     * `@Deprecated(forRemoval = true)`).
+     */
+    fun hasForRemovalChanged(): Boolean
+
+    /** `true` when the old field carried Metalava's synthetic `@ForRemoval` marker. */
+    val isOldForRemoval: Boolean
+
+    /** `true` when the new field carries Metalava's synthetic `@ForRemoval` marker. */
+    val isNewForRemoval: Boolean
 }

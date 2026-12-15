@@ -4468,6 +4468,168 @@ class CodebaseApiDifferTest {
         assertThat(inheritedVar.setterChanges).isNull()
     }
 
+    @Test
+    fun `forRemoval marker changes fire callbacks across all declarations distinct from Deprecated`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class AddedForRemoval {
+                    ctor public AddedForRemoval();
+                  }
+                  @ForRemoval public class RemovedForRemoval {
+                    ctor public RemovedForRemoval();
+                  }
+                  @ForRemoval public class UnchangedForRemoval {
+                    ctor public UnchangedForRemoval();
+                  }
+                  public class Members {
+                    ctor public Members();
+                    ctor @ForRemoval public Members(int);
+                    method public void markMethod();
+                    method @ForRemoval public void unmarkMethod();
+                    method @ForRemoval public void stayMarkedButChangeReturn();
+                    method @ForRemoval public void stayMarkedUnchanged();
+                    method public void deprecatedForRemovalOnly();
+                    property public int markProp;
+                    property @ForRemoval public int unmarkProp;
+                    field public static final int MARK_FIELD = 1;
+                    field @ForRemoval public static final int UNMARK_FIELD = 2;
+                  }
+                  public typealias MarkAlias = java.lang.String;
+                  @ForRemoval public typealias UnmarkAlias = java.lang.String;
+                  @ForRemoval public typealias UnchangedAlias = java.lang.String;
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  @ForRemoval public class AddedForRemoval {
+                    ctor public AddedForRemoval();
+                  }
+                  public class RemovedForRemoval {
+                    ctor public RemovedForRemoval();
+                  }
+                  @ForRemoval public class UnchangedForRemoval {
+                    ctor public UnchangedForRemoval();
+                  }
+                  public class Members {
+                    ctor @ForRemoval public Members();
+                    ctor public Members(int);
+                    method @ForRemoval @FlaggedApi("test.flag") public void markMethod();
+                    method public void unmarkMethod();
+                    method @ForRemoval public int stayMarkedButChangeReturn();
+                    method @ForRemoval public void stayMarkedUnchanged();
+                    method @Deprecated(forRemoval=true) public void deprecatedForRemovalOnly();
+                    property @ForRemoval public int markProp;
+                    property public int unmarkProp;
+                    field @ForRemoval public static final int MARK_FIELD = 1;
+                    field public static final int UNMARK_FIELD = 2;
+                  }
+                  @ForRemoval public typealias MarkAlias = java.lang.String;
+                  public typealias UnmarkAlias = java.lang.String;
+                  @ForRemoval public typealias UnchangedAlias = java.lang.String;
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.classChanges.keys)
+            .containsExactly("AddedForRemoval", "Members", "RemovedForRemoval")
+        assertThat(result.classChanges.getValue("AddedForRemoval").hasDeclarationChanges()).isTrue()
+        assertThat(result.classChanges.getValue("AddedForRemoval").hasForRemovalChanged()).isTrue()
+        assertThat(result.classChanges.getValue("AddedForRemoval").isOldForRemoval).isFalse()
+        assertThat(result.classChanges.getValue("AddedForRemoval").isNewForRemoval).isTrue()
+        assertThat(
+                result.classChanges
+                    .getValue("AddedForRemoval")
+                    .modifierChanges
+                    .hasDeprecatedForRemovalChanged()
+            )
+            .isFalse()
+
+        assertThat(result.classChanges.getValue("RemovedForRemoval").hasForRemovalChanged())
+            .isTrue()
+        assertThat(result.classChanges.getValue("RemovedForRemoval").isOldForRemoval).isTrue()
+        assertThat(result.classChanges.getValue("RemovedForRemoval").isNewForRemoval).isFalse()
+
+        // Constructor @ForRemoval add/remove.
+        val ctorAdded = result.constructorChanges.getValue("Members()")
+        assertThat(ctorAdded.hasForRemovalChanged()).isTrue()
+        assertThat(ctorAdded.isOldForRemoval).isFalse()
+        assertThat(ctorAdded.isNewForRemoval).isTrue()
+
+        val ctorRemoved = result.constructorChanges.getValue("Members(int)")
+        assertThat(ctorRemoved.hasForRemovalChanged()).isTrue()
+        assertThat(ctorRemoved.isOldForRemoval).isTrue()
+        assertThat(ctorRemoved.isNewForRemoval).isFalse()
+
+        // Method @ForRemoval add, remove, preserved across another edit, omitted when unchanged,
+        // and distinct from @Deprecated(forRemoval = true).
+        assertThat(result.methodChanges.keys)
+            .containsExactly(
+                "Members.markMethod",
+                "Members.unmarkMethod",
+                "Members.stayMarkedButChangeReturn",
+                "Members.deprecatedForRemovalOnly",
+            )
+        val markMethod = result.methodChanges.getValue("Members.markMethod")
+        assertThat(markMethod.hasForRemovalChanged()).isTrue()
+        assertThat(markMethod.isOldForRemoval).isFalse()
+        assertThat(markMethod.isNewForRemoval).isTrue()
+        assertThat(markMethod.annotationChanges.added.map { it.qualifiedName })
+            .containsExactly("android.annotation.FlaggedApi")
+
+        val unmarkMethod = result.methodChanges.getValue("Members.unmarkMethod")
+        assertThat(unmarkMethod.hasForRemovalChanged()).isTrue()
+        assertThat(unmarkMethod.isOldForRemoval).isTrue()
+        assertThat(unmarkMethod.isNewForRemoval).isFalse()
+
+        val stayMarked = result.methodChanges.getValue("Members.stayMarkedButChangeReturn")
+        assertThat(stayMarked.hasReturnTypeChanged()).isTrue()
+        assertThat(stayMarked.hasForRemovalChanged()).isFalse()
+        assertThat(stayMarked.isOldForRemoval).isTrue()
+        assertThat(stayMarked.isNewForRemoval).isTrue()
+
+        val depOnly = result.methodChanges.getValue("Members.deprecatedForRemovalOnly")
+        assertThat(depOnly.hasForRemovalChanged()).isFalse()
+        assertThat(depOnly.isOldForRemoval).isFalse()
+        assertThat(depOnly.isNewForRemoval).isFalse()
+        assertThat(depOnly.modifierChanges.hasDeprecatedForRemovalChanged()).isTrue()
+        assertThat(depOnly.modifierChanges.isNewDeprecatedForRemoval).isTrue()
+
+        // Property @ForRemoval add/remove.
+        val markProp = result.propertyChanges.getValue("Members.markProp")
+        assertThat(markProp.hasForRemovalChanged()).isTrue()
+        assertThat(markProp.isOldForRemoval).isFalse()
+        assertThat(markProp.isNewForRemoval).isTrue()
+
+        val unmarkProp = result.propertyChanges.getValue("Members.unmarkProp")
+        assertThat(unmarkProp.hasForRemovalChanged()).isTrue()
+        assertThat(unmarkProp.isOldForRemoval).isTrue()
+        assertThat(unmarkProp.isNewForRemoval).isFalse()
+
+        // Field @ForRemoval add/remove.
+        val markField = result.fieldChanges.getValue("Members.MARK_FIELD")
+        assertThat(markField.hasForRemovalChanged()).isTrue()
+        assertThat(markField.isOldForRemoval).isFalse()
+        assertThat(markField.isNewForRemoval).isTrue()
+
+        val unmarkField = result.fieldChanges.getValue("Members.UNMARK_FIELD")
+        assertThat(unmarkField.hasForRemovalChanged()).isTrue()
+        assertThat(unmarkField.isOldForRemoval).isTrue()
+        assertThat(unmarkField.isNewForRemoval).isFalse()
+
+        // TypeAlias @ForRemoval add/remove (and omitted when unchanged).
+        assertThat(result.typeAliasChanges.keys).containsExactly("MarkAlias", "UnmarkAlias")
+        assertThat(result.typeAliasChanges.getValue("MarkAlias").hasForRemovalChanged()).isTrue()
+        assertThat(result.typeAliasChanges.getValue("MarkAlias").isOldForRemoval).isFalse()
+        assertThat(result.typeAliasChanges.getValue("MarkAlias").isNewForRemoval).isTrue()
+        assertThat(result.typeAliasChanges.getValue("UnmarkAlias").hasForRemovalChanged()).isTrue()
+        assertThat(result.typeAliasChanges.getValue("UnmarkAlias").isOldForRemoval).isTrue()
+        assertThat(result.typeAliasChanges.getValue("UnmarkAlias").isNewForRemoval).isFalse()
+    }
+
     private fun linkProperty(
         codebase: Codebase,
         className: String,

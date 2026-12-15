@@ -991,6 +991,8 @@ private class DiffEngine(
             annotationChanges = annotationChanges,
             docChange = docChange,
             isNewlyDeprecated = isNewlyDeprecated,
+            isOldForRemoval = old.isForRemoval,
+            isNewForRemoval = new.isForRemoval,
         )
     }
 
@@ -1015,13 +1017,15 @@ private class DiffEngine(
             }
         val docChange = diffDocumentation(old, new)
         val isNewlyDeprecated = !old.modifiers.isDeprecated && new.modifiers.isDeprecated
+        val forRemovalChanged = old.isForRemoval != new.isForRemoval
         val changed =
             aliasedTypeChanged ||
                 aliasedTypeNullabilityChanged ||
                 typeParametersChanged ||
                 !modifierChanges.isEmpty ||
                 !annotationChanges.isEmpty ||
-                docChange != null
+                docChange != null ||
+                forRemovalChanged
         if (!changed) return null
         return SimpleApiTypeAliasChange(
             aliasedTypeChanged = aliasedTypeChanged,
@@ -1031,6 +1035,8 @@ private class DiffEngine(
             annotationChanges = annotationChanges,
             docChange = docChange,
             isNewlyDeprecated = isNewlyDeprecated,
+            isOldForRemoval = old.isForRemoval,
+            isNewForRemoval = new.isForRemoval,
         )
     }
 
@@ -1052,6 +1058,7 @@ private class DiffEngine(
                 EMPTY_ANNOTATION_CHANGES
             }
         val docChange = diffDocumentation(old, new)
+        val forRemovalChanged = old.isForRemoval != new.isForRemoval
         val changed =
             typeParametersChanged ||
                 parameterTypesChanged ||
@@ -1060,7 +1067,8 @@ private class DiffEngine(
                 addedThrows.isNotEmpty() ||
                 !modifierChanges.isEmpty ||
                 !annotationChanges.isEmpty ||
-                docChange != null
+                docChange != null ||
+                forRemovalChanged
         if (!changed) return null
         return SimpleApiConstructorChange(
             typeParametersChanged = typeParametersChanged,
@@ -1071,6 +1079,8 @@ private class DiffEngine(
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
             docChange = docChange,
+            isOldForRemoval = old.isForRemoval,
+            isNewForRemoval = new.isForRemoval,
         )
     }
 
@@ -1108,6 +1118,7 @@ private class DiffEngine(
             } else {
                 null
             }
+        val forRemovalChanged = old.isForRemoval != new.isForRemoval
         val changed =
             typeParametersChanged ||
                 returnTypeChanged ||
@@ -1120,7 +1131,8 @@ private class DiffEngine(
                 !modifierChanges.isEmpty ||
                 !annotationChanges.isEmpty ||
                 docChange != null ||
-                inheritanceChange != null
+                inheritanceChange != null ||
+                forRemovalChanged
         if (!changed) return null
         return SimpleApiMethodChange(
             typeParametersChanged = typeParametersChanged,
@@ -1135,6 +1147,8 @@ private class DiffEngine(
             annotationChanges = annotationChanges,
             docChange = docChange,
             inheritanceChange = inheritanceChange,
+            isOldForRemoval = old.isForRemoval,
+            isNewForRemoval = new.isForRemoval,
         )
     }
 
@@ -1211,6 +1225,7 @@ private class DiffEngine(
         val docChange = diffDocumentation(old, new)
         val inheritanceChange =
             if (options.shouldTrackInheritedMembers) computeInheritanceChange(old, new) else null
+        val forRemovalChanged = old.isForRemoval != new.isForRemoval
         val changed =
             typeChanged ||
                 nullabilityChanged ||
@@ -1227,7 +1242,8 @@ private class DiffEngine(
                 !modifierChanges.isEmpty ||
                 !annotationChanges.isEmpty ||
                 docChange != null ||
-                inheritanceChange != null
+                inheritanceChange != null ||
+                forRemovalChanged
         if (!changed) return null
         return SimpleApiPropertyChange(
             typeChanged = typeChanged,
@@ -1246,6 +1262,8 @@ private class DiffEngine(
             annotationChanges = annotationChanges,
             docChange = docChange,
             inheritanceChange = inheritanceChange,
+            isOldForRemoval = old.isForRemoval,
+            isNewForRemoval = new.isForRemoval,
         )
     }
 
@@ -1275,6 +1293,7 @@ private class DiffEngine(
             } else {
                 null
             }
+        val forRemovalChanged = old.isForRemoval != new.isForRemoval
         val changed =
             typeChanged ||
                 nullabilityChanged ||
@@ -1283,7 +1302,8 @@ private class DiffEngine(
                 !modifierChanges.isEmpty ||
                 !annotationChanges.isEmpty ||
                 docChange != null ||
-                inheritanceChange != null
+                inheritanceChange != null ||
+                forRemovalChanged
         if (!changed) return null
         return SimpleApiFieldChange(
             typeChanged = typeChanged,
@@ -1294,6 +1314,8 @@ private class DiffEngine(
             annotationChanges = annotationChanges,
             docChange = docChange,
             inheritanceChange = inheritanceChange,
+            isOldForRemoval = old.isForRemoval,
+            isNewForRemoval = new.isForRemoval,
         )
     }
 
@@ -1951,12 +1973,16 @@ private class SimpleApiClassChange(
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
     override val isNewlyDeprecated: Boolean,
+    override val isOldForRemoval: Boolean,
+    override val isNewForRemoval: Boolean,
 ) : ApiClassChange {
     override fun hasKindChanged(): Boolean = kindChanged
 
     override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
 
     override fun hasSuperClassChanged(): Boolean = superClassChanged
+
+    override fun hasForRemovalChanged(): Boolean = isOldForRemoval != isNewForRemoval
 
     override fun hasDeclarationChanges(): Boolean =
         kindChanged ||
@@ -1968,7 +1994,8 @@ private class SimpleApiClassChange(
             addedPermitTypes.isNotEmpty() ||
             !modifierChanges.isEmpty ||
             !annotationChanges.isEmpty ||
-            docChange != null
+            docChange != null ||
+            hasForRemovalChanged()
 }
 
 /** Concrete [ApiTypeAliasChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -1980,12 +2007,16 @@ private class SimpleApiTypeAliasChange(
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
     override val isNewlyDeprecated: Boolean,
+    override val isOldForRemoval: Boolean,
+    override val isNewForRemoval: Boolean,
 ) : ApiTypeAliasChange {
     override fun hasAliasedTypeChanged(): Boolean = aliasedTypeChanged
 
     override fun hasAliasedTypeNullabilityChanged(): Boolean = aliasedTypeNullabilityChanged
 
     override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+
+    override fun hasForRemovalChanged(): Boolean = isOldForRemoval != isNewForRemoval
 }
 
 /** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -1998,10 +2029,14 @@ private class SimpleApiConstructorChange(
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
+    override val isOldForRemoval: Boolean,
+    override val isNewForRemoval: Boolean,
 ) : ApiConstructorChange {
     override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
 
     override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
+
+    override fun hasForRemovalChanged(): Boolean = isOldForRemoval != isNewForRemoval
 }
 
 /** Concrete [ApiMethodChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -2018,6 +2053,8 @@ private class SimpleApiMethodChange(
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
     override val inheritanceChange: ApiInheritanceChange?,
+    override val isOldForRemoval: Boolean,
+    override val isNewForRemoval: Boolean,
 ) : ApiMethodChange {
     override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
 
@@ -2028,6 +2065,8 @@ private class SimpleApiMethodChange(
     override fun hasParameterTypesChanged(): Boolean = parameterTypesChanged
 
     override fun hasDefaultValueChanged(): Boolean = defaultValueChanged
+
+    override fun hasForRemovalChanged(): Boolean = isOldForRemoval != isNewForRemoval
 }
 
 /** Concrete [ApiPropertyChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -2048,6 +2087,8 @@ private class SimpleApiPropertyChange(
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
     override val inheritanceChange: ApiInheritanceChange?,
+    override val isOldForRemoval: Boolean,
+    override val isNewForRemoval: Boolean,
 ) : ApiPropertyChange {
     override fun hasTypeChanged(): Boolean = typeChanged
 
@@ -2063,6 +2104,8 @@ private class SimpleApiPropertyChange(
 
     override fun hasSetterVisibilityChanged(): Boolean =
         oldSetterVisibility != null || newSetterVisibility != null
+
+    override fun hasForRemovalChanged(): Boolean = isOldForRemoval != isNewForRemoval
 }
 
 /** Concrete [ApiFieldChange] implementation produced by [CodebaseApiDifferProvider]. */
@@ -2075,6 +2118,8 @@ private class SimpleApiFieldChange(
     override val annotationChanges: ApiAnnotationChanges,
     override val docChange: ApiDocChange?,
     override val inheritanceChange: ApiInheritanceChange?,
+    override val isOldForRemoval: Boolean,
+    override val isNewForRemoval: Boolean,
 ) : ApiFieldChange {
     override fun hasTypeChanged(): Boolean = typeChanged
 
@@ -2083,6 +2128,8 @@ private class SimpleApiFieldChange(
     override fun hasConstantValueChanged(): Boolean = constantValueChanged
 
     override fun hasEnumConstantChanged(): Boolean = enumConstantChanged
+
+    override fun hasForRemovalChanged(): Boolean = isOldForRemoval != isNewForRemoval
 }
 
 /** Concrete [ApiClassDiffStats] implementation produced by [CodebaseApiDifferProvider]. */
