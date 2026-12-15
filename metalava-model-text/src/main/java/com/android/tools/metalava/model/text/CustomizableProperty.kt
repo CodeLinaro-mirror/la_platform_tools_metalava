@@ -239,12 +239,12 @@ private constructor(
             enumProperty<AdditionalOverrides>(
                 defaultable = true,
                 affectsApiSelection = true,
-                defaultValue = AdditionalOverrides.NO,
+                defaultValue = AdditionalOverrides.MINIMAL,
                 help =
                     """
                         Specifies which additional method overrides are included in the signature
                         file in order to create compilable stubs from the signature file. The
-                        default is `no`.
+                        default is `minimal`.
 
                         `no` - do not add additional overrides solely for stub compilation.
 

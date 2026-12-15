@@ -507,15 +507,15 @@ class SignatureFormatOptionsTest :
     }
 
     @Test
-    fun `--format 6_0 defaults add-additional-overrides to yes unless overridden by --format-defaults`() {
+    fun `--format 6_0 defaults add-additional-overrides to minimal unless overridden by --format-defaults`() {
         runTest("--format", "6.0") {
             val fileFormat = options.compute().fileFormat
-            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(AdditionalOverrides.MINIMAL, fileFormat[ADD_ADDITIONAL_OVERRIDES])
             assertEquals("// Signature format: 6.0\n", fileFormat.header())
         }
-        runTest("--format", "6.0", "--format-defaults", "add-additional-overrides=minimal") {
+        runTest("--format", "6.0", "--format-defaults", "add-additional-overrides=yes") {
             val fileFormat = options.compute().fileFormat
-            assertEquals(AdditionalOverrides.MINIMAL, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
             assertEquals("// Signature format: 6.0\n", fileFormat.header())
         }
         runTest(
@@ -600,7 +600,7 @@ class SignatureFormatOptionsTest :
         val implicitV5 = source("v5.txt", "// Signature format: 5.0\n").toFile()
         runTest("--use-same-format-as", implicitV5.path) {
             val fileFormat = options.compute().fileFormat
-            assertEquals(AdditionalOverrides.NO, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(AdditionalOverrides.MINIMAL, fileFormat[ADD_ADDITIONAL_OVERRIDES])
             assertEquals("// Signature format: 5.0", fileFormat.header().trim())
         }
     }

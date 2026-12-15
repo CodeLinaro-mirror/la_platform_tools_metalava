@@ -261,6 +261,7 @@ class SignatureReformatCommandTest :
                     """
                         // Signature format: 6.0
                         // - style=java
+                        // - add-additional-overrides=yes
                         package pkg {
                           public class Test {
                           }
@@ -271,7 +272,7 @@ class SignatureReformatCommandTest :
 
             args += "--preserve-structure"
             args += "--format"
-            args += "6.0:style=java,add-additional-overrides=minimal"
+            args += "6.0:style=java"
             args += inputFile
 
             verify {
@@ -334,7 +335,7 @@ class SignatureReformatCommandTest :
     }
 
     @Test
-    fun `Reformat signature --preserve-structure preserves add-additional-overrides=no when migrating from v2 to v6`() {
+    fun `Reformat signature --preserve-structure preserves add-additional-overrides=no when migrating from v5 to v6`() {
         commandTest {
             args += listOf("signature-reformat")
 
@@ -342,7 +343,9 @@ class SignatureReformatCommandTest :
                 inputFile(
                     "api.txt",
                     """
-                        // Signature format: 2.0
+                        // Signature format: 5.0
+                        // - style=java
+                        // - add-additional-overrides=no
                         package pkg {
                           public class Test {
                           }
@@ -353,7 +356,7 @@ class SignatureReformatCommandTest :
 
             args += "--preserve-structure"
             args += "--format"
-            args += "6.0:style=java,add-additional-overrides=minimal"
+            args += "6.0:style=java"
             args += inputFile
 
             verify {

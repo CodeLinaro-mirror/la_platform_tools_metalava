@@ -16,10 +16,8 @@
 
 package com.android.tools.metalava.model.text
 
-import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.TypeItem
-import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_RECORD_CLASSES
@@ -195,12 +193,6 @@ data class FileFormat(
                     this[SORT_WHOLE_EXTENDS_LIST] = true
                     this[STRIP_JAVA_LANG_PREFIX] = StripJavaLangPrefix.ALWAYS
                     this[TYPE_ARGUMENT_SPACING] = TypeArgumentSpacing.SPACE
-                }
-            },
-            overridableDefaultsFactory = { baseOverridableDefaults ->
-                buildPropertyMap {
-                    baseOverridableDefaults?.let { copyFromOther(it) }
-                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
                 }
             },
             help =

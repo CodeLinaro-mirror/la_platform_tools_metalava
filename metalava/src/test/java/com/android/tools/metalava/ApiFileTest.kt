@@ -2856,6 +2856,7 @@ class ApiFileTest : DriverTest() {
                   public class MyClass implements test.pkg.SuperInterface {
                     ctor public MyClass();
                     method public void method();
+                    method public void method2();
                   }
                   public interface SuperInterface {
                     method public void method();
@@ -2946,6 +2947,7 @@ class ApiFileTest : DriverTest() {
             package test.pkg {
               public class Foo implements test.pkg.SomeInterface2 {
                 ctor public Foo();
+                method public long getLong();
               }
               public interface SomeInterface2 {
                 method public default long getLong();
@@ -2994,6 +2996,7 @@ class ApiFileTest : DriverTest() {
                 package test.pkg {
                   public class Foo implements test.pkg.SomeInterface test.pkg.SomeInterface2 {
                     ctor public Foo();
+                    method public long getLong();
                   }
                   public interface SomeInterface {
                     method public long getLong();

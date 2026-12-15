@@ -1514,6 +1514,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public class Sub implements test.pkg.DefaultInterface {
                         ctor public Sub();
+                        method public void onAction();
                       }
                     }
                 """,
@@ -2127,6 +2128,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public abstract class Sub extends test.pkg.Base implements test.pkg.StringGetter {
                         ctor public Sub();
+                        method public abstract String get();
                       }
                     }
                 """,
@@ -6465,6 +6467,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public final class Sub extends test.pkg.Mid {
                         ctor public Sub();
+                        method @InaccessibleFromKotlin public int getProp();
                         property public int prop;
                       }
                     }
@@ -6590,6 +6593,7 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                       }
                       public final class Sub extends test.pkg.Mid implements test.pkg.DefaultItf {
                         ctor public Sub();
+                        method @InaccessibleFromKotlin public int getProp();
                         property public int prop;
                       }
                     }
