@@ -993,7 +993,7 @@ class KeepFileTest : DriverTest() {
                     -keep class test.pkg.BitmapDescriptor {
                         <init>();
                     }
-                    -keep class test.pkg.HiddenConstants {
+                    -keepclassmembers,includedescriptorclasses class test.pkg.HiddenConstants {
                         public static java.lang.Object INTERFACE_TOKEN;
                     }
                     -keep class test.pkg.SpriteStyle {
@@ -1006,7 +1006,7 @@ class KeepFileTest : DriverTest() {
                     -keep class test.pkg.StampStyle {
                         <init>();
                     }
-                    -keep class test.pkg.StampStyle${"$"}Builder {
+                    -keepclassmembers,includedescriptorclasses class test.pkg.StampStyle${"$"}Builder {
                         public void common();
                         public java.lang.String overloaded(java.lang.String);
                         public test.pkg.StampStyle${"$"}Builder overloaded(test.pkg.StampStyle${"$"}Builder);
@@ -1148,9 +1148,6 @@ class KeepFileTest : DriverTest() {
                     src/a/pkg/APublicSub.java:5: warning: Public class a.pkg.APublicSub stripped of unavailable superclass hidden.pkg.HiddenMidA [HiddenSuperclass]
                     src/z/pkg/ZPublicSub.java:5: warning: Public class z.pkg.ZPublicSub stripped of unavailable superclass hidden.pkg.HiddenMidZ [HiddenSuperclass]
                 """,
-
-            // TODO(b/582325190): HiddenMidA and HiddenMidZ should emit
-            // -keepclassmembers,includedescriptorclasses class instead of -keep class.
             proguard =
                 """
                     -keep class a.pkg.APublicBase {
@@ -1162,10 +1159,10 @@ class KeepFileTest : DriverTest() {
                         <init>();
                         public void ownMethod();
                     }
-                    -keep class hidden.pkg.HiddenMidA {
+                    -keepclassmembers,includedescriptorclasses class hidden.pkg.HiddenMidA {
                         public void fromHiddenMid();
                     }
-                    -keep class hidden.pkg.HiddenMidZ {
+                    -keepclassmembers,includedescriptorclasses class hidden.pkg.HiddenMidZ {
                         public void fromHiddenMid();
                     }
                     -keep class z.pkg.ZPublicBase {
@@ -1265,23 +1262,19 @@ class KeepFileTest : DriverTest() {
                     src/test/pkg/PublicDelegatingChild.java:3: warning: Public class test.pkg.PublicDelegatingChild stripped of unavailable superclass test.pkg.DelegatingHiddenBase [HiddenSuperclass]
                     src/test/pkg/PublicLeaf.java:5: warning: Public class test.pkg.PublicLeaf stripped of unavailable superclass hidden.pkg.HiddenMid [HiddenSuperclass]
                 """,
-
-            // TODO(b/582325190): HiddenMid, HiddenRoot, HiddenRootInterface, and
-            // DelegatingHiddenBase should emit -keepclassmembers,includedescriptorclasses class
-            // instead of -keep class.
             proguard =
                 """
-                    -keep class hidden.pkg.HiddenMid {
+                    -keepclassmembers,includedescriptorclasses class hidden.pkg.HiddenMid {
                         public void fromMid();
                         public static java.lang.Object MID_TOKEN;
                     }
-                    -keep class hidden.pkg.HiddenRoot {
+                    -keepclassmembers,includedescriptorclasses class hidden.pkg.HiddenRoot {
                         public void fromRoot();
                     }
-                    -keep class hidden.pkg.HiddenRootInterface {
+                    -keepclassmembers,includedescriptorclasses class hidden.pkg.HiddenRootInterface {
                         public static java.lang.Object ROOT_TOKEN;
                     }
-                    -keep class test.pkg.DelegatingHiddenBase {
+                    -keepclassmembers,includedescriptorclasses class test.pkg.DelegatingHiddenBase {
                         public void fromClasspath();
                     }
                     -keep class test.pkg.PublicDelegatingChild {
@@ -1334,16 +1327,13 @@ class KeepFileTest : DriverTest() {
                 """
                     src/test/pkg/PublicSub.java:3: warning: Public class test.pkg.PublicSub stripped of unavailable superclass test.pkg.SystemBase [HiddenSuperclass]
                 """,
-
-            // TODO(b/582325190): SystemBase should emit
-            // -keepclassmembers,includedescriptorclasses class for the public API surface.
             proguard =
                 """
                     -keep class test.pkg.PublicSub {
                         <init>();
                         public void ownMethod();
                     }
-                    -keep class test.pkg.SystemBase {
+                    -keepclassmembers,includedescriptorclasses class test.pkg.SystemBase {
                         public void inheritedByPublic();
                     }
                 """,

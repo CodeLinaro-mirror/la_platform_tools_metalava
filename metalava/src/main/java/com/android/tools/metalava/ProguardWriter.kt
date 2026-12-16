@@ -35,11 +35,14 @@ import java.io.PrintWriter
 import java.util.TreeMap
 
 /**
- * A [DelegatedVisitor] that generates ProGuard `-keep` rules for the visited API.
+ * A [DelegatedVisitor] that generates ProGuard keep rules for the visited API.
  *
  * Keep rules are buffered per class and flushed in deterministic sorted order in
  * [afterVisitCodebase] so that synthetic enum methods and members inherited from hidden
  * superclasses are merged, deduplicated, and ordered consistently under their declaring classes.
+ * Visited API classes emit `-keep class`, while hidden declaring classes that only hold routed
+ * inherited members emit `-keepclassmembers,includedescriptorclasses class` so their class names
+ * can still be obfuscated unless referenced in a kept member's erased JVM descriptor.
  */
 class ProguardWriter(
     private val writer: PrintWriter,
@@ -56,7 +59,9 @@ class ProguardWriter(
         /**
          * Whether to route members inherited from hidden superclasses or interfaces to their
          * declaring class with unsubstituted erased signatures (and omit `CLASS_PATH` inherited
-         * members).
+         * members), emitting `-keepclassmembers,includedescriptorclasses class` for hidden
+         * declaring classes so their class names can still be obfuscated unless referenced in a
+         * kept member's erased JVM descriptor.
          */
         val routeInheritedHiddenMembers: Boolean = false,
 
@@ -110,19 +115,21 @@ class ProguardWriter(
         get() = false
 
     /**
-     * Buffered keep rules keyed by package and qualified class name, mapping each emitted member
-     * rule string to its minimum [MemberRule] sort key for deterministic, visit-order-independent
-     * deduplication and ordering.
+     * Buffered keep rules keyed by package and qualified class name, storing whether the class
+     * itself is kept (`-keep class`) or only its members and their descriptor classes
+     * (`-keepclassmembers,includedescriptorclasses class`) along with deduplicated member rules for
+     * deterministic, visit-order-independent output.
      */
-    private val classKeepRules = TreeMap<ClassKey, MutableMap<String, MemberRule>>()
+    private val classKeepRules = TreeMap<ClassKey, ClassKeepRule>()
 
     override fun visitClass(cls: ClassItem) {
         // Typealiases do not produce `.class` files in JVM bytecode.
         if (config.filterToBytecodeTargetLanguage && cls.classKind == ClassKind.TYPEALIAS) return
 
-        val members = getOrCreateMembers(cls)
+        val classRule = getOrCreateClassRule(cls)
+        classRule.keepClass = true
         if (config.emitSyntheticEnumMethods && cls.isEnum) {
-            addEnumSyntheticMethods(cls, members)
+            addEnumSyntheticMethods(cls, classRule.members)
         }
     }
 
@@ -151,7 +158,7 @@ class ProguardWriter(
             append(";")
         }
         addMemberRule(
-            getOrCreateMembers(containingClass),
+            getOrCreateClassRule(containingClass).members,
             MemberRule(
                 kind = MemberKind.CONSTRUCTOR,
                 name = "<init>",
@@ -199,11 +206,22 @@ class ProguardWriter(
     }
 
     override fun afterVisitCodebase(codebase: Codebase) {
-        for ((classKey, members) in classKeepRules) {
-            writer.print("-keep class ")
+        for ((classKey, classRule) in classKeepRules) {
+            // Visited API classes must remain unobfuscated (`-keep class`). Hidden declaring
+            // classes that only hold routed inherited members use
+            // `-keepclassmembers,includedescriptorclasses class` so the hidden class itself can
+            // still be obfuscated unless it (or another hidden type) appears in a kept member's
+            // erased JVM descriptor (such as a self-referential generic fluent builder).
+            val directive =
+                if (classRule.keepClass) {
+                    "-keep class "
+                } else {
+                    "-keepclassmembers,includedescriptorclasses class "
+                }
+            writer.print(directive)
             writer.print(classKey.binaryName)
             writer.print(" {\n")
-            for (member in members.values.sortedWith(MEMBER_RULE_COMPARATOR)) {
+            for (member in classRule.members.values.sortedWith(MEMBER_RULE_COMPARATOR)) {
                 writer.print("    ")
                 writer.print(member.rule)
                 writer.print("\n")
@@ -237,7 +255,7 @@ class ProguardWriter(
         }
 
         addMemberRule(
-            getOrCreateMembers(cls),
+            getOrCreateClassRule(cls).members,
             MemberRule(
                 kind = MemberKind.METHOD,
                 name = method.name,
@@ -273,7 +291,7 @@ class ProguardWriter(
 
         val kind = if (field.isEnumConstant) MemberKind.ENUM_CONSTANT else MemberKind.FIELD
         addMemberRule(
-            getOrCreateMembers(cls),
+            getOrCreateClassRule(cls).members,
             MemberRule(
                 kind = kind,
                 name = field.name,
@@ -321,8 +339,8 @@ class ProguardWriter(
         return parent.rootInheritedFromItem()
     }
 
-    /** Return the buffered [MemberRule] map for [cls], creating it if necessary. */
-    private fun getOrCreateMembers(cls: ClassItem): MutableMap<String, MemberRule> {
+    /** Return the buffered [ClassKeepRule] for [cls], creating it if necessary. */
+    private fun getOrCreateClassRule(cls: ClassItem): ClassKeepRule {
         val key =
             ClassKey(
                 packageName = cls.containingPackage.qualifiedName,
@@ -330,7 +348,7 @@ class ProguardWriter(
                 qualifiedName = cls.qualifiedName,
                 binaryName = getCleanTypeName(cls.type),
             )
-        return classKeepRules.computeIfAbsent(key) { mutableMapOf() }
+        return classKeepRules.computeIfAbsent(key) { ClassKeepRule() }
     }
 
     /**
@@ -397,9 +415,10 @@ class ProguardWriter(
     }
 
     /**
-     * Key used to order buffered `-keep class` blocks by package name, typealiases last, and
+     * Key used to order buffered keep blocks (`-keep class` /
+     * `-keepclassmembers,includedescriptorclasses class`) by package name, typealiases last, and
      * qualified class name, matching [ClassItem.classNameSorterTypeAliasesLast], while storing
-     * [binaryName] for emitted `-keep class` rules.
+     * [binaryName] for emitted rules.
      */
     private data class ClassKey(
         val packageName: String,
@@ -416,6 +435,23 @@ class ProguardWriter(
             if (qualCmp != 0) return qualCmp
             return binaryName.compareTo(other.binaryName)
         }
+    }
+
+    /** Buffered keep directive state and member rules for a single class. */
+    private class ClassKeepRule {
+        /**
+         * Whether the class itself is part of the API (visited by [visitClass]) and should emit
+         * `-keep class`, rather than `-keepclassmembers,includedescriptorclasses class` for a
+         * hidden declaring class that only holds routed inherited members.
+         */
+        var keepClass: Boolean = false
+
+        /**
+         * Buffered member keep rules keyed by emitted rule string, retaining the minimum
+         * [MemberRule] sort key for deterministic, visit-order-independent deduplication and
+         * ordering.
+         */
+        val members: MutableMap<String, MemberRule> = mutableMapOf()
     }
 
     /** Member ordering categories matching Metalava's standard class member order. */
