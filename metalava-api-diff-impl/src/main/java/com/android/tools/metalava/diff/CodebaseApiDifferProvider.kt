@@ -55,6 +55,9 @@ import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiVisibility
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
+import com.android.tools.metalava.api.reporter.ApiIssue
+import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.ClassItem
@@ -69,6 +72,7 @@ import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.PrimitiveTypeItem
@@ -81,12 +85,22 @@ import com.android.tools.metalava.model.WildcardTypeItem
 import com.android.tools.metalava.model.asApiTypeAlias
 import com.android.tools.metalava.model.comparison.CodebaseComparator
 import com.android.tools.metalava.model.comparison.ComparisonVisitor
+import com.android.tools.metalava.model.parser.ParseException
 import com.android.tools.metalava.model.toTargetLanguage
 import com.android.tools.metalava.model.unwrapClassItem
+import com.android.tools.metalava.model.value.ConstantValue
+import com.android.tools.metalava.model.value.ValueProviderException
+import com.android.tools.metalava.reporter.DefaultApiDiagnostic
+import com.android.tools.metalava.reporter.DefaultReportFormatter
+import com.android.tools.metalava.reporter.FileLocation
+import com.android.tools.metalava.reporter.Report
+import com.android.tools.metalava.reporter.toApiIssue
+import com.android.tools.metalava.reporter.toApiSeverity
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.function.Consumer
 import java.util.function.Predicate
 
 /**
@@ -281,6 +295,7 @@ private class DiffEngine(
     private val context: ApiDiffContext,
     private val listener: ApiDiffListener,
 ) : ComparisonVisitor() {
+    private val valueEvaluator = DiffValueEvaluator(options)
     private var activePackage: PackageFrame? = null
     private val classStack = ArrayDeque<ClassFrame?>()
 
@@ -942,10 +957,10 @@ private class DiffEngine(
 
     /** Computes declaration-level differences between matched packages [old] and [new]. */
     private fun diffPackage(old: PackageItem, new: PackageItem): ApiPackageChange {
-        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers, old, new)
         val annotationChanges =
             if (options.shouldTrackAnnotations && options.shouldTrackPackageAnnotations) {
-                diffAnnotations(old.modifiers, new.modifiers)
+                diffAnnotations(old.modifiers, new.modifiers, old, new)
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
@@ -962,22 +977,58 @@ private class DiffEngine(
             typeParametersDiffer(
                 old.typeParameterList,
                 new.typeParameterList,
+                old,
+                new,
                 options.shouldTrackNullability,
                 typeAnnotationFilter,
+                valueEvaluator,
             )
         val superClassChanged =
-            effectiveSuperClassType(old, options.shouldTrackNullability, typeAnnotationFilter) !=
-                effectiveSuperClassType(new, options.shouldTrackNullability, typeAnnotationFilter)
+            effectiveSuperClassType(
+                old,
+                options.oldApiName,
+                options.shouldTrackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            ) !=
+                effectiveSuperClassType(
+                    new,
+                    options.newApiName,
+                    options.shouldTrackNullability,
+                    typeAnnotationFilter,
+                    valueEvaluator,
+                )
         val (removedInterfaces, addedInterfaces) =
-            diffTypeLists(old.interfaceTypes, new.interfaceTypes) {
-                classTypeComparisonKey(it, options.shouldTrackNullability, typeAnnotationFilter)
-            }
+            diffTypeLists(
+                old.interfaceTypes,
+                new.interfaceTypes,
+                oldKeySelector = {
+                    classTypeComparisonKey(
+                        it,
+                        old,
+                        options.oldApiName,
+                        options.shouldTrackNullability,
+                        typeAnnotationFilter,
+                        valueEvaluator,
+                    )
+                },
+                newKeySelector = {
+                    classTypeComparisonKey(
+                        it,
+                        new,
+                        options.newApiName,
+                        options.shouldTrackNullability,
+                        typeAnnotationFilter,
+                        valueEvaluator,
+                    )
+                },
+            )
         val (removedPermitTypes, addedPermitTypes) =
             diffTypeLists(old.permitTypes, new.permitTypes) { it.qualifiedName }
-        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers, old, new)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
-                diffAnnotations(old.modifiers, new.modifiers)
+                diffAnnotations(old.modifiers, new.modifiers, old, new)
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
@@ -1003,18 +1054,21 @@ private class DiffEngine(
     /** Computes declaration-level differences between matched typealiases [old] and [new]. */
     private fun diffTypeAlias(old: ClassItem, new: ClassItem): ApiTypeAliasChange? {
         val (aliasedTypeChanged, aliasedTypeNullabilityChanged) =
-            diffTypes(old.aliasedType, new.aliasedType)
+            diffTypes(old.aliasedType, new.aliasedType, old, new)
         val typeParametersChanged =
             typeParametersDiffer(
                 old.typeParameterList,
                 new.typeParameterList,
+                old,
+                new,
                 options.shouldTrackNullability,
                 if (options.shouldTrackAnnotations) options.annotationFilter else null,
+                valueEvaluator,
             )
-        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers, old, new)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
-                diffAnnotations(old.modifiers, new.modifiers)
+                diffAnnotations(old.modifiers, new.modifiers, old, new)
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
@@ -1049,15 +1103,18 @@ private class DiffEngine(
             typeParametersDiffer(
                 old.typeParameterList,
                 new.typeParameterList,
+                old,
+                new,
                 options.shouldTrackNullability,
                 if (options.shouldTrackAnnotations) options.annotationFilter else null,
+                valueEvaluator,
             )
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
-        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers, old, new)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
-                diffAnnotations(old.modifiers, new.modifiers)
+                diffAnnotations(old.modifiers, new.modifiers, old, new)
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
@@ -1098,19 +1155,23 @@ private class DiffEngine(
             typeParametersDiffer(
                 old.typeParameterList,
                 new.typeParameterList,
+                old,
+                new,
                 options.shouldTrackNullability,
                 if (options.shouldTrackAnnotations) options.annotationFilter else null,
+                valueEvaluator,
             )
         val (returnTypeChanged, returnNullabilityChanged) =
-            diffTypes(old.returnType, new.returnType)
+            diffTypes(old.returnType, new.returnType, old, new)
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         val defaultValueChanged =
-            old.defaultValue?.toValueString() != new.defaultValue?.toValueString()
-        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+            valueEvaluator.defaultValueKey(old, options.oldApiName) !=
+                valueEvaluator.defaultValueKey(new, options.newApiName)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers, old, new)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
-                diffAnnotations(old.modifiers, new.modifiers)
+                diffAnnotations(old.modifiers, new.modifiers, old, new)
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
@@ -1157,12 +1218,13 @@ private class DiffEngine(
 
     /** Computes declaration and accessor differences between matched properties [old] and [new]. */
     private fun diffProperty(old: PropertyItem, new: PropertyItem): ApiPropertyChange? {
-        val (typeChanged, nullabilityChanged) = diffTypes(old.type, new.type)
+        val (typeChanged, nullabilityChanged) = diffTypes(old.type, new.type, old, new)
         val oldReceiver = old.receiver
         val newReceiver = new.receiver
         val (receiverTypeChanged, receiverNullabilityChanged) =
             when {
-                oldReceiver != null && newReceiver != null -> diffTypes(oldReceiver, newReceiver)
+                oldReceiver != null && newReceiver != null ->
+                    diffTypes(oldReceiver, newReceiver, old, new)
                 oldReceiver != null || newReceiver != null -> Pair(true, false)
                 else -> Pair(false, false)
             }
@@ -1172,8 +1234,11 @@ private class DiffEngine(
             typeParametersDiffer(
                 old.typeParameterList,
                 new.typeParameterList,
+                old,
+                new,
                 options.shouldTrackNullability,
                 if (options.shouldTrackAnnotations) options.annotationFilter else null,
+                valueEvaluator,
             )
         // DefaultPropertyItem.duplicate() nulls accessor references on duplicated inherited
         // properties while retaining inheritedFromItem, so walk back to the declaring property.
@@ -1210,10 +1275,10 @@ private class DiffEngine(
             } else {
                 null
             }
-        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers, old, new)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
-                diffAnnotations(old.modifiers, new.modifiers)
+                diffAnnotations(old.modifiers, new.modifiers, old, new)
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
@@ -1268,13 +1333,15 @@ private class DiffEngine(
         new: FieldItem,
         trackInheritance: Boolean = true,
     ): ApiFieldChange? {
-        val (typeChanged, nullabilityChanged) = diffTypes(old.type, new.type)
-        val constantValueChanged = old.constantValue != new.constantValue
+        val (typeChanged, nullabilityChanged) = diffTypes(old.type, new.type, old, new)
+        val constantValueChanged =
+            valueEvaluator.constantValueKey(old, options.oldApiName) !=
+                valueEvaluator.constantValueKey(new, options.newApiName)
         val enumConstantChanged = old.isEnumConstant != new.isEnumConstant
-        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers, old, new)
         val annotationChanges =
             if (options.shouldTrackAnnotations) {
-                diffAnnotations(old.modifiers, new.modifiers)
+                diffAnnotations(old.modifiers, new.modifiers, old, new)
             } else {
                 EMPTY_ANNOTATION_CHANGES
             }
@@ -1332,7 +1399,8 @@ private class DiffEngine(
         for (index in oldParams.indices) {
             val oldParam = oldParams[index]
             val newParam = newParams[index]
-            val (typeChanged, nullabilityChanged) = diffTypes(oldParam.type, newParam.type)
+            val (typeChanged, nullabilityChanged) =
+                diffTypes(oldParam.type, newParam.type, oldParam, newParam)
             val nameChanged =
                 options.shouldTrackParameterNames && oldParam.publicName != newParam.publicName
             val defaultValueChanged = oldParam.hasDefaultValue != newParam.hasDefaultValue
@@ -1341,10 +1409,11 @@ private class DiffEngine(
             if (typeChanged) {
                 anyTypeChanged = true
             }
-            val modifierChanges = diffModifiers(oldParam.modifiers, newParam.modifiers)
+            val modifierChanges =
+                diffModifiers(oldParam.modifiers, newParam.modifiers, oldParam, newParam)
             val annotationChanges =
                 if (options.shouldTrackAnnotations) {
-                    diffAnnotations(oldParam.modifiers, newParam.modifiers)
+                    diffAnnotations(oldParam.modifiers, newParam.modifiers, oldParam, newParam)
                 } else {
                     EMPTY_ANNOTATION_CHANGES
                 }
@@ -1379,14 +1448,19 @@ private class DiffEngine(
     }
 
     /** Computes visibility, modifier, and `@Deprecated(forRemoval = ...)` differences. */
-    private fun diffModifiers(old: ApiModifiers, new: ApiModifiers): ApiModifierChanges {
+    private fun diffModifiers(
+        old: ApiModifiers,
+        new: ApiModifiers,
+        oldOwner: Item,
+        newOwner: Item,
+    ): ApiModifierChanges {
         val oldMods = effectiveModifiers(old)
         val newMods = effectiveModifiers(new)
         val added = (newMods - oldMods).sortedBy { it.name }.toSet().unmodifiable()
         val removed = (oldMods - newMods).sortedBy { it.name }.toSet().unmodifiable()
         val visibilityChanged = old.visibility != new.visibility
-        val oldForRemoval = isDeprecatedForRemoval(old)
-        val newForRemoval = isDeprecatedForRemoval(new)
+        val oldForRemoval = valueEvaluator.isDeprecatedForRemoval(old, oldOwner, options.oldApiName)
+        val newForRemoval = valueEvaluator.isDeprecatedForRemoval(new, newOwner, options.newApiName)
         if (
             added.isEmpty() &&
                 removed.isEmpty() &&
@@ -1432,20 +1506,44 @@ private class DiffEngine(
      * Compares [old] and [new] types, returning `(typeChanged, nullabilityChanged)` while comparing
      * filtered type-use annotations when [ApiDiffOptions.shouldTrackAnnotations] is set.
      */
-    private fun diffTypes(old: TypeItem, new: TypeItem): Pair<Boolean, Boolean> {
+    private fun diffTypes(
+        old: TypeItem,
+        new: TypeItem,
+        oldOwner: Item,
+        newOwner: Item,
+    ): Pair<Boolean, Boolean> {
         val baseTypeChanged = old.toTypeString() != new.toTypeString()
         val typeChanged =
             baseTypeChanged ||
                 (options.shouldTrackAnnotations &&
-                    typeAnnotationsDiffer(old, new, options.annotationFilter))
+                    typeAnnotationsDiffer(
+                        old,
+                        new,
+                        oldOwner,
+                        newOwner,
+                        options.annotationFilter,
+                        valueEvaluator,
+                    ))
         val nullabilityChanged =
             options.shouldTrackNullability && typeNullabilityDiffers(old, new, baseTypeChanged)
         return Pair(typeChanged, nullabilityChanged)
     }
 
     /** Computes filtered annotation additions, removals, and single-annotation attribute edits. */
-    private fun diffAnnotations(old: ApiModifiers, new: ApiModifiers): ApiAnnotationChanges =
-        diffAnnotationLists(old.annotations, new.annotations, options.annotationFilter)
+    private fun diffAnnotations(
+        old: ApiModifiers,
+        new: ApiModifiers,
+        oldOwner: Item,
+        newOwner: Item,
+    ): ApiAnnotationChanges =
+        diffAnnotationLists(
+            old.annotations,
+            new.annotations,
+            oldOwner,
+            newOwner,
+            options.annotationFilter,
+            valueEvaluator,
+        )
 
     /** Computes rendered documentation differences between [old] and [new] when enabled. */
     private fun diffDocumentation(old: ApiItem, new: ApiItem): ApiDocChange? {
@@ -1608,10 +1706,19 @@ private fun optionalTypeNullabilityDiffers(old: TypeItem?, new: TypeItem?): Bool
 private fun diffAnnotationLists(
     oldAnnotations: List<ApiAnnotation>,
     newAnnotations: List<ApiAnnotation>,
+    oldOwner: Item,
+    newOwner: Item,
     annotationFilter: Predicate<ApiAnnotation>,
+    valueEvaluator: DiffValueEvaluator,
 ): ApiAnnotationChanges {
-    val oldFiltered = oldAnnotations.filter { annotationFilter.test(it) }
-    val newFiltered = newAnnotations.filter { annotationFilter.test(it) }
+    val oldFiltered =
+        oldAnnotations.filter {
+            valueEvaluator.matchesAnnotationFilter(it, annotationFilter, oldOwner, isOld = true)
+        }
+    val newFiltered =
+        newAnnotations.filter {
+            valueEvaluator.matchesAnnotationFilter(it, annotationFilter, newOwner, isOld = false)
+        }
     if (oldFiltered.isEmpty() && newFiltered.isEmpty()) {
         return EMPTY_ANNOTATION_CHANGES
     }
@@ -1627,10 +1734,13 @@ private fun diffAnnotationLists(
     for (name in allNames) {
         val oldList = oldByName[name].orEmpty()
         val newList = newByName[name].orEmpty()
-        val remainingNew = newList.mapTo(mutableListOf()) { it to canonicalAttributeKey(it) }
-        val unmatchedOld = mutableListOf<Pair<ApiAnnotation, List<Pair<String, String>>>>()
+        val remainingNew =
+            newList.mapTo(mutableListOf()) {
+                it to valueEvaluator.canonicalAttributeKey(it, newOwner, isOld = false)
+            }
+        val unmatchedOld = mutableListOf<Pair<ApiAnnotation, List<Pair<String, ComparableValue>>>>()
         for (oldAnn in oldList) {
-            val key = canonicalAttributeKey(oldAnn)
+            val key = valueEvaluator.canonicalAttributeKey(oldAnn, oldOwner, isOld = true)
             val matchIndex = remainingNew.indexOfFirst { it.second == key }
             if (matchIndex >= 0) {
                 remainingNew.removeAt(matchIndex)
@@ -1664,9 +1774,22 @@ private fun diffAnnotationLists(
 private fun typeAnnotationsDiffer(
     old: TypeItem,
     new: TypeItem,
+    oldOwner: Item,
+    newOwner: Item,
     annotationFilter: Predicate<ApiAnnotation>,
+    valueEvaluator: DiffValueEvaluator,
 ): Boolean {
-    if (!diffAnnotationLists(old.annotations, new.annotations, annotationFilter).isEmpty) {
+    if (
+        !diffAnnotationLists(
+                old.annotations,
+                new.annotations,
+                oldOwner,
+                newOwner,
+                annotationFilter,
+                valueEvaluator,
+            )
+            .isEmpty
+    ) {
         return true
     }
     if (old is LambdaTypeItem && new is LambdaTypeItem) {
@@ -1674,8 +1797,23 @@ private fun typeAnnotationsDiffer(
         val newInputs = listOfNotNull(new.receiverType) + new.parameterTypes
         return (oldInputs.size == newInputs.size &&
             oldInputs.indices.any { i ->
-                typeAnnotationsDiffer(oldInputs[i], newInputs[i], annotationFilter)
-            }) || typeAnnotationsDiffer(old.returnType, new.returnType, annotationFilter)
+                typeAnnotationsDiffer(
+                    oldInputs[i],
+                    newInputs[i],
+                    oldOwner,
+                    newOwner,
+                    annotationFilter,
+                    valueEvaluator,
+                )
+            }) ||
+            typeAnnotationsDiffer(
+                old.returnType,
+                new.returnType,
+                oldOwner,
+                newOwner,
+                annotationFilter,
+                valueEvaluator,
+            )
     }
     val oldNorm = if (old is LambdaTypeItem) old.asJvmClassType() else old
     val newNorm = if (new is LambdaTypeItem) new.asJvmClassType() else new
@@ -1684,30 +1822,49 @@ private fun typeAnnotationsDiffer(
             optionalTypeAnnotationsDiffer(
                 oldNorm.outerClassType,
                 newNorm.outerClassType,
+                oldOwner,
+                newOwner,
                 annotationFilter,
+                valueEvaluator,
             ) ||
                 (oldNorm.arguments.size == newNorm.arguments.size &&
                     oldNorm.arguments.indices.any { i ->
                         typeAnnotationsDiffer(
                             oldNorm.arguments[i],
                             newNorm.arguments[i],
+                            oldOwner,
+                            newOwner,
                             annotationFilter,
+                            valueEvaluator,
                         )
                     })
         oldNorm is ArrayTypeItem && newNorm is ArrayTypeItem ->
-            typeAnnotationsDiffer(oldNorm.componentType, newNorm.componentType, annotationFilter)
+            typeAnnotationsDiffer(
+                oldNorm.componentType,
+                newNorm.componentType,
+                oldOwner,
+                newOwner,
+                annotationFilter,
+                valueEvaluator,
+            )
         oldNorm is WildcardTypeItem && newNorm is WildcardTypeItem ->
             if (oldNorm.superBound != null || newNorm.superBound != null) {
                 optionalTypeAnnotationsDiffer(
                     oldNorm.superBound,
                     newNorm.superBound,
+                    oldOwner,
+                    newOwner,
                     annotationFilter,
+                    valueEvaluator,
                 )
             } else {
                 optionalTypeAnnotationsDiffer(
                     oldNorm.extendsBound,
                     newNorm.extendsBound,
+                    oldOwner,
+                    newOwner,
                     annotationFilter,
+                    valueEvaluator,
                 )
             }
         else -> false
@@ -1717,30 +1874,72 @@ private fun typeAnnotationsDiffer(
 private fun optionalTypeAnnotationsDiffer(
     old: TypeItem?,
     new: TypeItem?,
+    oldOwner: Item,
+    newOwner: Item,
     annotationFilter: Predicate<ApiAnnotation>,
+    valueEvaluator: DiffValueEvaluator,
 ): Boolean =
     when {
-        old != null && new != null -> typeAnnotationsDiffer(old, new, annotationFilter)
-        old != null -> hasFilteredTypeAnnotations(old, annotationFilter)
-        new != null -> hasFilteredTypeAnnotations(new, annotationFilter)
+        old != null && new != null ->
+            typeAnnotationsDiffer(old, new, oldOwner, newOwner, annotationFilter, valueEvaluator)
+        old != null ->
+            hasFilteredTypeAnnotations(
+                old,
+                oldOwner,
+                isOld = true,
+                annotationFilter,
+                valueEvaluator
+            )
+        new != null ->
+            hasFilteredTypeAnnotations(
+                new,
+                newOwner,
+                isOld = false,
+                annotationFilter,
+                valueEvaluator,
+            )
         else -> false
     }
 
 /** Returns `true` when [type] or any nested type node carries a filtered type-use annotation. */
 private fun hasFilteredTypeAnnotations(
     type: TypeItem,
+    owner: Item,
+    isOld: Boolean,
     annotationFilter: Predicate<ApiAnnotation>,
+    valueEvaluator: DiffValueEvaluator,
 ): Boolean {
     val norm = if (type is LambdaTypeItem) type.asJvmClassType() else type
-    if (norm.modifiers.annotations.any { annotationFilter.test(it) }) return true
+    if (
+        norm.modifiers.annotations.any {
+            valueEvaluator.matchesAnnotationFilter(it, annotationFilter, owner, isOld = isOld)
+        }
+    ) {
+        return true
+    }
     return when (norm) {
         is ClassTypeItem ->
-            norm.outerClassType?.let { hasFilteredTypeAnnotations(it, annotationFilter) } == true ||
-                norm.arguments.any { hasFilteredTypeAnnotations(it, annotationFilter) }
-        is ArrayTypeItem -> hasFilteredTypeAnnotations(norm.componentType, annotationFilter)
+            norm.outerClassType?.let {
+                hasFilteredTypeAnnotations(it, owner, isOld, annotationFilter, valueEvaluator)
+            } == true ||
+                norm.arguments.any {
+                    hasFilteredTypeAnnotations(it, owner, isOld, annotationFilter, valueEvaluator)
+                }
+        is ArrayTypeItem ->
+            hasFilteredTypeAnnotations(
+                norm.componentType,
+                owner,
+                isOld,
+                annotationFilter,
+                valueEvaluator,
+            )
         is WildcardTypeItem ->
-            norm.superBound?.let { hasFilteredTypeAnnotations(it, annotationFilter) } == true ||
-                norm.extendsBound?.let { hasFilteredTypeAnnotations(it, annotationFilter) } == true
+            norm.superBound?.let {
+                hasFilteredTypeAnnotations(it, owner, isOld, annotationFilter, valueEvaluator)
+            } == true ||
+                norm.extendsBound?.let {
+                    hasFilteredTypeAnnotations(it, owner, isOld, annotationFilter, valueEvaluator)
+                } == true
         else -> false
     }
 }
@@ -1753,8 +1952,11 @@ private fun hasFilteredTypeAnnotations(
 private fun typeParametersDiffer(
     oldParams: List<TypeParameterItem>,
     newParams: List<TypeParameterItem>,
+    oldOwner: Item,
+    newOwner: Item,
     trackNullability: Boolean,
     typeAnnotationFilter: Predicate<ApiAnnotation>?,
+    valueEvaluator: DiffValueEvaluator,
 ): Boolean {
     if (oldParams.size != newParams.size) return true
     for (index in oldParams.indices) {
@@ -1768,7 +1970,10 @@ private fun typeParametersDiffer(
                 !diffAnnotationLists(
                         oldParam.modifiers.annotations,
                         newParam.modifiers.annotations,
+                        oldOwner,
+                        newOwner,
                         typeAnnotationFilter,
+                        valueEvaluator,
                     )
                     .isEmpty
         ) {
@@ -1786,7 +1991,14 @@ private fun typeParametersDiffer(
                     (trackNullability &&
                         typeNullabilityDiffers(oldBound, newBound, baseTypeChanged = false)) ||
                     (typeAnnotationFilter != null &&
-                        typeAnnotationsDiffer(oldBound, newBound, typeAnnotationFilter))
+                        typeAnnotationsDiffer(
+                            oldBound,
+                            newBound,
+                            oldOwner,
+                            newOwner,
+                            typeAnnotationFilter,
+                            valueEvaluator,
+                        ))
             ) {
                 return true
             }
@@ -1802,11 +2014,23 @@ private fun typeParametersDiffer(
  */
 private fun classTypeComparisonKey(
     type: ClassTypeItem,
+    owner: Item,
+    apiName: String,
     trackNullability: Boolean,
     typeAnnotationFilter: Predicate<ApiAnnotation>?,
+    valueEvaluator: DiffValueEvaluator,
 ): String =
     if (trackNullability || typeAnnotationFilter != null) {
-        buildString { appendTypeKey(type, trackNullability, typeAnnotationFilter) }
+        buildString {
+            appendTypeKey(
+                type,
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator
+            )
+        }
     } else {
         type.toTypeString()
     }
@@ -1818,16 +2042,33 @@ private fun classTypeComparisonKey(
  */
 private fun StringBuilder.appendTypeKey(
     type: TypeItem,
+    owner: Item,
+    apiName: String,
     trackNullability: Boolean,
     typeAnnotationFilter: Predicate<ApiAnnotation>?,
+    valueEvaluator: DiffValueEvaluator,
 ) {
     when (type) {
         is LambdaTypeItem ->
-            appendTypeKey(type.asJvmClassType(), trackNullability, typeAnnotationFilter)
+            appendTypeKey(
+                type.asJvmClassType(),
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            )
         is ClassTypeItem -> {
             val outer = type.outerClassType
             if (outer != null) {
-                appendTypeKey(outer, trackNullability, typeAnnotationFilter)
+                appendTypeKey(
+                    outer,
+                    owner,
+                    apiName,
+                    trackNullability,
+                    typeAnnotationFilter,
+                    valueEvaluator,
+                )
                 append('.')
                 append(type.className)
             } else {
@@ -1837,64 +2078,144 @@ private fun StringBuilder.appendTypeKey(
                 append('<')
                 type.arguments.forEachIndexed { index, arg ->
                     if (index > 0) append(',')
-                    appendTypeKey(arg, trackNullability, typeAnnotationFilter)
+                    appendTypeKey(
+                        arg,
+                        owner,
+                        apiName,
+                        trackNullability,
+                        typeAnnotationFilter,
+                        valueEvaluator,
+                    )
                 }
                 append('>')
             }
-            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
+            appendTypeMetadataTags(
+                type,
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            )
         }
         is ArrayTypeItem -> {
-            appendTypeKey(type.componentType, trackNullability, typeAnnotationFilter)
+            appendTypeKey(
+                type.componentType,
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            )
             append(if (type.isVarargs) "..." else "[]")
-            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
+            appendTypeMetadataTags(
+                type,
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            )
         }
         is WildcardTypeItem -> {
             append('?')
             val superBound = type.superBound
             if (superBound != null) {
                 append(" super ")
-                appendTypeKey(superBound, trackNullability, typeAnnotationFilter)
+                appendTypeKey(
+                    superBound,
+                    owner,
+                    apiName,
+                    trackNullability,
+                    typeAnnotationFilter,
+                    valueEvaluator,
+                )
             } else {
                 val extendsBound = type.extendsBound
                 if (extendsBound != null) {
                     append(" extends ")
-                    appendTypeKey(extendsBound, trackNullability, typeAnnotationFilter)
+                    appendTypeKey(
+                        extendsBound,
+                        owner,
+                        apiName,
+                        trackNullability,
+                        typeAnnotationFilter,
+                        valueEvaluator,
+                    )
                 }
             }
-            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
+            appendTypeMetadataTags(
+                type,
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            )
         }
         is VariableTypeItem -> {
             append(type.name)
-            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
+            appendTypeMetadataTags(
+                type,
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            )
         }
         is PrimitiveTypeItem -> {
             append(type.kind.primitiveName)
-            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
+            appendTypeMetadataTags(
+                type,
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            )
         }
         else -> {
             append(type.toTypeString())
-            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
+            appendTypeMetadataTags(
+                type,
+                owner,
+                apiName,
+                trackNullability,
+                typeAnnotationFilter,
+                valueEvaluator,
+            )
         }
     }
 }
 
 private fun StringBuilder.appendTypeMetadataTags(
     type: TypeItem,
+    owner: Item,
+    apiName: String,
     trackNullability: Boolean,
     typeAnnotationFilter: Predicate<ApiAnnotation>?,
+    valueEvaluator: DiffValueEvaluator,
 ) {
     if (trackNullability) {
         append('#')
         append(type.nullability.name)
     }
     if (typeAnnotationFilter != null) {
-        val filtered = type.annotations.filter { typeAnnotationFilter.test(it) }
+        val filtered =
+            type.annotations.filter {
+                valueEvaluator.matchesAnnotationFilter(it, typeAnnotationFilter, owner, apiName)
+            }
         if (filtered.isNotEmpty()) {
             val sortedKeys =
                 filtered
                     .map { ann ->
                         val attrs =
-                            canonicalAttributeKey(ann).joinToString(",") { (k, v) -> "$k=$v" }
+                            valueEvaluator.canonicalAttributeKey(ann, owner, apiName).joinToString(
+                                ","
+                            ) { (k, v) ->
+                                "$k=${v.toCanonicalTag()}"
+                            }
                         "${ann.qualifiedName}($attrs)"
                     }
                     .sorted()
@@ -1912,14 +2233,23 @@ private fun StringBuilder.appendTypeMetadataTags(
  */
 private fun effectiveSuperClassType(
     cls: ClassItem,
+    apiName: String,
     trackNullability: Boolean,
     typeAnnotationFilter: Predicate<ApiAnnotation>?,
+    valueEvaluator: DiffValueEvaluator,
 ): String? {
     val superType = cls.superClassType ?: return null
     return if (superType.qualifiedName == JAVA_LANG_OBJECT) {
         null
     } else {
-        classTypeComparisonKey(superType, trackNullability, typeAnnotationFilter)
+        classTypeComparisonKey(
+            superType,
+            cls,
+            apiName,
+            trackNullability,
+            typeAnnotationFilter,
+            valueEvaluator,
+        )
     }
 }
 
@@ -1931,12 +2261,34 @@ private fun <T : ApiType> diffTypeLists(
     oldTypes: List<T>,
     newTypes: List<T>,
     keySelector: (T) -> String = { it.toTypeString() },
+): Pair<List<T>, List<T>> = diffTypeLists(oldTypes, newTypes, keySelector, keySelector)
+
+/**
+ * Computes removed and added [ApiType] entries between [oldTypes] and [newTypes], keyed
+ * independently by [oldKeySelector] and [newKeySelector] and sorted ascending.
+ */
+private fun <T : ApiType> diffTypeLists(
+    oldTypes: List<T>,
+    newTypes: List<T>,
+    oldKeySelector: (T) -> String,
+    newKeySelector: (T) -> String,
 ): Pair<List<T>, List<T>> {
-    val oldKeys = oldTypes.mapTo(mutableSetOf(), keySelector)
-    val newKeys = newTypes.mapTo(mutableSetOf(), keySelector)
+    val oldKeyed = oldTypes.map { it to oldKeySelector(it) }
+    val newKeyed = newTypes.map { it to newKeySelector(it) }
+    val oldKeys = oldKeyed.mapTo(mutableSetOf()) { it.second }
+    val newKeys = newKeyed.mapTo(mutableSetOf()) { it.second }
     val removed =
-        oldTypes.filter { keySelector(it) !in newKeys }.sortedBy(keySelector).unmodifiable()
-    val added = newTypes.filter { keySelector(it) !in oldKeys }.sortedBy(keySelector).unmodifiable()
+        oldKeyed
+            .filter { it.second !in newKeys }
+            .sortedBy { it.second }
+            .map { it.first }
+            .unmodifiable()
+    val added =
+        newKeyed
+            .filter { it.second !in oldKeys }
+            .sortedBy { it.second }
+            .map { it.first }
+            .unmodifiable()
     return Pair(removed, added)
 }
 
@@ -1974,23 +2326,448 @@ private fun InheritableItem.rootDeclaringItem(): InheritableItem {
     }
 }
 
-/** Returns `true` when [modifiers] carries `@Deprecated(forRemoval = true)`. */
-private fun isDeprecatedForRemoval(modifiers: ApiModifiers): Boolean =
-    modifiers.findAnnotation(JAVA_LANG_DEPRECATED)?.attributeValue("forRemoval")?.asBoolean() ==
-        true
+/** Immutable public [ApiIssue] descriptor for [ModelIssues.INVALID_SIGNATURE_VALUE]. */
+private val INVALID_SIGNATURE_VALUE_API_ISSUE: ApiIssue =
+    ModelIssues.INVALID_SIGNATURE_VALUE.toApiIssue()
 
-/** Returns a sorted list of explicit attribute `(name, value)` pairs for annotation matching. */
-private fun canonicalAttributeKey(annotation: ApiAnnotation): List<Pair<String, String>> =
-    annotation.explicitAttributes.entries
-        .sortedBy { it.key }
-        .map { (key, value) -> key to value.toValueString() }
+/** Synthetic attribute name used when an annotation's attribute list itself cannot be parsed. */
+private const val UNPARSED_ATTRIBUTES_KEY = "<unparsed>"
+
+/**
+ * Comparable wrapper distinguishing validly parsed value strings from raw unparsed fallback text so
+ * a fallback can never collide with a valid string literal.
+ */
+private sealed interface ComparableValue : Comparable<ComparableValue> {
+    /** Encodes this value into an unambiguous length-prefixed tag for type-comparison keys. */
+    fun toCanonicalTag(): String
+
+    data class Parsed(val valueString: String) : ComparableValue {
+        override fun toCanonicalTag(): String = "P:${valueString.length}:$valueString"
+
+        override fun compareTo(other: ComparableValue): Int =
+            when (other) {
+                is Parsed -> valueString.compareTo(other.valueString)
+                is RawFallback -> -1
+            }
+    }
+
+    data class RawFallback(val rawText: String?) : ComparableValue {
+        override fun toCanonicalTag(): String =
+            if (rawText == null) "R:-1:" else "R:${rawText.length}:$rawText"
+
+        override fun compareTo(other: ComparableValue): Int =
+            when (other) {
+                is Parsed -> 1
+                is RawFallback ->
+                    when {
+                        rawText == null && other.rawText == null -> 0
+                        rawText == null -> -1
+                        other.rawText == null -> 1
+                        else -> rawText.compareTo(other.rawText)
+                    }
+            }
+    }
+}
+
+/**
+ * Wrapper preserving [ConstantValue.equals] semantics while staying distinct from
+ * [ComparableValue.RawFallback].
+ */
+private data class ParsedConstantValue(val value: ConstantValue)
+
+/**
+ * Returns the best available [FileLocation] for [owner], falling back from parameters to their
+ * owning callable or property.
+ */
+private fun itemLocation(owner: Item): FileLocation =
+    owner.fileLocation.takeIf { it != FileLocation.UNKNOWN }
+        ?: owner.parent?.fileLocation
+        ?: FileLocation.UNKNOWN
+
+/** Returns the best available [FileLocation] for [annotation], falling back to [owner]. */
+private fun annotationLocation(annotation: ApiAnnotation, owner: Item): FileLocation =
+    (annotation as? AnnotationItem)?.fileLocation?.takeIf { it != FileLocation.UNKNOWN }
+        ?: itemLocation(owner)
+
+/** Identity-based `(owner, target)` key so cached [TypeItem]s deduplicate per owning [Item]. */
+private class IdentityKey(private val owner: Any, private val target: Any) {
+    override fun equals(other: Any?): Boolean =
+        other is IdentityKey && owner === other.owner && target === other.target
+
+    override fun hashCode(): Int =
+        31 * System.identityHashCode(owner) + System.identityHashCode(target)
+}
+
+/**
+ * Resolves duplicated inherited members (and their duplicated parameters) back to their declaring
+ * item for diagnostic deduplication.
+ */
+private fun effectiveDiagnosticOwner(owner: Item): Item =
+    when (owner) {
+        is InheritableItem -> owner.rootDeclaringItem()
+        is ParameterItem -> {
+            val declaringParent = (owner.parent as? InheritableItem)?.rootDeclaringItem()
+            when (declaringParent) {
+                is MethodItem -> declaringParent.parameters.getOrNull(owner.parameterIndex) ?: owner
+                is PropertyItem ->
+                    declaringParent.contextParameters.getOrNull(owner.parameterIndex) ?: owner
+                else -> owner
+            }
+        }
+        else -> owner
+    }
+
+/**
+ * Evaluates lazy signature values during diffing, either propagating failures (when
+ * [ApiDiffOptions.diagnosticHandler] is `null`) or reporting deduplicated
+ * [ModelIssues.INVALID_SIGNATURE_VALUE] diagnostics and falling back to raw-text comparison.
+ */
+private class DiffValueEvaluator(private val options: ApiDiffOptions) {
+    private val diagnosticHandler = options.diagnosticHandler
+    private val reportedTargets = mutableSetOf<IdentityKey>()
+    private val annotationsWithReportedAttribute = mutableSetOf<IdentityKey>()
+
+    fun matchesAnnotationFilter(
+        annotation: ApiAnnotation,
+        annotationFilter: Predicate<ApiAnnotation>,
+        owner: Item,
+        isOld: Boolean,
+    ): Boolean =
+        matchesAnnotationFilter(
+            annotation,
+            annotationFilter,
+            owner,
+            if (isOld) options.oldApiName else options.newApiName,
+        )
+
+    fun matchesAnnotationFilter(
+        annotation: ApiAnnotation,
+        annotationFilter: Predicate<ApiAnnotation>,
+        owner: Item,
+        apiName: String,
+    ): Boolean {
+        if (diagnosticHandler == null) {
+            return annotationFilter.test(annotation)
+        }
+        val effectiveOwner = effectiveDiagnosticOwner(owner)
+        // Fast-path DEFAULT_ANNOTATION_FILTER for @java.lang.Deprecated without forcing eager
+        // evaluation of attribute values (which canonicalAttributeKey evaluates per attribute).
+        if (
+            annotationFilter === ApiDiffOptions.DEFAULT_ANNOTATION_FILTER &&
+                annotation is AnnotationItem &&
+                annotation.qualifiedName == JAVA_LANG_DEPRECATED
+        ) {
+            return evaluateOrFallback(
+                ownerKey = effectiveOwner,
+                target = annotation,
+                suppressIfInAnnotationSet = true,
+                location = annotationLocation(annotation, owner),
+                apiName = apiName,
+                description =
+                    "attributes of annotation @${annotation.qualifiedName} on ${owner.describe()}",
+                evaluate = { annotation.attributes.any { it.name != "forRemoval" } },
+                fallback = { true },
+            )
+        }
+        return evaluateOrFallback(
+            ownerKey = effectiveOwner,
+            target = annotation,
+            suppressIfInAnnotationSet = true,
+            location = annotationLocation(annotation, owner),
+            apiName = apiName,
+            description = "annotation @${annotation.qualifiedName} on ${owner.describe()}",
+            evaluate = { annotationFilter.test(annotation) },
+            fallback = { true },
+        )
+    }
+
+    /** Returns `true` when [modifiers] carries `@Deprecated(forRemoval = true)`. */
+    fun isDeprecatedForRemoval(modifiers: ApiModifiers, owner: Item, apiName: String): Boolean {
+        val deprecated = modifiers.findAnnotation(JAVA_LANG_DEPRECATED) ?: return false
+        if (diagnosticHandler == null) {
+            return deprecated.attributeValue("forRemoval")?.asBoolean() == true
+        }
+        val effectiveOwner = effectiveDiagnosticOwner(owner)
+        if (deprecated is AnnotationItem) {
+            val attr =
+                evaluateOrFallback(
+                    ownerKey = effectiveOwner,
+                    target = deprecated,
+                    location = annotationLocation(deprecated, owner),
+                    apiName = apiName,
+                    description =
+                        "attributes of annotation @${deprecated.qualifiedName} on " +
+                            owner.describe(),
+                    evaluate = { deprecated.findAttribute("forRemoval") },
+                    fallback = {
+                        return false
+                    },
+                )
+            if (attr != null) {
+                return evaluateOrFallback(
+                    ownerKey = effectiveOwner,
+                    target = attr,
+                    secondaryTarget = deprecated,
+                    annotationOwner = deprecated,
+                    location = annotationLocation(deprecated, owner),
+                    apiName = apiName,
+                    description =
+                        "attribute 'forRemoval' of @${deprecated.qualifiedName} on " +
+                            owner.describe(),
+                    evaluate = { attr.value.asBoolean() == true },
+                    fallback = { attr.rawValueText?.trim() == "true" },
+                )
+            }
+        }
+        return evaluateOrFallback(
+            ownerKey = effectiveOwner,
+            target = deprecated,
+            location = annotationLocation(deprecated, owner),
+            apiName = apiName,
+            description =
+                "attribute 'forRemoval' of @${deprecated.qualifiedName} on ${owner.describe()}",
+            evaluate = { deprecated.attributeValue("forRemoval")?.asBoolean() == true },
+            fallback = { false },
+        )
+    }
+
+    fun canonicalAttributeKey(
+        annotation: ApiAnnotation,
+        owner: Item,
+        isOld: Boolean,
+    ): List<Pair<String, ComparableValue>> =
+        canonicalAttributeKey(
+            annotation,
+            owner,
+            if (isOld) options.oldApiName else options.newApiName,
+        )
+
+    /** Returns sorted explicit attribute `(name, value)` pairs for annotation matching. */
+    fun canonicalAttributeKey(
+        annotation: ApiAnnotation,
+        owner: Item,
+        apiName: String,
+    ): List<Pair<String, ComparableValue>> {
+        if (diagnosticHandler == null) {
+            return annotation.explicitAttributes.entries
+                .sortedBy { it.key }
+                .map { (key, value) -> key to ComparableValue.Parsed(value.toValueString()) }
+        }
+        val effectiveOwner = effectiveDiagnosticOwner(owner)
+        if (annotation is AnnotationItem) {
+            val attributes =
+                evaluateOrFallback(
+                    ownerKey = effectiveOwner,
+                    target = annotation,
+                    location = annotationLocation(annotation, owner),
+                    apiName = apiName,
+                    description =
+                        "attributes of annotation @${annotation.qualifiedName} on " +
+                            owner.describe(),
+                    evaluate = { annotation.attributes },
+                    fallback = {
+                        return listOf(UNPARSED_ATTRIBUTES_KEY to ComparableValue.RawFallback(null))
+                    },
+                )
+            return attributes
+                .sortedBy { it.name }
+                .map { attr ->
+                    val value =
+                        evaluateOrFallback(
+                            ownerKey = effectiveOwner,
+                            target = attr,
+                            secondaryTarget = annotation,
+                            annotationOwner = annotation,
+                            location = annotationLocation(annotation, owner),
+                            apiName = apiName,
+                            description =
+                                "attribute '${attr.name}' of @${annotation.qualifiedName} on " +
+                                    owner.describe(),
+                            evaluate = { ComparableValue.Parsed(attr.value.toValueString()) },
+                            fallback = { ComparableValue.RawFallback(attr.rawValueText?.trim()) },
+                        )
+                    attr.name to value
+                }
+        }
+        return evaluateOrFallback(
+            ownerKey = effectiveOwner,
+            target = annotation,
+            location = annotationLocation(annotation, owner),
+            apiName = apiName,
+            description = "annotation @${annotation.qualifiedName} on ${owner.describe()}",
+            evaluate = {
+                annotation.explicitAttributes.entries
+                    .sortedBy { it.key }
+                    .map { (key, value) -> key to ComparableValue.Parsed(value.toValueString()) }
+            },
+            fallback = { listOf(UNPARSED_ATTRIBUTES_KEY to ComparableValue.RawFallback(null)) },
+        )
+    }
+
+    /** Returns a comparison key for [method]'s annotation default value, or `null` when absent. */
+    fun defaultValueKey(method: MethodItem, apiName: String): ComparableValue? {
+        if (diagnosticHandler == null) {
+            return method.defaultValue?.let { ComparableValue.Parsed(it.toValueString()) }
+        }
+        val effectiveOwner = effectiveDiagnosticOwner(method)
+        return evaluateOrFallback(
+            ownerKey = effectiveOwner,
+            target = effectiveOwner,
+            location = itemLocation(method),
+            apiName = apiName,
+            description = "default value of ${method.describe()}",
+            evaluate = { method.defaultValue?.let { ComparableValue.Parsed(it.toValueString()) } },
+            fallback = { ComparableValue.RawFallback(method.rawDefaultValueText?.trim()) },
+        )
+    }
+
+    /** Returns a comparison key for [field]'s constant value, or `null` when absent. */
+    fun constantValueKey(field: FieldItem, apiName: String): Any? {
+        if (diagnosticHandler == null) {
+            return field.constantValue
+        }
+        val effectiveOwner = effectiveDiagnosticOwner(field)
+        return evaluateOrFallback(
+            ownerKey = effectiveOwner,
+            target = effectiveOwner,
+            location = itemLocation(field),
+            apiName = apiName,
+            description = "constant value of ${field.describe()}",
+            evaluate = { field.constantValue?.let { ParsedConstantValue(it) } },
+            fallback = { ComparableValue.RawFallback(field.rawConstantValueText?.trim()) },
+        )
+    }
+
+    private inline fun <T> evaluateOrFallback(
+        ownerKey: Any,
+        target: Any,
+        secondaryTarget: Any? = null,
+        suppressIfInAnnotationSet: Boolean = false,
+        annotationOwner: ApiAnnotation? = null,
+        location: FileLocation,
+        apiName: String,
+        description: String,
+        evaluate: () -> T,
+        fallback: () -> T,
+    ): T {
+        val handler = diagnosticHandler ?: return evaluate()
+        return try {
+            evaluate()
+        } catch (e: ValueProviderException) {
+            reportOnce(
+                handler,
+                ownerKey,
+                target,
+                secondaryTarget,
+                suppressIfInAnnotationSet,
+                annotationOwner,
+                location,
+                apiName,
+                description,
+                e,
+            )
+            fallback()
+        } catch (e: ParseException) {
+            reportOnce(
+                handler,
+                ownerKey,
+                target,
+                secondaryTarget,
+                suppressIfInAnnotationSet,
+                annotationOwner,
+                location,
+                apiName,
+                description,
+                e,
+            )
+            fallback()
+        } catch (e: IllegalArgumentException) {
+            reportOnce(
+                handler,
+                ownerKey,
+                target,
+                secondaryTarget,
+                suppressIfInAnnotationSet,
+                annotationOwner,
+                location,
+                apiName,
+                description,
+                e,
+            )
+            fallback()
+        } catch (e: IllegalStateException) {
+            reportOnce(
+                handler,
+                ownerKey,
+                target,
+                secondaryTarget,
+                suppressIfInAnnotationSet,
+                annotationOwner,
+                location,
+                apiName,
+                description,
+                e,
+            )
+            fallback()
+        }
+    }
+
+    private fun reportOnce(
+        handler: Consumer<ApiDiagnostic>,
+        ownerKey: Any,
+        target: Any,
+        secondaryTarget: Any?,
+        suppressIfInAnnotationSet: Boolean,
+        annotationOwner: ApiAnnotation?,
+        location: FileLocation,
+        apiName: String,
+        description: String,
+        error: Throwable,
+    ) {
+        val targetKey = IdentityKey(ownerKey, target)
+        if (suppressIfInAnnotationSet && targetKey in annotationsWithReportedAttribute) {
+            return
+        }
+        if (secondaryTarget != null && IdentityKey(ownerKey, secondaryTarget) in reportedTargets) {
+            return
+        }
+        if (!reportedTargets.add(targetKey)) {
+            return
+        }
+        if (annotationOwner != null) {
+            annotationsWithReportedAttribute.add(IdentityKey(ownerKey, annotationOwner))
+        }
+        val detail = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+        val message = "Failed to evaluate $description in $apiName: $detail"
+        val detachedLocation = location.detached()
+        val report =
+            Report(
+                severity = ModelIssues.INVALID_SIGNATURE_VALUE.defaultLevel,
+                relativePath = detachedLocation.filename,
+                line = detachedLocation.line,
+                message = message,
+                issue = ModelIssues.INVALID_SIGNATURE_VALUE,
+            )
+        val formattedMessage = DefaultReportFormatter.DEFAULT.format(report)
+        handler.accept(
+            DefaultApiDiagnostic(
+                issue = INVALID_SIGNATURE_VALUE_API_ISSUE,
+                effectiveSeverity =
+                    ModelIssues.INVALID_SIGNATURE_VALUE.defaultLevel.toApiSeverity(),
+                message = message,
+                fileLocation = detachedLocation,
+                formattedMessage = formattedMessage,
+            )
+        )
+    }
+}
 
 /**
  * Deterministic comparator for unmatched repeatable annotations with the same qualified name,
  * ordering lexicographically by sorted explicit `(attributeName, attributeValue)` pairs.
  */
 private val ANNOTATION_ENTRY_COMPARATOR:
-    Comparator<Pair<ApiAnnotation, List<Pair<String, String>>>> =
+    Comparator<Pair<ApiAnnotation, List<Pair<String, ComparableValue>>>> =
     Comparator { a, b ->
         val aKey = a.second
         val bKey = b.second

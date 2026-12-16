@@ -46,6 +46,8 @@ import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiVisibility
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
+import com.android.tools.metalava.api.reporter.ApiSeverity
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
 import com.android.tools.metalava.model.AnnotationItem
@@ -57,6 +59,7 @@ import com.android.tools.metalava.model.FieldItem
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.ItemVisitor
 import com.android.tools.metalava.model.MethodItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.PackageList
 import com.android.tools.metalava.model.PropertyItem
@@ -75,6 +78,8 @@ import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.doc.DocContentPredicate
 import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.item.DefaultItemFactory
+import com.android.tools.metalava.model.value.ValueProviderException
+import com.android.tools.metalava.reporter.IssueRegistry
 import com.google.common.truth.Truth.assertThat
 import java.io.PrintWriter
 import org.junit.Assert.assertThrows
@@ -4194,6 +4199,7 @@ class CodebaseApiDifferTest {
                     property public int ctxAnn(context @test.pkg.TagA String s);
                     property public int ctxTypeAnn(context java.util.List<@test.pkg.TagA String> s);
                     property public int ctxName(context String first);
+                    property public int ctxBroken(context @test.pkg.Tag(value=bad + 1) String s);
                   }
                 }
             """
@@ -4208,15 +4214,20 @@ class CodebaseApiDifferTest {
                     property public int ctxAnn(context @test.pkg.TagB String s);
                     property public int ctxTypeAnn(context java.util.List<@test.pkg.TagB String> s);
                     property public int ctxName(context String second);
+                    property public int ctxBroken(context @test.pkg.Tag(value=bad + 1) String s);
                   }
                 }
             """
 
+        val diagnostics = mutableListOf<ApiDiagnostic>()
         val result =
             runDiff(
                 oldApi,
                 newApi,
-                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackParameterNames(true).build(),
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setShouldTrackParameterNames(true)
+                    .setDiagnosticHandler { diagnostics.add(it) }
+                    .build(),
             )
 
         assertThat(result.propertyChanges.keys)
@@ -4268,6 +4279,13 @@ class CodebaseApiDifferTest {
         val ctxName = result.propertyChanges.getValue("Extensions.ctxName(java.lang.String)")
         assertThat(ctxName.contextParameterChanges).hasSize(1)
         assertThat(ctxName.contextParameterChanges[0].hasNameChanged()).isTrue()
+
+        // Malformed context parameter annotation reports once per API with the property's line.
+        assertThat(diagnostics).hasSize(2)
+        for (diagnostic in diagnostics) {
+            assertThat(diagnostic.issue.name).isEqualTo("InvalidSignatureValue")
+            assertThat(diagnostic.fileLocation.line).isEqualTo(10)
+        }
 
         // Disabling nullability, annotations, and parameter names suppresses all property diffs.
         val quietResult =
@@ -4962,6 +4980,272 @@ class CodebaseApiDifferTest {
                 }
             )
             .containsExactly("androidx.compose.runtime.Composable")
+    }
+
+    @Test
+    fun `diagnosticHandler recovers from malformed lazy signature values and falls back to raw text`() {
+        assertThat(IssueRegistry.default.findIssueById("InvalidSignatureValue"))
+            .isSameInstanceAs(ModelIssues.INVALID_SIGNATURE_VALUE)
+
+        val brokenAnnotationApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class BrokenAnn {
+                    method @test.pkg.Tag(value=bad + 1) public void run();
+                  }
+                }
+            """
+        val brokenDefaultApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public @interface BrokenDefault {
+                    method public abstract int count() default bad + 1;
+                  }
+                }
+            """
+        val brokenFieldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class BrokenField {
+                    field public static final int VALUE = bad + 1;
+                  }
+                }
+            """
+
+        // Without diagnosticHandler, lazy value evaluation errors propagate fail-fast.
+        assertThrows(ValueProviderException::class.java) {
+            runDiff(brokenAnnotationApi, brokenAnnotationApi)
+        }
+        assertThrows(ValueProviderException::class.java) {
+            runDiff(brokenDefaultApi, brokenDefaultApi)
+        }
+        assertThrows(ValueProviderException::class.java) { runDiff(brokenFieldApi, brokenFieldApi) }
+
+        // With diagnosticHandler, identical malformed raw values emit structured diagnostics once
+        // per failing target, do not produce spurious diffs, and allow subsequent classes to diff.
+        val oldSame =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public @interface Ann {
+                    method public abstract int count() default bad + 1;
+                  }
+                  public class Sample extends test.pkg.Base<@test.pkg.Tag(value=bad + 1) java.lang.String> {
+                    method @test.pkg.Tag(value=bad + 1) public void sameBrokenAnn();
+                    method @Deprecated(forRemoval=bad + 1, since="35") public void brokenDeprecated();
+                    method public java.util.List<@test.pkg.Tag(value=bad + 1) java.lang.String> brokenTypeAnn();
+                    method public void intactMethod();
+                    field public static final int SAME_BROKEN = bad + 1;
+                  }
+                  public class Zebra {
+                    method public void stillDiffed();
+                  }
+                }
+            """
+        val newSame =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public @interface Ann {
+                    method public abstract int count() default bad + 1;
+                  }
+                  public class Sample extends test.pkg.Base<@test.pkg.Tag(value=bad + 1) java.lang.String> {
+                    method @test.pkg.Tag(value=bad + 1) public void sameBrokenAnn();
+                    method @Deprecated(forRemoval=bad + 1, since="35") public void brokenDeprecated();
+                    method public java.util.List<@test.pkg.Tag(value=bad + 1) java.lang.String> brokenTypeAnn();
+                    method public void intactMethod();
+                    method public void addedMethod();
+                    field public static final int SAME_BROKEN = bad + 1;
+                  }
+                  public class Zebra {
+                    method public int stillDiffed();
+                  }
+                }
+            """
+        val sameDiagnostics = mutableListOf<ApiDiagnostic>()
+        val sameResult =
+            runDiff(
+                oldSame,
+                newSame,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setDiagnosticHandler { sameDiagnostics.add(it) }
+                    .build(),
+            )
+
+        // Six malformed values in old.txt + six in new.txt = 12 deduplicated diagnostics.
+        assertThat(sameDiagnostics).hasSize(12)
+        for (diagnostic in sameDiagnostics) {
+            assertThat(diagnostic.issue.name).isEqualTo("InvalidSignatureValue")
+            assertThat(diagnostic.effectiveSeverity).isEqualTo(ApiSeverity.ERROR)
+            assertThat(diagnostic.fileLocation.filename).isNotNull()
+            assertThat(diagnostic.fileLocation.line).isGreaterThan(0)
+            assertThat(diagnostic.formattedMessage).contains("[InvalidSignatureValue]")
+        }
+        assertThat(sameDiagnostics.count { it.fileLocation.filename!!.endsWith("old.txt") })
+            .isEqualTo(6)
+        assertThat(sameDiagnostics.count { it.fileLocation.filename!!.endsWith("new.txt") })
+            .isEqualTo(6)
+
+        // Identical broken values must NOT produce spurious changes; valid changes still report.
+        assertThat(sameResult.classChanges.keys).containsExactly("Sample", "Zebra")
+        assertThat(sameResult.classChanges.getValue("Sample").hasDeclarationChanges()).isFalse()
+        assertThat(sameResult.methodChanges.keys).containsExactly("Zebra.stillDiffed")
+        assertThat(sameResult.fieldChanges).isEmpty()
+        assertThat(sameResult.events).contains("addMethod:addedMethod")
+
+        // Differing malformed raw values and broken-vs-valid transitions ARE reported as changes,
+        // and a raw fallback never collides with a valid string literal of the same text.
+        val oldChanged =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public @interface Ann {
+                    method public abstract int count() default bad + 1;
+                  }
+                  public class Sample {
+                    method @test.pkg.Tag(value=bad + 1) public void changedBrokenAnn();
+                    method @test.pkg.Tag(value=bad + 1) public void brokenToStringLiteral();
+                    field public static final int CHANGED_BROKEN = bad + 1;
+                    field public static final int BROKEN_TO_VALID = bad + 1;
+                  }
+                }
+            """
+        val newChanged =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public @interface Ann {
+                    method public abstract int count() default bad + 2;
+                  }
+                  public class Sample {
+                    method @test.pkg.Tag(value=bad + 2) public void changedBrokenAnn();
+                    method @test.pkg.Tag(value="bad + 1") public void brokenToStringLiteral();
+                    field public static final int CHANGED_BROKEN = bad + 2;
+                    field public static final int BROKEN_TO_VALID = 42;
+                  }
+                }
+            """
+        val changedDiagnostics = mutableListOf<ApiDiagnostic>()
+        val changedResult =
+            runDiff(
+                oldChanged,
+                newChanged,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setDiagnosticHandler { changedDiagnostics.add(it) }
+                    .build(),
+            )
+        assertThat(changedDiagnostics).hasSize(8)
+        assertThat(changedResult.methodChanges.getValue("Ann.count").hasDefaultValueChanged())
+            .isTrue()
+        assertThat(
+                changedResult.methodChanges
+                    .getValue("Sample.changedBrokenAnn")
+                    .annotationChanges
+                    .changed
+            )
+            .hasSize(1)
+        assertThat(
+                changedResult.methodChanges
+                    .getValue("Sample.brokenToStringLiteral")
+                    .annotationChanges
+                    .changed
+            )
+            .hasSize(1)
+        assertThat(
+                changedResult.fieldChanges
+                    .getValue("Sample.CHANGED_BROKEN")
+                    .hasConstantValueChanged()
+            )
+            .isTrue()
+        assertThat(
+                changedResult.fieldChanges
+                    .getValue("Sample.BROKEN_TO_VALID")
+                    .hasConstantValueChanged()
+            )
+            .isTrue()
+    }
+
+    @Test
+    fun `fault-tolerant diagnostics deduplicate inherited method and property parameter annotations`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base {
+                    method @test.pkg.Tag(value="ok") public void brokenMethodAnn();
+                    method public void brokenParamAnn(@test.pkg.Tag(value="ok") String p);
+                    method public void brokenParamTypeAnn(java.util.List<@test.pkg.Tag(value="ok") String> p);
+                    property public int brokenCtxProp(context @test.pkg.Tag(value="ok") String s);
+                  }
+                  public class Sub1 extends test.pkg.Base {
+                    method @test.pkg.Tag(value="ok") public void brokenMethodAnn();
+                    method public void brokenParamAnn(@test.pkg.Tag(value="ok") String p);
+                    method public void brokenParamTypeAnn(java.util.List<@test.pkg.Tag(value="ok") String> p);
+                    property public int brokenCtxProp(context @test.pkg.Tag(value="ok") String s);
+                  }
+                  public class Sub2 extends test.pkg.Base {
+                    method @test.pkg.Tag(value="ok") public void brokenMethodAnn();
+                    method public void brokenParamAnn(@test.pkg.Tag(value="ok") String p);
+                    method public void brokenParamTypeAnn(java.util.List<@test.pkg.Tag(value="ok") String> p);
+                    property public int brokenCtxProp(context @test.pkg.Tag(value="ok") String s);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base {
+                    method @test.pkg.Tag(value=bad + 1) public void brokenMethodAnn();
+                    method public void brokenParamAnn(@test.pkg.Tag(value=bad + 1) String p);
+                    method public void brokenParamTypeAnn(java.util.List<@test.pkg.Tag(value=bad + 1) String> p);
+                    property public int brokenCtxProp(context @test.pkg.Tag(value=bad + 1) String s);
+                  }
+                  public class Sub1 extends test.pkg.Base {
+                  }
+                  public class Sub2 extends test.pkg.Base {
+                  }
+                }
+            """
+
+        val diagnostics = mutableListOf<ApiDiagnostic>()
+        val result =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setDiagnosticHandler { diagnostics.add(it) }
+                    .build(),
+            )
+
+        // Each of the 4 malformed annotations on Base must be reported exactly once even though
+        // Sub1 and Sub2 both inherit duplicated MethodItem / PropertyItem / ParameterItem copies.
+        assertThat(diagnostics).hasSize(4)
+        for (diagnostic in diagnostics) {
+            assertThat(diagnostic.issue.name).isEqualTo("InvalidSignatureValue")
+            assertThat(diagnostic.fileLocation.filename.orEmpty()).endsWith("new.txt")
+        }
+        assertThat(result.methodChanges.keys)
+            .containsAtLeast(
+                "Base.brokenMethodAnn",
+                "Sub1.brokenMethodAnn",
+                "Sub2.brokenMethodAnn",
+                "Base.brokenParamAnn",
+                "Sub1.brokenParamAnn",
+                "Sub2.brokenParamAnn",
+                "Base.brokenParamTypeAnn",
+                "Sub1.brokenParamTypeAnn",
+                "Sub2.brokenParamTypeAnn",
+            )
+        assertThat(result.propertyChanges.keys)
+            .containsAtLeast(
+                "Base.brokenCtxProp(java.lang.String)",
+                "Sub1.brokenCtxProp(java.lang.String)",
+                "Sub2.brokenCtxProp(java.lang.String)",
+            )
     }
 
     private fun linkProperty(

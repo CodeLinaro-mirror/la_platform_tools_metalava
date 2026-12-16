@@ -30,5 +30,6 @@ java_library_host {
         "metalava-api-model",
         "metalava-model",
         "metalava-model-comparison",
+        "metalava-reporter",
     ],
 }
