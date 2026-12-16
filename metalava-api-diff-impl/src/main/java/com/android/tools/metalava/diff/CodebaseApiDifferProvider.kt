@@ -87,6 +87,7 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.function.Predicate
 
 /**
  * [ApiDifferProvider] implementation backed by [CodebaseComparator].
@@ -954,19 +955,22 @@ private class DiffEngine(
 
     /** Computes declaration-level differences between matched classes [old] and [new]. */
     private fun diffClass(old: ClassItem, new: ClassItem): ApiClassChange {
+        val typeAnnotationFilter =
+            if (options.shouldTrackAnnotations) options.annotationFilter else null
         val kindChanged = old.kind != new.kind
         val typeParametersChanged =
             typeParametersDiffer(
                 old.typeParameterList,
                 new.typeParameterList,
                 options.shouldTrackNullability,
+                typeAnnotationFilter,
             )
         val superClassChanged =
-            effectiveSuperClassType(old, options.shouldTrackNullability) !=
-                effectiveSuperClassType(new, options.shouldTrackNullability)
+            effectiveSuperClassType(old, options.shouldTrackNullability, typeAnnotationFilter) !=
+                effectiveSuperClassType(new, options.shouldTrackNullability, typeAnnotationFilter)
         val (removedInterfaces, addedInterfaces) =
             diffTypeLists(old.interfaceTypes, new.interfaceTypes) {
-                classTypeComparisonKey(it, options.shouldTrackNullability)
+                classTypeComparisonKey(it, options.shouldTrackNullability, typeAnnotationFilter)
             }
         val (removedPermitTypes, addedPermitTypes) =
             diffTypeLists(old.permitTypes, new.permitTypes) { it.qualifiedName }
@@ -998,15 +1002,14 @@ private class DiffEngine(
 
     /** Computes declaration-level differences between matched typealiases [old] and [new]. */
     private fun diffTypeAlias(old: ClassItem, new: ClassItem): ApiTypeAliasChange? {
-        val aliasedTypeChanged = old.aliasedType.toTypeString() != new.aliasedType.toTypeString()
-        val aliasedTypeNullabilityChanged =
-            options.shouldTrackNullability &&
-                typeNullabilityDiffers(old.aliasedType, new.aliasedType, aliasedTypeChanged)
+        val (aliasedTypeChanged, aliasedTypeNullabilityChanged) =
+            diffTypes(old.aliasedType, new.aliasedType)
         val typeParametersChanged =
             typeParametersDiffer(
                 old.typeParameterList,
                 new.typeParameterList,
                 options.shouldTrackNullability,
+                if (options.shouldTrackAnnotations) options.annotationFilter else null,
             )
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
         val annotationChanges =
@@ -1047,6 +1050,7 @@ private class DiffEngine(
                 old.typeParameterList,
                 new.typeParameterList,
                 options.shouldTrackNullability,
+                if (options.shouldTrackAnnotations) options.annotationFilter else null,
             )
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
@@ -1095,11 +1099,10 @@ private class DiffEngine(
                 old.typeParameterList,
                 new.typeParameterList,
                 options.shouldTrackNullability,
+                if (options.shouldTrackAnnotations) options.annotationFilter else null,
             )
-        val returnTypeChanged = old.returnType.toTypeString() != new.returnType.toTypeString()
-        val returnNullabilityChanged =
-            options.shouldTrackNullability &&
-                typeNullabilityDiffers(old.returnType, new.returnType, returnTypeChanged)
+        val (returnTypeChanged, returnNullabilityChanged) =
+            diffTypes(old.returnType, new.returnType)
         val (parameterTypesChanged, parameterChanges) = diffParameters(old, new)
         val (removedThrows, addedThrows) = diffTypeLists(old.throwsTypes, new.throwsTypes)
         val defaultValueChanged =
@@ -1154,21 +1157,12 @@ private class DiffEngine(
 
     /** Computes declaration and accessor differences between matched properties [old] and [new]. */
     private fun diffProperty(old: PropertyItem, new: PropertyItem): ApiPropertyChange? {
-        val typeChanged = old.type.toTypeString() != new.type.toTypeString()
-        val nullabilityChanged =
-            options.shouldTrackNullability &&
-                typeNullabilityDiffers(old.type, new.type, typeChanged)
+        val (typeChanged, nullabilityChanged) = diffTypes(old.type, new.type)
         val oldReceiver = old.receiver
         val newReceiver = new.receiver
         val (receiverTypeChanged, receiverNullabilityChanged) =
             when {
-                oldReceiver != null && newReceiver != null -> {
-                    val recTypeChanged = oldReceiver.toTypeString() != newReceiver.toTypeString()
-                    val recNullChanged =
-                        options.shouldTrackNullability &&
-                            typeNullabilityDiffers(oldReceiver, newReceiver, recTypeChanged)
-                    Pair(recTypeChanged, recNullChanged)
-                }
+                oldReceiver != null && newReceiver != null -> diffTypes(oldReceiver, newReceiver)
                 oldReceiver != null || newReceiver != null -> Pair(true, false)
                 else -> Pair(false, false)
             }
@@ -1179,6 +1173,7 @@ private class DiffEngine(
                 old.typeParameterList,
                 new.typeParameterList,
                 options.shouldTrackNullability,
+                if (options.shouldTrackAnnotations) options.annotationFilter else null,
             )
         // DefaultPropertyItem.duplicate() nulls accessor references on duplicated inherited
         // properties while retaining inheritedFromItem, so walk back to the declaring property.
@@ -1273,10 +1268,7 @@ private class DiffEngine(
         new: FieldItem,
         trackInheritance: Boolean = true,
     ): ApiFieldChange? {
-        val typeChanged = old.type.toTypeString() != new.type.toTypeString()
-        val nullabilityChanged =
-            options.shouldTrackNullability &&
-                typeNullabilityDiffers(old.type, new.type, typeChanged)
+        val (typeChanged, nullabilityChanged) = diffTypes(old.type, new.type)
         val constantValueChanged = old.constantValue != new.constantValue
         val enumConstantChanged = old.isEnumConstant != new.isEnumConstant
         val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
@@ -1340,10 +1332,7 @@ private class DiffEngine(
         for (index in oldParams.indices) {
             val oldParam = oldParams[index]
             val newParam = newParams[index]
-            val typeChanged = oldParam.type.toTypeString() != newParam.type.toTypeString()
-            val nullabilityChanged =
-                options.shouldTrackNullability &&
-                    typeNullabilityDiffers(oldParam.type, newParam.type, typeChanged)
+            val (typeChanged, nullabilityChanged) = diffTypes(oldParam.type, newParam.type)
             val nameChanged =
                 options.shouldTrackParameterNames && oldParam.publicName != newParam.publicName
             val defaultValueChanged = oldParam.hasDefaultValue != newParam.hasDefaultValue
@@ -1439,55 +1428,24 @@ private class DiffEngine(
         }
     }
 
-    /** Computes filtered annotation additions, removals, and single-annotation attribute edits. */
-    private fun diffAnnotations(old: ApiModifiers, new: ApiModifiers): ApiAnnotationChanges {
-        val oldFiltered = old.annotations.filter { options.annotationFilter.test(it) }
-        val newFiltered = new.annotations.filter { options.annotationFilter.test(it) }
-        if (oldFiltered.isEmpty() && newFiltered.isEmpty()) {
-            return EMPTY_ANNOTATION_CHANGES
-        }
-
-        val oldByName = oldFiltered.groupBy { it.qualifiedName }
-        val newByName = newFiltered.groupBy { it.qualifiedName }
-        val allNames = (oldByName.keys + newByName.keys).sorted()
-
-        val removed = mutableListOf<ApiAnnotation>()
-        val added = mutableListOf<ApiAnnotation>()
-        val changed = mutableListOf<ApiAnnotationChange>()
-
-        for (name in allNames) {
-            val oldList = oldByName[name].orEmpty()
-            val newList = newByName[name].orEmpty()
-            val remainingNew = newList.mapTo(mutableListOf()) { it to canonicalAttributeKey(it) }
-            val unmatchedOld = mutableListOf<Pair<ApiAnnotation, List<Pair<String, String>>>>()
-            for (oldAnn in oldList) {
-                val key = canonicalAttributeKey(oldAnn)
-                val matchIndex = remainingNew.indexOfFirst { it.second == key }
-                if (matchIndex >= 0) {
-                    remainingNew.removeAt(matchIndex)
-                } else {
-                    unmatchedOld.add(oldAnn to key)
-                }
-            }
-            if (unmatchedOld.size == 1 && remainingNew.size == 1) {
-                changed.add(SimpleApiAnnotationChange(unmatchedOld[0].first, remainingNew[0].first))
-            } else {
-                removed.addAll(
-                    unmatchedOld.sortedWith(ANNOTATION_ENTRY_COMPARATOR).map { it.first }
-                )
-                added.addAll(remainingNew.sortedWith(ANNOTATION_ENTRY_COMPARATOR).map { it.first })
-            }
-        }
-
-        if (removed.isEmpty() && added.isEmpty() && changed.isEmpty()) {
-            return EMPTY_ANNOTATION_CHANGES
-        }
-        return SimpleApiAnnotationChanges(
-            removed = removed.unmodifiable(),
-            added = added.unmodifiable(),
-            changed = changed.unmodifiable(),
-        )
+    /**
+     * Compares [old] and [new] types, returning `(typeChanged, nullabilityChanged)` while comparing
+     * filtered type-use annotations when [ApiDiffOptions.shouldTrackAnnotations] is set.
+     */
+    private fun diffTypes(old: TypeItem, new: TypeItem): Pair<Boolean, Boolean> {
+        val baseTypeChanged = old.toTypeString() != new.toTypeString()
+        val typeChanged =
+            baseTypeChanged ||
+                (options.shouldTrackAnnotations &&
+                    typeAnnotationsDiffer(old, new, options.annotationFilter))
+        val nullabilityChanged =
+            options.shouldTrackNullability && typeNullabilityDiffers(old, new, baseTypeChanged)
+        return Pair(typeChanged, nullabilityChanged)
     }
+
+    /** Computes filtered annotation additions, removals, and single-annotation attribute edits. */
+    private fun diffAnnotations(old: ApiModifiers, new: ApiModifiers): ApiAnnotationChanges =
+        diffAnnotationLists(old.annotations, new.annotations, options.annotationFilter)
 
     /** Computes rendered documentation differences between [old] and [new] when enabled. */
     private fun diffDocumentation(old: ApiItem, new: ApiItem): ApiDocChange? {
@@ -1646,20 +1604,174 @@ private fun nestedNullabilityDiffers(old: TypeItem, new: TypeItem): Boolean {
 private fun optionalTypeNullabilityDiffers(old: TypeItem?, new: TypeItem?): Boolean =
     old != null && new != null && typeNullabilityDiffers(old, new, baseTypeChanged = false)
 
+/** Computes filtered annotation additions, removals, and single-annotation attribute edits. */
+private fun diffAnnotationLists(
+    oldAnnotations: List<ApiAnnotation>,
+    newAnnotations: List<ApiAnnotation>,
+    annotationFilter: Predicate<ApiAnnotation>,
+): ApiAnnotationChanges {
+    val oldFiltered = oldAnnotations.filter { annotationFilter.test(it) }
+    val newFiltered = newAnnotations.filter { annotationFilter.test(it) }
+    if (oldFiltered.isEmpty() && newFiltered.isEmpty()) {
+        return EMPTY_ANNOTATION_CHANGES
+    }
+
+    val oldByName = oldFiltered.groupBy { it.qualifiedName }
+    val newByName = newFiltered.groupBy { it.qualifiedName }
+    val allNames = (oldByName.keys + newByName.keys).sorted()
+
+    val removed = mutableListOf<ApiAnnotation>()
+    val added = mutableListOf<ApiAnnotation>()
+    val changed = mutableListOf<ApiAnnotationChange>()
+
+    for (name in allNames) {
+        val oldList = oldByName[name].orEmpty()
+        val newList = newByName[name].orEmpty()
+        val remainingNew = newList.mapTo(mutableListOf()) { it to canonicalAttributeKey(it) }
+        val unmatchedOld = mutableListOf<Pair<ApiAnnotation, List<Pair<String, String>>>>()
+        for (oldAnn in oldList) {
+            val key = canonicalAttributeKey(oldAnn)
+            val matchIndex = remainingNew.indexOfFirst { it.second == key }
+            if (matchIndex >= 0) {
+                remainingNew.removeAt(matchIndex)
+            } else {
+                unmatchedOld.add(oldAnn to key)
+            }
+        }
+        if (unmatchedOld.size == 1 && remainingNew.size == 1) {
+            changed.add(SimpleApiAnnotationChange(unmatchedOld[0].first, remainingNew[0].first))
+        } else {
+            removed.addAll(unmatchedOld.sortedWith(ANNOTATION_ENTRY_COMPARATOR).map { it.first })
+            added.addAll(remainingNew.sortedWith(ANNOTATION_ENTRY_COMPARATOR).map { it.first })
+        }
+    }
+
+    if (removed.isEmpty() && added.isEmpty() && changed.isEmpty()) {
+        return EMPTY_ANNOTATION_CHANGES
+    }
+    return SimpleApiAnnotationChanges(
+        removed = removed.unmodifiable(),
+        added = added.unmodifiable(),
+        changed = changed.unmodifiable(),
+    )
+}
+
 /**
- * Returns `true` when [oldParams] and [newParams] differ in count, names, `reified` modifiers, or
- * upper bounds (including top-level and nested nullability when [trackNullability] is `true`).
+ * Recursively compares filtered type-use annotations on [old] and [new] (which already share a
+ * matching base type string) across top-level types, generic arguments, array dimensions, lambda
+ * components, outer classes, and wildcard bounds.
+ */
+private fun typeAnnotationsDiffer(
+    old: TypeItem,
+    new: TypeItem,
+    annotationFilter: Predicate<ApiAnnotation>,
+): Boolean {
+    if (!diffAnnotationLists(old.annotations, new.annotations, annotationFilter).isEmpty) {
+        return true
+    }
+    if (old is LambdaTypeItem && new is LambdaTypeItem) {
+        val oldInputs = listOfNotNull(old.receiverType) + old.parameterTypes
+        val newInputs = listOfNotNull(new.receiverType) + new.parameterTypes
+        return (oldInputs.size == newInputs.size &&
+            oldInputs.indices.any { i ->
+                typeAnnotationsDiffer(oldInputs[i], newInputs[i], annotationFilter)
+            }) || typeAnnotationsDiffer(old.returnType, new.returnType, annotationFilter)
+    }
+    val oldNorm = if (old is LambdaTypeItem) old.asJvmClassType() else old
+    val newNorm = if (new is LambdaTypeItem) new.asJvmClassType() else new
+    return when {
+        oldNorm is ClassTypeItem && newNorm is ClassTypeItem ->
+            optionalTypeAnnotationsDiffer(
+                oldNorm.outerClassType,
+                newNorm.outerClassType,
+                annotationFilter,
+            ) ||
+                (oldNorm.arguments.size == newNorm.arguments.size &&
+                    oldNorm.arguments.indices.any { i ->
+                        typeAnnotationsDiffer(
+                            oldNorm.arguments[i],
+                            newNorm.arguments[i],
+                            annotationFilter,
+                        )
+                    })
+        oldNorm is ArrayTypeItem && newNorm is ArrayTypeItem ->
+            typeAnnotationsDiffer(oldNorm.componentType, newNorm.componentType, annotationFilter)
+        oldNorm is WildcardTypeItem && newNorm is WildcardTypeItem ->
+            if (oldNorm.superBound != null || newNorm.superBound != null) {
+                optionalTypeAnnotationsDiffer(
+                    oldNorm.superBound,
+                    newNorm.superBound,
+                    annotationFilter,
+                )
+            } else {
+                optionalTypeAnnotationsDiffer(
+                    oldNorm.extendsBound,
+                    newNorm.extendsBound,
+                    annotationFilter,
+                )
+            }
+        else -> false
+    }
+}
+
+private fun optionalTypeAnnotationsDiffer(
+    old: TypeItem?,
+    new: TypeItem?,
+    annotationFilter: Predicate<ApiAnnotation>,
+): Boolean =
+    when {
+        old != null && new != null -> typeAnnotationsDiffer(old, new, annotationFilter)
+        old != null -> hasFilteredTypeAnnotations(old, annotationFilter)
+        new != null -> hasFilteredTypeAnnotations(new, annotationFilter)
+        else -> false
+    }
+
+/** Returns `true` when [type] or any nested type node carries a filtered type-use annotation. */
+private fun hasFilteredTypeAnnotations(
+    type: TypeItem,
+    annotationFilter: Predicate<ApiAnnotation>,
+): Boolean {
+    val norm = if (type is LambdaTypeItem) type.asJvmClassType() else type
+    if (norm.modifiers.annotations.any { annotationFilter.test(it) }) return true
+    return when (norm) {
+        is ClassTypeItem ->
+            norm.outerClassType?.let { hasFilteredTypeAnnotations(it, annotationFilter) } == true ||
+                norm.arguments.any { hasFilteredTypeAnnotations(it, annotationFilter) }
+        is ArrayTypeItem -> hasFilteredTypeAnnotations(norm.componentType, annotationFilter)
+        is WildcardTypeItem ->
+            norm.superBound?.let { hasFilteredTypeAnnotations(it, annotationFilter) } == true ||
+                norm.extendsBound?.let { hasFilteredTypeAnnotations(it, annotationFilter) } == true
+        else -> false
+    }
+}
+
+/**
+ * Returns `true` when [oldParams] and [newParams] differ in count, names, `reified` modifiers,
+ * declaration annotations, or upper bounds (including nullability when [trackNullability] is `true`
+ * and type-use annotations when [typeAnnotationFilter] is non-null).
  */
 private fun typeParametersDiffer(
     oldParams: List<TypeParameterItem>,
     newParams: List<TypeParameterItem>,
     trackNullability: Boolean,
+    typeAnnotationFilter: Predicate<ApiAnnotation>?,
 ): Boolean {
     if (oldParams.size != newParams.size) return true
     for (index in oldParams.indices) {
         val oldParam = oldParams[index]
         val newParam = newParams[index]
         if (oldParam.name != newParam.name || oldParam.isReified != newParam.isReified) {
+            return true
+        }
+        if (
+            typeAnnotationFilter != null &&
+                !diffAnnotationLists(
+                        oldParam.modifiers.annotations,
+                        newParam.modifiers.annotations,
+                        typeAnnotationFilter,
+                    )
+                    .isEmpty
+        ) {
             return true
         }
         val oldBounds = oldParam.typeBounds
@@ -1672,7 +1784,9 @@ private fun typeParametersDiffer(
             if (
                 baseTypeChanged ||
                     (trackNullability &&
-                        typeNullabilityDiffers(oldBound, newBound, baseTypeChanged = false))
+                        typeNullabilityDiffers(oldBound, newBound, baseTypeChanged = false)) ||
+                    (typeAnnotationFilter != null &&
+                        typeAnnotationsDiffer(oldBound, newBound, typeAnnotationFilter))
             ) {
                 return true
             }
@@ -1682,27 +1796,38 @@ private fun typeParametersDiffer(
 }
 
 /**
- * Returns a comparison key for [type], encoding all four [ApiNullability] states on the type and
- * its nested components when [trackNullability] is `true`.
+ * Returns a comparison key for [type], encoding all four [ApiNullability] states when
+ * [trackNullability] is `true` and filtered type-use annotations when [typeAnnotationFilter] is
+ * non-null.
  */
-private fun classTypeComparisonKey(type: ClassTypeItem, trackNullability: Boolean): String =
-    if (trackNullability) {
-        buildString { appendTypeKeyWithNullability(type) }
+private fun classTypeComparisonKey(
+    type: ClassTypeItem,
+    trackNullability: Boolean,
+    typeAnnotationFilter: Predicate<ApiAnnotation>?,
+): String =
+    if (trackNullability || typeAnnotationFilter != null) {
+        buildString { appendTypeKey(type, trackNullability, typeAnnotationFilter) }
     } else {
         type.toTypeString()
     }
 
 /**
- * Appends a canonical key for [type] that encodes every node's [ApiNullability] explicitly so
- * [ApiNullability.UNDEFINED] and [ApiNullability.NONNULL] never collide.
+ * Appends a canonical key for [type] encoding every node's [ApiNullability] (when
+ * [trackNullability] is `true`) and filtered type-use annotations (when [typeAnnotationFilter] is
+ * non-null).
  */
-private fun StringBuilder.appendTypeKeyWithNullability(type: TypeItem) {
+private fun StringBuilder.appendTypeKey(
+    type: TypeItem,
+    trackNullability: Boolean,
+    typeAnnotationFilter: Predicate<ApiAnnotation>?,
+) {
     when (type) {
-        is LambdaTypeItem -> appendTypeKeyWithNullability(type.asJvmClassType())
+        is LambdaTypeItem ->
+            appendTypeKey(type.asJvmClassType(), trackNullability, typeAnnotationFilter)
         is ClassTypeItem -> {
             val outer = type.outerClassType
             if (outer != null) {
-                appendTypeKeyWithNullability(outer)
+                appendTypeKey(outer, trackNullability, typeAnnotationFilter)
                 append('.')
                 append(type.className)
             } else {
@@ -1712,62 +1837,89 @@ private fun StringBuilder.appendTypeKeyWithNullability(type: TypeItem) {
                 append('<')
                 type.arguments.forEachIndexed { index, arg ->
                     if (index > 0) append(',')
-                    appendTypeKeyWithNullability(arg)
+                    appendTypeKey(arg, trackNullability, typeAnnotationFilter)
                 }
                 append('>')
             }
-            appendNullabilityTag(type.nullability)
+            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
         }
         is ArrayTypeItem -> {
-            appendTypeKeyWithNullability(type.componentType)
+            appendTypeKey(type.componentType, trackNullability, typeAnnotationFilter)
             append(if (type.isVarargs) "..." else "[]")
-            appendNullabilityTag(type.nullability)
+            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
         }
         is WildcardTypeItem -> {
             append('?')
             val superBound = type.superBound
             if (superBound != null) {
                 append(" super ")
-                appendTypeKeyWithNullability(superBound)
+                appendTypeKey(superBound, trackNullability, typeAnnotationFilter)
             } else {
                 val extendsBound = type.extendsBound
                 if (extendsBound != null) {
                     append(" extends ")
-                    appendTypeKeyWithNullability(extendsBound)
+                    appendTypeKey(extendsBound, trackNullability, typeAnnotationFilter)
                 }
             }
-            appendNullabilityTag(type.nullability)
+            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
         }
         is VariableTypeItem -> {
             append(type.name)
-            appendNullabilityTag(type.nullability)
+            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
         }
         is PrimitiveTypeItem -> {
             append(type.kind.primitiveName)
-            appendNullabilityTag(type.nullability)
+            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
         }
         else -> {
             append(type.toTypeString())
-            appendNullabilityTag(type.nullability)
+            appendTypeMetadataTags(type, trackNullability, typeAnnotationFilter)
         }
     }
 }
 
-private fun StringBuilder.appendNullabilityTag(nullability: ApiNullability) {
-    append('#')
-    append(nullability.name)
+private fun StringBuilder.appendTypeMetadataTags(
+    type: TypeItem,
+    trackNullability: Boolean,
+    typeAnnotationFilter: Predicate<ApiAnnotation>?,
+) {
+    if (trackNullability) {
+        append('#')
+        append(type.nullability.name)
+    }
+    if (typeAnnotationFilter != null) {
+        val filtered = type.annotations.filter { typeAnnotationFilter.test(it) }
+        if (filtered.isNotEmpty()) {
+            val sortedKeys =
+                filtered
+                    .map { ann ->
+                        val attrs =
+                            canonicalAttributeKey(ann).joinToString(",") { (k, v) -> "$k=$v" }
+                        "${ann.qualifiedName}($attrs)"
+                    }
+                    .sorted()
+            for (key in sortedKeys) {
+                append('@')
+                append(key)
+            }
+        }
+    }
 }
 
 /**
  * Returns [cls]'s superclass type comparison key, treating `java.lang.Object` as `null` and
- * including generic type-argument nullability when [trackNullability] is `true`.
+ * including generic type-argument nullability/annotations when enabled.
  */
-private fun effectiveSuperClassType(cls: ClassItem, trackNullability: Boolean): String? {
+private fun effectiveSuperClassType(
+    cls: ClassItem,
+    trackNullability: Boolean,
+    typeAnnotationFilter: Predicate<ApiAnnotation>?,
+): String? {
     val superType = cls.superClassType ?: return null
     return if (superType.qualifiedName == JAVA_LANG_OBJECT) {
         null
     } else {
-        classTypeComparisonKey(superType, trackNullability)
+        classTypeComparisonKey(superType, trackNullability, typeAnnotationFilter)
     }
 }
 

@@ -97,7 +97,10 @@ interface ApiParameterChange {
     /** Parameter from the new callable or property. */
     val newParameter: ApiParameter
 
-    /** Returns `true` when the parameter type changed. */
+    /**
+     * Returns `true` when the parameter type changed (including filtered type-use annotations when
+     * [ApiDiffOptions.shouldTrackAnnotations] is enabled).
+     */
     fun hasTypeChanged(): Boolean
 
     /** Returns `true` when the parameter type nullability changed. */
@@ -270,7 +273,10 @@ interface ApiClassChange {
 
 /** Declaration-level differences recorded for a matched Kotlin `typealias`. */
 interface ApiTypeAliasChange {
-    /** Returns `true` when the aliased target type changed. */
+    /**
+     * Returns `true` when the aliased target type changed (including filtered type-use annotations
+     * when [ApiDiffOptions.shouldTrackAnnotations] is enabled).
+     */
     fun hasAliasedTypeChanged(): Boolean
 
     /** Returns `true` when the aliased target type's nullability changed. */
@@ -310,7 +316,8 @@ interface ApiConstructorChange {
     fun hasTypeParametersChanged(): Boolean
 
     /**
-     * Returns `true` when the parameter list count or types changed (e.g. merged signature change).
+     * Returns `true` when the parameter list count or types changed (e.g. merged signature change
+     * or filtered type-use annotations when [ApiDiffOptions.shouldTrackAnnotations] is enabled).
      */
     fun hasParameterTypesChanged(): Boolean
 
@@ -356,14 +363,18 @@ interface ApiMethodChange {
     /** Returns `true` when the declared generic type parameters changed. */
     fun hasTypeParametersChanged(): Boolean
 
-    /** Returns `true` when the return type changed. */
+    /**
+     * Returns `true` when the return type changed (including filtered type-use annotations when
+     * [ApiDiffOptions.shouldTrackAnnotations] is enabled).
+     */
     fun hasReturnTypeChanged(): Boolean
 
     /** Returns `true` when the return type nullability changed. */
     fun hasReturnNullabilityChanged(): Boolean
 
     /**
-     * Returns `true` when the parameter list count or types changed (e.g. merged signature change).
+     * Returns `true` when the parameter list count or types changed (e.g. merged signature change
+     * or filtered type-use annotations when [ApiDiffOptions.shouldTrackAnnotations] is enabled).
      */
     fun hasParameterTypesChanged(): Boolean
 
@@ -413,13 +424,19 @@ interface ApiMethodChange {
 
 /** Differences recorded for a matched Kotlin property. */
 interface ApiPropertyChange {
-    /** Returns `true` when the property type changed. */
+    /**
+     * Returns `true` when the property type changed (including filtered type-use annotations when
+     * [ApiDiffOptions.shouldTrackAnnotations] is enabled).
+     */
     fun hasTypeChanged(): Boolean
 
     /** Returns `true` when the property type nullability changed. */
     fun hasNullabilityChanged(): Boolean
 
-    /** Returns `true` when the extension receiver type changed. */
+    /**
+     * Returns `true` when the extension receiver type changed (including filtered type-use
+     * annotations when [ApiDiffOptions.shouldTrackAnnotations] is enabled).
+     */
     fun hasReceiverTypeChanged(): Boolean
 
     /** Returns `true` when the extension receiver type nullability changed. */
@@ -494,7 +511,10 @@ interface ApiPropertyChange {
 
 /** Differences recorded for a matched field or enum constant. */
 interface ApiFieldChange {
-    /** Returns `true` when the field type changed. */
+    /**
+     * Returns `true` when the field type changed (including filtered type-use annotations when
+     * [ApiDiffOptions.shouldTrackAnnotations] is enabled).
+     */
     fun hasTypeChanged(): Boolean
 
     /** Returns `true` when the field type nullability changed. */

@@ -48,6 +48,7 @@ import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureReader
+import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Codebase
@@ -62,8 +63,12 @@ import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.TypeParameterItem
+import com.android.tools.metalava.model.TypeParameterList
+import com.android.tools.metalava.model.TypeStringConfiguration
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.asApiTypeAlias
+import com.android.tools.metalava.model.createImmutableModifiers
 import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
@@ -4184,8 +4189,10 @@ class CodebaseApiDifferTest {
                 package test.pkg {
                   public class Extensions {
                     property public int String.extNull;
+                    property public int java.util.List<@test.pkg.TagA String>.extAnn;
                     property public int ctxNull(context String s);
                     property public int ctxAnn(context @test.pkg.TagA String s);
+                    property public int ctxTypeAnn(context java.util.List<@test.pkg.TagA String> s);
                     property public int ctxName(context String first);
                   }
                 }
@@ -4196,8 +4203,10 @@ class CodebaseApiDifferTest {
                 package test.pkg {
                   public class Extensions {
                     property public int String?.extNull;
+                    property public int java.util.List<@test.pkg.TagB String>.extAnn;
                     property public int ctxNull(context String? s);
                     property public int ctxAnn(context @test.pkg.TagB String s);
+                    property public int ctxTypeAnn(context java.util.List<@test.pkg.TagB String> s);
                     property public int ctxName(context String second);
                   }
                 }
@@ -4213,8 +4222,10 @@ class CodebaseApiDifferTest {
         assertThat(result.propertyChanges.keys)
             .containsExactly(
                 "Extensions.java.lang.String.extNull",
+                "Extensions.java.util.List<java.lang.String>.extAnn",
                 "Extensions.ctxNull(java.lang.String)",
                 "Extensions.ctxAnn(java.lang.String)",
+                "Extensions.ctxTypeAnn(java.util.List<java.lang.String>)",
                 "Extensions.ctxName(java.lang.String)",
             )
 
@@ -4222,6 +4233,12 @@ class CodebaseApiDifferTest {
         assertThat(extNull.hasReceiverTypeChanged()).isFalse()
         assertThat(extNull.hasReceiverNullabilityChanged()).isTrue()
         assertThat(extNull.contextParameterChanges).isEmpty()
+
+        val extAnn =
+            result.propertyChanges.getValue("Extensions.java.util.List<java.lang.String>.extAnn")
+        assertThat(extAnn.hasReceiverTypeChanged()).isTrue()
+        assertThat(extAnn.hasReceiverNullabilityChanged()).isFalse()
+        assertThat(extAnn.hasTypeChanged()).isFalse()
 
         val ctxNull = result.propertyChanges.getValue("Extensions.ctxNull(java.lang.String)")
         assertThat(ctxNull.hasReceiverTypeChanged()).isFalse()
@@ -4241,10 +4258,18 @@ class CodebaseApiDifferTest {
             )
             .containsExactly("test.pkg.TagB")
 
+        val ctxTypeAnn =
+            result.propertyChanges.getValue(
+                "Extensions.ctxTypeAnn(java.util.List<java.lang.String>)"
+            )
+        assertThat(ctxTypeAnn.contextParameterChanges).hasSize(1)
+        assertThat(ctxTypeAnn.contextParameterChanges[0].hasTypeChanged()).isTrue()
+
         val ctxName = result.propertyChanges.getValue("Extensions.ctxName(java.lang.String)")
         assertThat(ctxName.contextParameterChanges).hasSize(1)
         assertThat(ctxName.contextParameterChanges[0].hasNameChanged()).isTrue()
 
+        // Disabling nullability, annotations, and parameter names suppresses all property diffs.
         val quietResult =
             runDiff(
                 oldApi,
@@ -4758,6 +4783,187 @@ class CodebaseApiDifferTest {
         assertThat(renamedParam.newParameter.publicName).isEqualTo("after")
     }
 
+    @Test
+    fun `type-use annotations are diffed when annotation tracking is enabled`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class TypeUse implements java.util.List<java.lang.Integer> {
+                    method public java.util.List<java.lang.Integer> genericArg();
+                    method public java.lang.String[] arrayAnn();
+                    method public void paramGeneric(java.util.List<java.lang.Integer> items);
+                    method public java.util.List<java.lang.String> nullabilityOnly();
+                    method public java.util.List<?> wildcardBoundAdded();
+                    method public java.util.List<? extends @test.pkg.Tag Object> wildcardBoundRemoved();
+                    method public java.util.List<?> wildcardUnannotatedBound();
+                    method public <T extends java.lang.Number> void boundAnn();
+                    method public <T extends java.lang.Number> void typeParamDeclAnn();
+                    method public <T extends java.lang.Number> void typeParamDeclAnnSame();
+                    property public int propTypeAnn;
+                    field public int fieldTypeAnn;
+                  }
+                  public typealias AliasTypeAnn = java.util.List<java.lang.Integer>;
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class TypeUse implements java.util.List<@test.pkg.Range(from=0) java.lang.Integer> {
+                    method public java.util.List<@test.pkg.Range(from=0) java.lang.Integer> genericArg();
+                    method public java.lang.String @test.pkg.NonEmpty [] arrayAnn();
+                    method public void paramGeneric(java.util.List<@test.pkg.Range(from=0) java.lang.Integer> items);
+                    method public java.util.List<@androidx.annotation.Nullable java.lang.String?> nullabilityOnly();
+                    method public java.util.List<? extends @test.pkg.Tag Object> wildcardBoundAdded();
+                    method public java.util.List<?> wildcardBoundRemoved();
+                    method public java.util.List<? extends Object> wildcardUnannotatedBound();
+                    method public <T extends @test.pkg.Range(from=0) java.lang.Number> void boundAnn();
+                    method public <T extends java.lang.Number> void typeParamDeclAnn();
+                    method public <T extends java.lang.Number> void typeParamDeclAnnSame();
+                    property public @test.pkg.Tag int propTypeAnn;
+                    field public @test.pkg.Tag int fieldTypeAnn;
+                  }
+                  public typealias AliasTypeAnn = java.util.List<@test.pkg.Range(from=0) java.lang.Integer>;
+                }
+            """
+
+        // Attach declaration annotations directly to TypeParameterItem.modifiers (as produced by
+        // source-backed PSI/Turbine codebases).
+        val oldCodebase = parse(oldApi, "old.txt") as Codebase
+        val newCodebase = parse(newApi, "new.txt") as Codebase
+        annotateMethodTypeParam(
+            oldCodebase,
+            "test.pkg.TypeUse",
+            "typeParamDeclAnn",
+            "test.pkg.TagA"
+        )
+        annotateMethodTypeParam(
+            newCodebase,
+            "test.pkg.TypeUse",
+            "typeParamDeclAnn",
+            "test.pkg.TagB"
+        )
+        annotateMethodTypeParam(
+            oldCodebase,
+            "test.pkg.TypeUse",
+            "typeParamDeclAnnSame",
+            "test.pkg.TagA",
+        )
+        annotateMethodTypeParam(
+            newCodebase,
+            "test.pkg.TypeUse",
+            "typeParamDeclAnnSame",
+            "test.pkg.TagA",
+        )
+
+        val result = RecordingListener()
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").build(),
+            result,
+        )
+
+        val clsChange = result.classChanges.getValue("TypeUse")
+        assertThat(clsChange.removedInterfaces).hasSize(1)
+        assertThat(clsChange.addedInterfaces).hasSize(1)
+        assertThat((clsChange.addedInterfaces[0].arguments[0]).annotations.map { it.qualifiedName })
+            .containsExactly("test.pkg.Range")
+
+        val genericArg = result.methodChanges.getValue("TypeUse.genericArg")
+        assertThat(genericArg.hasReturnTypeChanged()).isTrue()
+        assertThat(genericArg.hasReturnNullabilityChanged()).isFalse()
+
+        val arrayAnn = result.methodChanges.getValue("TypeUse.arrayAnn")
+        assertThat(arrayAnn.hasReturnTypeChanged()).isTrue()
+
+        val paramGeneric = result.methodChanges.getValue("TypeUse.paramGeneric")
+        assertThat(paramGeneric.hasParameterTypesChanged()).isTrue()
+        assertThat(paramGeneric.parameterChanges).hasSize(1)
+        assertThat(paramGeneric.parameterChanges[0].hasTypeChanged()).isTrue()
+        assertThat(
+                (paramGeneric.parameterChanges[0].newParameter.type as ApiClassType)
+                    .arguments[0]
+                    .annotations
+                    .map { it.qualifiedName }
+            )
+            .containsExactly("test.pkg.Range")
+
+        // Filtered-out nullability annotations must NOT trigger hasReturnTypeChanged().
+        val nullabilityOnly = result.methodChanges.getValue("TypeUse.nullabilityOnly")
+        assertThat(nullabilityOnly.hasReturnTypeChanged()).isFalse()
+        assertThat(nullabilityOnly.hasReturnNullabilityChanged()).isTrue()
+
+        assertThat(
+                result.methodChanges.getValue("TypeUse.wildcardBoundAdded").hasReturnTypeChanged()
+            )
+            .isTrue()
+        assertThat(
+                result.methodChanges.getValue("TypeUse.wildcardBoundRemoved").hasReturnTypeChanged()
+            )
+            .isTrue()
+        assertThat(result.methodChanges).doesNotContainKey("TypeUse.wildcardUnannotatedBound")
+        assertThat(result.methodChanges.getValue("TypeUse.boundAnn").hasTypeParametersChanged())
+            .isTrue()
+        assertThat(
+                result.methodChanges.getValue("TypeUse.typeParamDeclAnn").hasTypeParametersChanged()
+            )
+            .isTrue()
+        assertThat(result.methodChanges).doesNotContainKey("TypeUse.typeParamDeclAnnSame")
+        assertThat(result.propertyChanges.getValue("TypeUse.propTypeAnn").hasTypeChanged()).isTrue()
+        assertThat(result.fieldChanges.getValue("TypeUse.fieldTypeAnn").hasTypeChanged()).isTrue()
+        assertThat(result.typeAliasChanges.getValue("AliasTypeAnn").hasAliasedTypeChanged())
+            .isTrue()
+
+        // Disabling annotation tracking suppresses all non-nullability type-use annotation diffs.
+        val noAnnResult = RecordingListener()
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").setShouldTrackAnnotations(false).build(),
+            noAnnResult,
+        )
+        assertThat(noAnnResult.classChanges.getValue("TypeUse").hasDeclarationChanges()).isFalse()
+        assertThat(noAnnResult.methodChanges.keys).containsExactly("TypeUse.nullabilityOnly")
+        assertThat(noAnnResult.propertyChanges).isEmpty()
+        assertThat(noAnnResult.fieldChanges).isEmpty()
+        assertThat(noAnnResult.typeAliasChanges).isEmpty()
+
+        // Kotlin-name-type-order files attach annotations after `:` to ApiType.annotations.
+        val oldKotlinOrder =
+            """
+                // Signature format: 5.0
+                // - kotlin-name-type-order=yes
+                package test.compose {
+                  public class Host {
+                    method public setContent(content: kotlin.jvm.functions.Function0<kotlin.Unit>): void;
+                  }
+                }
+            """
+        val newKotlinOrder =
+            """
+                // Signature format: 5.0
+                // - kotlin-name-type-order=yes
+                package test.compose {
+                  public class Host {
+                    method public setContent(content: @androidx.compose.runtime.Composable kotlin.jvm.functions.Function0<kotlin.Unit>): void;
+                  }
+                }
+            """
+        val composeResult = runDiff(oldKotlinOrder, newKotlinOrder)
+        val setContent = composeResult.methodChanges.getValue("Host.setContent")
+        assertThat(setContent.hasParameterTypesChanged()).isTrue()
+        assertThat(setContent.parameterChanges).hasSize(1)
+        assertThat(setContent.parameterChanges[0].hasTypeChanged()).isTrue()
+        assertThat(
+                setContent.parameterChanges[0].newParameter.type.annotations.map {
+                    it.qualifiedName
+                }
+            )
+            .containsExactly("androidx.compose.runtime.Composable")
+    }
+
     private fun linkProperty(
         codebase: Codebase,
         className: String,
@@ -4788,6 +4994,58 @@ class CodebaseApiDifferTest {
                 backingField = backingField,
             )
         cls.replaceOrAddProperty(replacement)
+    }
+
+    private fun annotateMethodTypeParam(
+        codebase: Codebase,
+        className: String,
+        methodName: String,
+        annotationName: String,
+    ) {
+        val cls = codebase.findClass(className) as SkeletonClassItem
+        val existing = cls.methods.single { it.name == methodName }
+        val factory = DefaultItemFactory(codebase as DefaultCodebase, SourceLanguage.JAVA)
+        val annotatedParams =
+            existing.typeParameterList.map { param ->
+                val ann =
+                    checkNotNull(AnnotationItem.createMarkerAnnotation(codebase, annotationName))
+                factory
+                    .createTypeParameterItem(
+                        modifiers =
+                            createImmutableModifiers(
+                                VisibilityLevel.PACKAGE_PRIVATE,
+                                annotations = param.modifiers.annotations + ann,
+                            ),
+                        name = param.name,
+                        isReified = param.isReified,
+                    )
+                    .apply { bounds = param.typeBounds }
+            }
+        val typeParamList =
+            object : TypeParameterList, List<TypeParameterItem> by annotatedParams {
+                override fun toSource(configuration: TypeStringConfiguration): String =
+                    existing.typeParameterList.toSource(configuration)
+
+                override fun toString(): String = toSource()
+
+                override fun equals(other: Any?): Boolean = annotatedParams == other
+
+                override fun hashCode(): Int = annotatedParams.hashCode()
+            }
+        val replacement =
+            factory.createMethodItem(
+                modifiers = existing.modifiers,
+                documentationFactory = ItemDocumentation.NONE_FACTORY,
+                name = existing.name,
+                containingClass = cls,
+                typeParameterList = typeParamList,
+                returnType = existing.returnType,
+                parameterItemsFactory = { emptyList() },
+                throwsTypes = existing.throwsTypes,
+                defaultValueProvider = null,
+                isExtensionMethod = existing.isExtensionMethod,
+            )
+        cls.replaceOrAddMethod(replacement)
     }
 
     private class RecordingListener : ApiDiffListener {
