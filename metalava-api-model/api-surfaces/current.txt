@@ -389,12 +389,15 @@ package com.android.tools.metalava.api.model {
   }
 
   public interface ApiType {
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiAnnotation> getAnnotations();
     method @InaccessibleFromKotlin public String getJvmDescriptor();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiNullability getNullability();
     method public String toErasedTypeString();
     method public String toSimpleTypeString();
     method public String toTypeString();
     method public String toTypeString(boolean spaceBetweenTypeArguments);
+    method public String toTypeString(boolean spaceBetweenTypeArguments, boolean includeNullability);
+    property public abstract java.util.List<com.android.tools.metalava.api.model.ApiAnnotation> annotations;
     property public abstract String jvmDescriptor;
     property public abstract com.android.tools.metalava.api.model.ApiNullability nullability;
   }

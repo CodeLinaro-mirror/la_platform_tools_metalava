@@ -476,12 +476,26 @@ internal open class FakeApiType(
     private val erasedTypeString: String = typeString,
     private val simpleTypeString: String = typeString.removePrefix("java.lang."),
     override val nullability: ApiNullability = ApiNullability.UNDEFINED,
+    override val annotations: List<ApiAnnotation> = emptyList(),
     override val jvmDescriptor: String = "L${erasedTypeString.replace('.', '/')};",
 ) : ApiType {
     override fun toTypeString(): String = typeString
 
     override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
         if (spaceBetweenTypeArguments) typeString.replace(",", ", ") else typeString
+
+    override fun toTypeString(
+        spaceBetweenTypeArguments: Boolean,
+        includeNullability: Boolean,
+    ): String {
+        val base = toTypeString(spaceBetweenTypeArguments)
+        if (!includeNullability) return base
+        return when (nullability) {
+            ApiNullability.NULLABLE -> "$base?"
+            ApiNullability.PLATFORM -> "$base!"
+            else -> base
+        }
+    }
 
     override fun toErasedTypeString(): String = erasedTypeString
 

@@ -134,6 +134,8 @@ public class ApiModelJavaCallerTest {
         assertThat(found.getConstantValue().asLiteralValue()).isNotNull();
         assertThat(found.getConstantValue().asFlatList()).containsExactly(found.getConstantValue());
         assertThat(found.getType().toTypeString()).isEqualTo("test.java.Mode");
+        assertThat(found.getType().toTypeString(true, true)).isEqualTo("test.java.Mode");
+        assertThat(found.getType().getAnnotations()).isEmpty();
         assertThat(found.getType().toErasedTypeString()).isEqualTo("test.java.Mode");
         assertThat(found.getType().toSimpleTypeString()).isEqualTo("test.java.Mode");
         assertThat(found.getType().getNullability()).isEqualTo(ApiNullability.UNDEFINED);

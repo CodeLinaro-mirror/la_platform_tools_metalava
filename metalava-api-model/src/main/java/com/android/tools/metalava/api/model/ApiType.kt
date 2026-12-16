@@ -32,6 +32,17 @@ interface ApiType {
     fun toTypeString(spaceBetweenTypeArguments: Boolean): String
 
     /**
+     * Generates the string representation of this type including type arguments, inserting `", "`
+     * between generic type arguments when [spaceBetweenTypeArguments] is `true` and preserving
+     * Kotlin-style nullability suffixes (`?` for nullable, `!` for platform) when
+     * [includeNullability] is `true`.
+     */
+    fun toTypeString(
+        spaceBetweenTypeArguments: Boolean,
+        includeNullability: Boolean,
+    ): String
+
+    /**
      * Generates the string representation of this type with generic type arguments erased (e.g.
      * `"java.util.List"`).
      */
@@ -45,6 +56,9 @@ interface ApiType {
 
     /** Nullability of this type reference. */
     val nullability: ApiNullability
+
+    /** Type-use annotations attached directly to this type reference, in declaration order. */
+    val annotations: List<ApiAnnotation>
 
     /**
      * Erased JVM/DEX type descriptor for this type (e.g. `"Ljava/util/Map;"`, `"I"`, or

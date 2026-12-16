@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiNullability
@@ -81,6 +82,18 @@ interface TypeItem : ApiType {
         if (spaceBetweenTypeArguments) toTypeString(SPACE_BETWEEN_TYPE_ARGS_CONFIGURATION)
         else toTypeString()
 
+    override fun toTypeString(
+        spaceBetweenTypeArguments: Boolean,
+        includeNullability: Boolean,
+    ): String =
+        when {
+            spaceBetweenTypeArguments && includeNullability ->
+                toTypeString(SPACE_BETWEEN_TYPE_ARGS_KOTLIN_NULLS_CONFIGURATION)
+            spaceBetweenTypeArguments -> toTypeString(SPACE_BETWEEN_TYPE_ARGS_CONFIGURATION)
+            includeNullability -> toTypeString(TypeStringConfiguration.DEFAULT_KOTLIN_NULLS)
+            else -> toTypeString()
+        }
+
     /**
      * Get a string representation of the erased type.
      *
@@ -98,6 +111,9 @@ interface TypeItem : ApiType {
 
     override val nullability: ApiNullability
         get() = modifiers.nullability.toApiNullability()
+
+    override val annotations: List<ApiAnnotation>
+        get() = modifiers.annotations
 
     override val jvmDescriptor: String
         get() = internalName()
@@ -205,6 +221,16 @@ interface TypeItem : ApiType {
         /** [TypeStringConfiguration] inserting a space between generic type arguments. */
         private val SPACE_BETWEEN_TYPE_ARGS_CONFIGURATION =
             TypeStringConfiguration(spaceBetweenTypeArguments = true)
+
+        /**
+         * [TypeStringConfiguration] inserting a space between generic type arguments and preserving
+         * Kotlin-style nullability suffixes.
+         */
+        private val SPACE_BETWEEN_TYPE_ARGS_KOTLIN_NULLS_CONFIGURATION =
+            TypeStringConfiguration(
+                kotlinStyleNulls = true,
+                spaceBetweenTypeArguments = true,
+            )
 
         /** [TypeStringConfiguration] for [toCanonicalTypeString] to pass to [toTypeString]. */
         private val CANONICAL_TYPE_CONFIGURATION =

@@ -22,6 +22,7 @@ import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiParameterKind
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.model.ApiWildcardType
@@ -718,6 +719,165 @@ class SignatureReaderEndToEndTest {
             assertEquals(
                 listOf(ApiParameterKind.VALUE, ApiParameterKind.CONTINUATION),
                 fetch.parameters.map { it.parameterKind },
+            )
+        }
+
+        verifyClass(parsed)
+        SignatureReader.streamClasses(listOf(input)).use { stream ->
+            verifyClass(stream.toList().single())
+        }
+    }
+
+    @Test
+    fun `multi-dimensional array type-use annotations match JLS 10_2 across parse and stream`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.arrays {
+                  public class Holder {
+                    method public @test.arrays.A String @test.arrays.B []! @test.arrays.C []? matrix();
+                    method public String[] ? []! spacedNulls();
+                    method public void varargs(java.util.List<@test.arrays.A String> @test.arrays.B [] @test.arrays.C ...);
+                  }
+                }
+            """
+                .trimIndent()
+
+        val input = SignatureInput.fromText("arrays.txt", signature)
+        val parsedClass =
+            assertNotNull(SignatureReader.parse(input).findApiClass("test.arrays.Holder"))
+        val streamedClass =
+            SignatureReader.streamClasses(listOf(input)).use { stream -> stream.toList().single() }
+
+        fun verify(cls: ApiClass) {
+            val matrix2d = cls.methods.single { it.name == "matrix" }.returnType as ApiArrayType
+            assertEquals("java.lang.String[][]", matrix2d.toTypeString())
+            assertEquals(
+                listOf("test.arrays.B"),
+                matrix2d.annotations.map { it.qualifiedName },
+            )
+            assertEquals(ApiNullability.NULLABLE, matrix2d.nullability)
+
+            val matrix1d = matrix2d.componentType as ApiArrayType
+            assertEquals("java.lang.String[]", matrix1d.toTypeString())
+            assertEquals(
+                listOf("test.arrays.C"),
+                matrix1d.annotations.map { it.qualifiedName },
+            )
+            assertEquals(ApiNullability.PLATFORM, matrix1d.nullability)
+
+            val element = matrix1d.componentType as ApiClassType
+            assertEquals("java.lang.String", element.qualifiedName)
+            assertEquals(
+                listOf("test.arrays.A"),
+                element.annotations.map { it.qualifiedName },
+            )
+
+            val spaced2d =
+                cls.methods.single { it.name == "spacedNulls" }.returnType as ApiArrayType
+            assertEquals(ApiNullability.PLATFORM, spaced2d.nullability)
+            val spaced1d = spaced2d.componentType as ApiArrayType
+            assertEquals(ApiNullability.NULLABLE, spaced1d.nullability)
+
+            val varargs2d =
+                cls.methods.single { it.name == "varargs" }.parameters.single().type as ApiArrayType
+            assertTrue(varargs2d.isVarargs)
+            assertEquals(
+                listOf("test.arrays.B"),
+                varargs2d.annotations.map { it.qualifiedName },
+            )
+            val varargs1d = varargs2d.componentType as ApiArrayType
+            assertFalse(varargs1d.isVarargs)
+            assertEquals(
+                listOf("test.arrays.C"),
+                varargs1d.annotations.map { it.qualifiedName },
+            )
+            val varargsElem = varargs1d.componentType as ApiClassType
+            assertEquals("java.util.List", varargsElem.qualifiedName)
+            assertEquals(
+                listOf("test.arrays.A"),
+                varargsElem.arguments.single().annotations.map { it.qualifiedName },
+            )
+        }
+
+        verify(parsedClass)
+        verify(streamedClass)
+    }
+
+    @Test
+    fun `type annotations and nullability-aware toTypeString are exposed in parsed and streamed views`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.types {
+                  public class Sample {
+                    method public java.util.Map<java.lang.String?, @test.types.Range(from=0) java.lang.Integer>? mapMethod();
+                    method public java.lang.String @test.types.NonEmpty []? arrayMethod();
+                    method public void paramMethod(@test.types.Tag java.lang.String! value);
+                  }
+                }
+            """
+                .trimIndent()
+
+        val input = SignatureInput.fromText("types.txt", signature)
+        val codebase = SignatureReader.parse(input)
+        val parsed = assertNotNull(codebase.findApiClass("test.types.Sample"))
+
+        fun verifyClass(cls: ApiClass) {
+            val mapReturn = cls.methods.single { it.name == "mapMethod" }.returnType as ApiClassType
+            assertEquals(
+                "java.util.Map<java.lang.String?,java.lang.Integer>?",
+                mapReturn.toTypeString(
+                    spaceBetweenTypeArguments = false,
+                    includeNullability = true,
+                ),
+            )
+            assertEquals(
+                "java.util.Map<java.lang.String?, java.lang.Integer>?",
+                mapReturn.toTypeString(
+                    spaceBetweenTypeArguments = true,
+                    includeNullability = true,
+                ),
+            )
+            assertEquals(
+                "java.util.Map<java.lang.String, java.lang.Integer>",
+                mapReturn.toTypeString(
+                    spaceBetweenTypeArguments = true,
+                    includeNullability = false,
+                ),
+            )
+            assertTrue(mapReturn.annotations.isEmpty())
+            assertEquals(
+                listOf("test.types.Range"),
+                mapReturn.arguments[1].annotations.map { it.qualifiedName }
+            )
+            assertEquals(
+                "0",
+                mapReturn.arguments[1].annotations[0].attributeValue("from")?.toValueString()
+            )
+
+            val arrayReturn =
+                cls.methods.single { it.name == "arrayMethod" }.returnType as ApiArrayType
+            assertEquals(
+                "java.lang.String[]?",
+                arrayReturn.toTypeString(
+                    spaceBetweenTypeArguments = false,
+                    includeNullability = true,
+                ),
+            )
+            assertEquals(
+                listOf("test.types.NonEmpty"),
+                arrayReturn.annotations.map { it.qualifiedName }
+            )
+            assertTrue(arrayReturn.componentType.annotations.isEmpty())
+
+            val paramType = cls.methods.single { it.name == "paramMethod" }.parameters[0].type
+            assertEquals(
+                "java.lang.String!",
+                paramType.toTypeString(
+                    spaceBetweenTypeArguments = false,
+                    includeNullability = true,
+                ),
             )
         }
 

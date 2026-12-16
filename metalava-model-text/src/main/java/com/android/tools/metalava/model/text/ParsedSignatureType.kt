@@ -16,12 +16,14 @@
 
 package com.android.tools.metalava.model.text
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.model.WellKnownTypes
+import com.android.tools.metalava.model.parser.SharedTokenType
 import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver.Companion.isNonEllipsisDot
 import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver.Companion.scanIdentifierEnd
 import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver.Companion.skipBalanced
@@ -29,6 +31,8 @@ import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver.Compan
 import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver.Companion.skipQuoted
 import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver.Companion.skipWhitespace
 import com.android.tools.metalava.model.text.ErasedTypeDescriptorResolver.Companion.skipWhitespaceAndAnnotations
+import com.android.tools.metalava.model.text.parser.SignatureFileLexer
+import com.android.tools.metalava.model.value.ValueParser
 
 /** Shared stateless resolver used by streaming [ParsedSignatureType] instances. */
 internal val STREAMING_TYPE_RESOLVER = ErasedTypeDescriptorResolver()
@@ -108,22 +112,35 @@ internal open class ParsedSignatureType(
     override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
         if (spaceBetweenTypeArguments) cachedSpacedTypeString else cachedTypeString
 
+    override fun toTypeString(
+        spaceBetweenTypeArguments: Boolean,
+        includeNullability: Boolean,
+    ): String =
+        if (!includeNullability) {
+            toTypeString(spaceBetweenTypeArguments)
+        } else {
+            STREAMING_TYPE_RESOLVER.resolveSourceType(
+                rawType,
+                scope = scope,
+                isVarargs = varargsFlag,
+                spaceBetweenTypeArguments = spaceBetweenTypeArguments,
+                includeNullability = true,
+            )
+        }
+
     /**
      * Formats the compact source-style representation of this type while preserving `?` and `!`
      * nullability suffixes, used to distinguish `@KotlinOnly` callable overloads during merging.
      */
     internal fun toNullabilityAwareTypeString(): String =
-        STREAMING_TYPE_RESOLVER.resolveSourceType(
-            rawType,
-            scope = scope,
-            isVarargs = varargsFlag,
-            spaceBetweenTypeArguments = false,
-            includeNullability = true,
-        )
+        toTypeString(spaceBetweenTypeArguments = false, includeNullability = true)
 
     override fun toErasedTypeString(): String = cachedErasedTypeString
 
     override fun toSimpleTypeString(): String = cachedSimpleTypeString
+
+    override val annotations: List<ApiAnnotation> by
+        lazy(LazyThreadSafetyMode.NONE) { parseLeadingAnnotations(rawType) }
 
     override val nullability: ApiNullability
         get() {
@@ -160,13 +177,15 @@ internal open class ParsedSignatureType(
             isVarargsModifier: Boolean = false,
         ): ParsedSignatureType {
             val trimmed = rawType.trim()
-            val arraySplit = splitOutermostArrayDimension(trimmed)
-            if (arraySplit != null && (arraySplit.isEllipsis || !isVarargsModifier)) {
-                return ParsedArrayType(
-                    rawType = trimmed,
-                    scope = scope,
-                    isVarargs = arraySplit.isEllipsis,
-                    componentRawType = arraySplit.componentRawType,
+            val arrayInfo = collectArrayDimensions(trimmed)
+            if (
+                arrayInfo != null && (arrayInfo.dimensions.last().isEllipsis || !isVarargsModifier)
+            ) {
+                return createParsedArrayType(
+                    trimmed,
+                    scope,
+                    arrayInfo,
+                    arrayInfo.dimensions.lastIndex
                 )
             }
             if (isVarargsModifier) {
@@ -176,7 +195,10 @@ internal open class ParsedSignatureType(
                     rawType = trimmed,
                     scope = scope,
                     isVarargs = true,
-                    componentRawType = trimmed,
+                    annotationsSource = null,
+                    annotationsOffset = -1,
+                    componentTypeFactory = { create(trimmed, scope) },
+                    isSyntheticVarargs = true,
                 )
             }
 
@@ -198,20 +220,76 @@ internal open class ParsedSignatureType(
             return ParsedClassType(trimmed, scope)
         }
 
-        /** Result of peeling the single outermost `[]` or `...` dimension off a type string. */
-        private class ArrayDimensionSplit(
-            /** Raw type text remaining after removing the outermost dimension. */
-            val componentRawType: String,
+        /** Single parsed array dimension slice inside an array type string. */
+        private class ArrayDimensionSlice(
+            /** Start offset of any leading `@Annotation`s preceding this `[]` or `...`. */
+            val annotationsStart: Int,
 
-            /** Whether the peeled outermost dimension was written as a `...` ellipsis. */
+            /** Start offset of `[` or `...` (equal to [annotationsStart] when unannotated). */
+            val bracketsStart: Int,
+
+            /** End offset after `]`/`...` and any immediately following `?`/`!` suffix. */
+            val endOffset: Int,
+
+            /** Whether this dimension was written as a `...` ellipsis. */
             val isEllipsis: Boolean,
         )
 
+        /** Parsed array dimensions collected left-to-right following [baseEnd]. */
+        private class ArrayDimensionsInfo(
+            /** End offset of the deepest non-array base component type (including nullability). */
+            val baseEnd: Int,
+
+            /** Consecutive array dimensions ordered left-to-right as written in source. */
+            val dimensions: List<ArrayDimensionSlice>,
+        )
+
         /**
-         * Scans [type] forward past the base type and any array dimensions, returning the split for
-         * the last (outermost) `[]` or `...` dimension, or `null` if [type] is not an array type.
+         * Builds a [ParsedArrayType] for [dimIndex] (where `dimensions.lastIndex` is the outermost
+         * dimension and `0` is the innermost 1D array).
+         *
+         * Matches JLS 10.2 and `DefaultTypeItemParser`: type-use annotations on multi-dimensional
+         * arrays (`@A String @B [] @C []`) apply outer-to-inner (`dimensions[size - 1 -
+         * dimIndex]`), whereas Metalava nullability suffixes (`String! []! []?`) and varargs
+         * ellipses apply inner-to-outer (`dimensions[dimIndex]`).
          */
-        private fun splitOutermostArrayDimension(type: String): ArrayDimensionSplit? {
+        private fun createParsedArrayType(
+            fullRawType: String,
+            scope: ErasedTypeScope,
+            info: ArrayDimensionsInfo,
+            dimIndex: Int,
+        ): ParsedArrayType {
+            val dim = info.dimensions[dimIndex]
+            val annotationDim = info.dimensions[info.dimensions.size - 1 - dimIndex]
+            val sliceRawType =
+                if (dimIndex == info.dimensions.lastIndex) {
+                    fullRawType
+                } else {
+                    fullRawType.substring(0, dim.endOffset).trimEnd()
+                }
+            val hasAnnotations = annotationDim.annotationsStart < annotationDim.bracketsStart
+            return ParsedArrayType(
+                rawType = sliceRawType,
+                scope = scope,
+                isVarargs = dim.isEllipsis,
+                annotationsSource = if (hasAnnotations) fullRawType else null,
+                annotationsOffset = if (hasAnnotations) annotationDim.annotationsStart else -1,
+                componentTypeFactory = {
+                    if (dimIndex > 0) {
+                        createParsedArrayType(fullRawType, scope, info, dimIndex - 1)
+                    } else {
+                        create(fullRawType.substring(0, info.baseEnd).trimEnd(), scope)
+                    }
+                },
+                isSyntheticVarargs = false,
+            )
+        }
+
+        /**
+         * Scans [type] forward past the base type and all consecutive `[]` or `...` dimensions,
+         * returning `null` if [type] is not an array type.
+         */
+        private fun collectArrayDimensions(type: String): ArrayDimensionsInfo? {
             val length = type.length
             var pos = skipWhitespaceAndAnnotations(type, 0)
             if (pos >= length || type[pos] == '?') {
@@ -227,46 +305,69 @@ internal open class ParsedSignatureType(
                 pos = skipPostSegment(type, pos)
             }
 
-            // Record the end of the component immediately preceding the outermost array dimension
-            // (before any type-use annotation attached to that outermost dimension).
-            var lastComponentEnd = -1
-            var lastIsEllipsis = false
+            val baseEnd = pos
+            var dimensions: MutableList<ArrayDimensionSlice>? = null
             while (pos < length) {
-                val beforeDim = pos
-                pos = skipWhitespaceAndAnnotations(type, pos)
-                if (pos >= length) break
-                val c = type[pos]
+                val annStart = skipWhitespace(type, pos)
+                val bracketsStart = skipWhitespaceAndAnnotations(type, annStart)
+                if (bracketsStart >= length) break
+                val c = type[bracketsStart]
                 when {
                     c == '[' -> {
-                        pos++
-                        pos = skipWhitespace(type, pos)
-                        if (pos < length && type[pos] == ']') {
-                            pos++
-                            lastComponentEnd = beforeDim
-                            lastIsEllipsis = false
+                        var end = skipWhitespace(type, bracketsStart + 1)
+                        if (end < length && type[end] == ']') {
+                            end = skipDimensionNullability(type, end + 1)
+                            if (dimensions == null) {
+                                dimensions = mutableListOf()
+                            }
+                            dimensions.add(
+                                ArrayDimensionSlice(
+                                    annotationsStart = annStart,
+                                    bracketsStart = bracketsStart,
+                                    endOffset = end,
+                                    isEllipsis = false,
+                                )
+                            )
+                            pos = end
                         } else {
                             break
                         }
                     }
-                    c == '.' && !isNonEllipsisDot(type, pos) -> {
-                        pos += 3
-                        lastComponentEnd = beforeDim
-                        lastIsEllipsis = true
-                    }
-                    c == '?' || c == '!' -> {
-                        pos++
+                    c == '.' && !isNonEllipsisDot(type, bracketsStart) -> {
+                        val end = skipDimensionNullability(type, bracketsStart + 3)
+                        if (dimensions == null) {
+                            dimensions = mutableListOf()
+                        }
+                        dimensions.add(
+                            ArrayDimensionSlice(
+                                annotationsStart = annStart,
+                                bracketsStart = bracketsStart,
+                                endOffset = end,
+                                isEllipsis = true,
+                            )
+                        )
+                        pos = end
                     }
                     else -> break
                 }
             }
 
-            if (lastComponentEnd < 0) {
-                return null
+            return if (dimensions.isNullOrEmpty()) null
+            else ArrayDimensionsInfo(baseEnd, dimensions)
+        }
+
+        /**
+         * Advances past any `?`/`!` nullability suffix characters following an array dimension,
+         * permitting optional intervening whitespace (matching `DefaultTypeItemParser`).
+         */
+        private fun skipDimensionNullability(type: String, start: Int): Int {
+            var end = start
+            var scan = skipWhitespace(type, start)
+            while (scan < type.length && (type[scan] == '?' || type[scan] == '!')) {
+                end = scan + 1
+                scan = skipWhitespace(type, end)
             }
-            return ArrayDimensionSplit(
-                componentRawType = type.substring(0, lastComponentEnd).trimEnd(),
-                isEllipsis = lastIsEllipsis,
-            )
+            return end
         }
 
         /**
@@ -368,6 +469,60 @@ internal open class ParsedSignatureType(
         }
 
         /**
+         * Parses any leading `@Annotation` usages starting at [start] in [type], returning
+         * [emptyList] without lexing when no `@` precedes the next non-whitespace token.
+         */
+        internal fun parseLeadingAnnotations(type: String, start: Int = 0): List<ApiAnnotation> {
+            val pos = skipWhitespace(type, start)
+            if (pos >= type.length || type[pos] != '@') {
+                return emptyList()
+            }
+            val end = skipWhitespaceAndAnnotations(type, pos)
+            val slice = type.substring(pos, end)
+            val tokenStream = SignatureFileLexer(slice).tokenize()
+            return buildList {
+                while (tokenStream.match(SharedTokenType.AT)) {
+                    ValueParser.DEFAULT.parseAnnotationItem(
+                            tokenStream,
+                            slice,
+                            unshorten = true,
+                        )
+                        ?.let { add(it) }
+                }
+            }
+        }
+
+        /**
+         * Parses type-use annotations on a class type [type]: leading annotations at offset 0 plus
+         * any annotations placed immediately after the last top-level `.` before the innermost
+         * nested class segment (matching `DefaultTypeItemParser`).
+         */
+        internal fun parseClassTypeAnnotations(type: String): List<ApiAnnotation> {
+            if ('@' !in type) return emptyList()
+            val leading = parseLeadingAnnotations(type, 0)
+            val length = type.length
+            var pos = skipWhitespaceAndAnnotations(type, 0)
+            var lastDotStart = -1
+            while (pos < length) {
+                pos = scanIdentifierEnd(type, pos)
+                pos = skipPostSegment(type, pos)
+                if (isNonEllipsisDot(type, pos)) {
+                    lastDotStart = pos + 1
+                    pos = skipWhitespaceAndAnnotations(type, pos + 1)
+                } else {
+                    break
+                }
+            }
+            val inner =
+                if (lastDotStart >= 0) parseLeadingAnnotations(type, lastDotStart) else emptyList()
+            return when {
+                inner.isEmpty() -> leading
+                leading.isEmpty() -> inner
+                else -> leading + inner
+            }
+        }
+
+        /**
          * Parses `(extendsBound, superBound)` from a wildcard [type] string, supplying an implicit
          * `java.lang.Object` upper bound when omitted to match eager `DefaultTypeItemParser`.
          */
@@ -412,6 +567,9 @@ internal class ParsedClassType(
 
     override val arguments: List<ApiType> by
         lazy(LazyThreadSafetyMode.NONE) { parseInnermostTypeArguments(rawType, scope) }
+
+    override val annotations: List<ApiAnnotation> by
+        lazy(LazyThreadSafetyMode.NONE) { parseClassTypeAnnotations(rawType) }
 }
 
 /** Lazy [ApiArrayType] backed by a raw signature array or varargs type string. */
@@ -420,21 +578,34 @@ internal class ParsedArrayType(
     scope: ErasedTypeScope,
     override val isVarargs: Boolean,
 
-    /** Raw type text for the single-dimension-peeled element type. */
-    private val componentRawType: String,
+    /** Full source type string holding this dimension's annotations, or `null` when unannotated. */
+    private val annotationsSource: String?,
+
+    /** Start offset in [annotationsSource] of this dimension's annotations, or `-1` when none. */
+    private val annotationsOffset: Int,
+
+    /** Lazy factory creating the single-dimension-peeled element type. */
+    componentTypeFactory: () -> ApiType,
+
+    /**
+     * `true` for Kotlin `vararg` parameters whose raw type lacks a trailing `...`, so any trailing
+     * `?`/`!` belongs to [componentType] rather than this outer array.
+     */
+    private val isSyntheticVarargs: Boolean,
 ) : ParsedSignatureType(rawType, scope, varargsFlag = isVarargs), ApiArrayType {
-    override val componentType: ApiType by
-        lazy(LazyThreadSafetyMode.NONE) { create(componentRawType, scope) }
+    override val componentType: ApiType by lazy(LazyThreadSafetyMode.NONE, componentTypeFactory)
+
+    override val annotations: List<ApiAnnotation> by
+        lazy(LazyThreadSafetyMode.NONE) {
+            if (annotationsSource == null || annotationsOffset < 0) {
+                emptyList()
+            } else {
+                parseLeadingAnnotations(annotationsSource, annotationsOffset)
+            }
+        }
 
     override val nullability: ApiNullability
-        get() =
-            if (rawType.trimEnd() == componentRawType.trimEnd()) {
-                // Kotlin `vararg` parameter without explicit `...`: any trailing `?`/`!` in
-                // rawType belongs to componentType rather than the outer array.
-                ApiNullability.UNDEFINED
-            } else {
-                super.nullability
-            }
+        get() = if (isSyntheticVarargs) ApiNullability.UNDEFINED else super.nullability
 }
 
 /** Lazy [ApiWildcardType] backed by a raw signature wildcard type string. */

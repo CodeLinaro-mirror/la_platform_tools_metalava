@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.text
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiCallable
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassHeader
@@ -262,6 +263,7 @@ internal class ParsedClass(
                     override val qualifiedName: String = selfQualifiedName
                     override val jvmDescriptor: String = descriptor
                     override val nullability: ApiNullability = ApiNullability.UNDEFINED
+                    override val annotations: List<ApiAnnotation> = emptyList()
                     override val arguments: List<ApiType> by
                         lazy(LazyThreadSafetyMode.NONE) {
                             ParsedSignatureType.parseInnermostTypeArguments(rawSelf, typeScope)
@@ -271,6 +273,11 @@ internal class ParsedClass(
 
                     override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
                         if (spaceBetweenTypeArguments) rawSelf else compact
+
+                    override fun toTypeString(
+                        spaceBetweenTypeArguments: Boolean,
+                        includeNullability: Boolean,
+                    ): String = toTypeString(spaceBetweenTypeArguments)
 
                     override fun toErasedTypeString(): String = selfQualifiedName
 
