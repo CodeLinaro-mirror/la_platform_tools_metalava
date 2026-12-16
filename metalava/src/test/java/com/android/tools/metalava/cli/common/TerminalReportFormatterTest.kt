@@ -16,6 +16,10 @@
 
 package com.android.tools.metalava.cli.common
 
+import com.android.tools.metalava.api.reporter.ApiIssueSet
+import com.android.tools.metalava.api.reporter.ApiSeverity
+import com.android.tools.metalava.reporter.ApiIssueProviderAdapter
+import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.Severity
@@ -67,5 +71,54 @@ class TerminalReportFormatterTest {
 
         assertThat(linked).doesNotContain("\u001B]8;;")
         assertThat(linked.stripAnsiEscapes()).endsWith(" [IoError]")
+    }
+
+    @Test
+    fun `resolves plugin-owned docUrl via IssueRegistry and ignores default template when absent`() {
+        val pluginIssues =
+            object : ApiIssueSet() {
+                val PLUGIN_WITH_DOC by
+                    issue(
+                        ApiSeverity.ERROR,
+                        summary = "Plugin issue with doc URL",
+                        docUrl = "https://plugin.example.com/docs/PluginWithDoc",
+                    )
+                val PLUGIN_NO_DOC by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Plugin issue without doc URL",
+                    )
+            }
+        val adapter = ApiIssueProviderAdapter("terminal.plugin", pluginIssues)
+        val registry = IssueRegistry.of(Issues, adapter)
+        val withDocIssue = adapter.apiToInternal.getValue(pluginIssues.PLUGIN_WITH_DOC)
+        val noDocIssue = adapter.apiToInternal.getValue(pluginIssues.PLUGIN_NO_DOC)
+
+        val linkedTerminal = createTerminal(color = true, hyperlinks = true)
+        val noTemplateFormatter =
+            TerminalReportFormatter.forTerminal(
+                linkedTerminal,
+                issueDocUrlTemplate = null,
+                issueRegistry = registry,
+            )
+        val withDocFormatted = noTemplateFormatter.format(sampleReport.copy(issue = withDocIssue))
+        val expectedUrl = "https://plugin.example.com/docs/PluginWithDoc"
+        assertThat(withDocFormatted)
+            .contains("[\u001B]8;;$expectedUrl\u001B\\PluginWithDoc\u001B]8;;\u001B\\]")
+        assertThat(withDocFormatted)
+            .contains("(see \u001B]8;;$expectedUrl\u001B\\$expectedUrl\u001B]8;;\u001B\\)")
+
+        val withTemplateFormatter =
+            TerminalReportFormatter.forTerminal(
+                linkedTerminal,
+                issueDocUrlTemplate = "https://example.com/issues/{issue}.md",
+                issueRegistry = registry,
+            )
+        val noDocFormatted =
+            withTemplateFormatter.format(
+                sampleReport.copy(severity = Severity.WARNING, issue = noDocIssue)
+            )
+        assertThat(noDocFormatted).doesNotContain("\u001B]8;;")
+        assertThat(noDocFormatted.stripAnsiEscapes()).endsWith(" [PluginNoDoc]")
     }
 }

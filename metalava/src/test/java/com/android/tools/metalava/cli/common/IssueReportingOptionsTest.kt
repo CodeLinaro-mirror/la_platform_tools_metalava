@@ -591,4 +591,42 @@ class IssueReportingOptionsTest :
             )
         }
     }
+
+    @Test
+    fun `Test issueRegistry is forwarded to outputReportFormatter`() {
+        val customProvider =
+            object : IssueSet() {
+                val CUSTOM_ISSUE by
+                    issue(Severity.WARNING, Category.DOCUMENTATION, summary = "Custom plugin issue")
+
+                override fun resolveDocUrl(issue: Issue, defaultTemplate: String?): String? =
+                    if (issue == CUSTOM_ISSUE) "https://plugin.example.com/docs/${issue.name}"
+                    else null
+            }
+        val customRegistry = IssueRegistry.default.withAdditionalProviders(listOf(customProvider))
+
+        runTest(ARG_ISSUE_DOC_URL_TEMPLATE, "https://metalava.example.com/{issue}") {
+            val formatter =
+                options
+                    .compute(
+                        commonOptions = parseCommonOptions(ARG_NO_COLOR),
+                        issueRegistry = customRegistry,
+                    )
+                    .reporterConfig
+                    .outputReportFormatter
+            val report =
+                Report(
+                    severity = Severity.WARNING,
+                    relativePath = "src/Foo.java",
+                    line = 7,
+                    message = "Custom finding",
+                    issue = customProvider.CUSTOM_ISSUE,
+                )
+            assertEquals(
+                "src/Foo.java:7: warning: Custom finding [CustomIssue] " +
+                    "(see https://plugin.example.com/docs/CustomIssue)",
+                formatter.format(report),
+            )
+        }
+    }
 }

@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.common
 
 import com.android.tools.metalava.reporter.DefaultReportFormatter
+import com.android.tools.metalava.reporter.IssueRegistry
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Report
 import com.android.tools.metalava.reporter.ReportFormatter
@@ -28,7 +29,8 @@ private constructor(
     /** Whether output should be colorized */
     val terminal: Terminal = plainTerminal,
     issueDocUrlTemplate: String? = null,
-) : DefaultReportFormatter(issueDocUrlTemplate) {
+    issueRegistry: IssueRegistry? = null,
+) : DefaultReportFormatter(issueDocUrlTemplate, issueRegistry) {
 
     override fun beginImportantSection(builder: StringBuilder) {
         builder.append(terminal.attributes(bold = true))
@@ -63,12 +65,13 @@ private constructor(
 
     companion object {
         /**
-         * Creates a [ReportFormatter] styled for [terminal], optionally appending a documentation
-         * link derived from [issueDocUrlTemplate] to each diagnostic.
+         * Creates a [ReportFormatter] styled for [terminal], optionally resolving documentation
+         * links via [issueRegistry] and [issueDocUrlTemplate].
          */
         fun forTerminal(
             terminal: Terminal,
             issueDocUrlTemplate: String? = null,
-        ): ReportFormatter = TerminalReportFormatter(terminal, issueDocUrlTemplate)
+            issueRegistry: IssueRegistry? = null,
+        ): ReportFormatter = TerminalReportFormatter(terminal, issueDocUrlTemplate, issueRegistry)
     }
 }

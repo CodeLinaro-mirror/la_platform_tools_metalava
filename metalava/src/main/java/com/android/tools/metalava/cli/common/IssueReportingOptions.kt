@@ -370,7 +370,11 @@ internal constructor(
 
             DefaultReporter.Config(
                 outputReportFormatter =
-                    TerminalReportFormatter.forTerminal(terminal, issueDocUrlTemplate),
+                    TerminalReportFormatter.forTerminal(
+                        terminal,
+                        issueDocUrlTemplate,
+                        issueRegistry,
+                    ),
                 reportEvenIfSuppressedWriter = reportEvenIfSuppressedWriter,
             )
         }
