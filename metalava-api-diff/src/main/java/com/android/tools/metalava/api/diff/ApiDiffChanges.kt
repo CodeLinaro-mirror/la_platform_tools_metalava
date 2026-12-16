@@ -86,15 +86,15 @@ interface ApiAnnotationChanges {
     val isEmpty: Boolean
 }
 
-/** Differences recorded for a single positional parameter on a matched callable. */
+/** Differences recorded for a single positional parameter on a matched callable or property. */
 interface ApiParameterChange {
     /** Zero-based parameter index. */
     val index: Int
 
-    /** Parameter from the old callable. */
+    /** Parameter from the old callable or property. */
     val oldParameter: ApiParameter
 
-    /** Parameter from the new callable. */
+    /** Parameter from the new callable or property. */
     val newParameter: ApiParameter
 
     /** Returns `true` when the parameter type changed. */
@@ -112,7 +112,7 @@ interface ApiParameterChange {
     val annotationChanges: ApiAnnotationChanges
 }
 
-/** Direction of an inheritance transition for a matched method or field. */
+/** Direction of an inheritance transition for a matched method, property, or field. */
 class ApiInheritanceChangeKind
 private constructor(
     /** Canonical lowercase identifier for this transition kind. */
@@ -129,7 +129,10 @@ private constructor(
     }
 }
 
-/** Records a matched method or field transitioning between local and inherited declarations. */
+/**
+ * Records a matched method, property, or field transitioning between local and inherited
+ * declarations.
+ */
 interface ApiInheritanceChange {
     /** Direction of the inheritance transition. */
     val kind: ApiInheritanceChangeKind
@@ -171,8 +174,8 @@ interface ApiPackageChange {
     val docChange: ApiDocChange?
 
     /**
-     * Returns `true` when the package header or documentation itself changed (ignoring class
-     * diffs).
+     * Returns `true` when the package header or documentation itself changed (ignoring class and
+     * type alias diffs).
      */
     fun hasDeclarationChanges(): Boolean
 }
@@ -236,6 +239,30 @@ interface ApiClassChange {
      * Returns `true` when the class header or documentation itself changed (ignoring member diffs).
      */
     fun hasDeclarationChanges(): Boolean
+}
+
+/** Declaration-level differences recorded for a matched Kotlin `typealias`. */
+interface ApiTypeAliasChange {
+    /** Returns `true` when the aliased target type changed. */
+    fun hasAliasedTypeChanged(): Boolean
+
+    /** Returns `true` when the aliased target type's nullability changed. */
+    fun hasAliasedTypeNullabilityChanged(): Boolean
+
+    /** Returns `true` when the declared generic type parameters changed. */
+    fun hasTypeParametersChanged(): Boolean
+
+    /** Visibility, modifier, and `forRemoval` changes on the type alias. */
+    val modifierChanges: ApiModifierChanges
+
+    /** Filtered annotation changes on the type alias (empty when annotation tracking is off). */
+    val annotationChanges: ApiAnnotationChanges
+
+    /** Type alias documentation change, or `null` if unchanged or doc tracking is disabled. */
+    val docChange: ApiDocChange?
+
+    /** `true` when `!old.modifiers.isDeprecated && new.modifiers.isDeprecated`. */
+    val isNewlyDeprecated: Boolean
 }
 
 /** Differences recorded for a matched constructor. */
@@ -318,6 +345,75 @@ interface ApiMethodChange {
     val docChange: ApiDocChange?
 
     /** Inheritance transition when a local method matched an inherited supertype method. */
+    val inheritanceChange: ApiInheritanceChange?
+}
+
+/** Differences recorded for a matched Kotlin property. */
+interface ApiPropertyChange {
+    /** Returns `true` when the property type changed. */
+    fun hasTypeChanged(): Boolean
+
+    /** Returns `true` when the property type nullability changed. */
+    fun hasNullabilityChanged(): Boolean
+
+    /** Returns `true` when the extension receiver type changed. */
+    fun hasReceiverTypeChanged(): Boolean
+
+    /** Returns `true` when the extension receiver type nullability changed. */
+    fun hasReceiverNullabilityChanged(): Boolean
+
+    /**
+     * Unmodifiable list of per-position changes containing only changed context parameters in
+     * ascending [ApiParameterChange.index] order. Matched properties always have equal context
+     * parameter counts, so every changed context parameter is represented here.
+     */
+    val contextParameterChanges: List<ApiParameterChange>
+
+    /** Returns `true` when the declared generic type parameters changed. */
+    fun hasTypeParametersChanged(): Boolean
+
+    /** Returns `true` when mutability changed (`val` <-> `var`, i.e. setter presence changed). */
+    fun hasMutabilityChanged(): Boolean
+
+    /** Returns `true` when setter visibility changed between two known setter visibilities. */
+    fun hasSetterVisibilityChanged(): Boolean
+
+    /** Old setter visibility when [hasSetterVisibilityChanged] is `true`, or `null` otherwise. */
+    val oldSetterVisibility: ApiVisibility?
+
+    /** New setter visibility when [hasSetterVisibilityChanged] is `true`, or `null` otherwise. */
+    val newSetterVisibility: ApiVisibility?
+
+    /**
+     * Getter differences when both old and new properties have a getter and the getter changed, or
+     * `null` otherwise. Callers needing presence transitions should compare `oldProperty.getter`
+     * and `newProperty.getter` directly.
+     */
+    val getterChanges: ApiMethodChange?
+
+    /**
+     * Setter differences when both old and new properties have a setter and the setter changed, or
+     * `null` otherwise (presence transitions are reported via [hasMutabilityChanged]).
+     */
+    val setterChanges: ApiMethodChange?
+
+    /**
+     * Backing field differences when both old and new properties have an exposed backing field and
+     * it changed, or `null` otherwise. Callers needing presence transitions should compare
+     * `oldProperty.backingField` and `newProperty.backingField` directly.
+     */
+    val backingFieldChanges: ApiFieldChange?
+
+    /** Visibility, modifier, and `forRemoval` changes on the property. */
+    val modifierChanges: ApiModifierChanges
+
+    /** Filtered annotation changes on the property (empty when annotation tracking is disabled). */
+    val annotationChanges: ApiAnnotationChanges
+
+    /** Property documentation change, or `null` if unchanged or doc tracking is disabled. */
+    val docChange: ApiDocChange?
+
+    /** Inheritance transition when a local property matched an inherited supertype property. */
     val inheritanceChange: ApiInheritanceChange?
 }
 

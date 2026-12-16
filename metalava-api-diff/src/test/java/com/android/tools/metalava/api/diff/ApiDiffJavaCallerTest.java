@@ -23,7 +23,9 @@ import com.android.tools.metalava.api.model.ApiConstructor;
 import com.android.tools.metalava.api.model.ApiField;
 import com.android.tools.metalava.api.model.ApiMethod;
 import com.android.tools.metalava.api.model.ApiPackage;
+import com.android.tools.metalava.api.model.ApiProperty;
 import com.android.tools.metalava.api.model.ApiTargetLanguage;
+import com.android.tools.metalava.api.model.ApiTypeAlias;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -184,6 +186,36 @@ public class ApiDiffJavaCallerTest {
                     }
 
                     @Override
+                    public void onRemovedProperty(ApiProperty oldProperty) {}
+
+                    @Override
+                    public void onAddedProperty(ApiProperty newProperty) {}
+
+                    @Override
+                    public void onChangedProperty(
+                            ApiProperty oldProperty,
+                            ApiProperty newProperty,
+                            ApiPropertyChange changes) {
+                        changes.hasTypeChanged();
+                        changes.hasNullabilityChanged();
+                        changes.hasReceiverTypeChanged();
+                        changes.hasReceiverNullabilityChanged();
+                        changes.getContextParameterChanges();
+                        changes.hasTypeParametersChanged();
+                        changes.hasMutabilityChanged();
+                        changes.hasSetterVisibilityChanged();
+                        changes.getOldSetterVisibility();
+                        changes.getNewSetterVisibility();
+                        changes.getGetterChanges();
+                        changes.getSetterChanges();
+                        changes.getBackingFieldChanges();
+                        changes.getModifierChanges();
+                        changes.getAnnotationChanges();
+                        changes.getDocChange();
+                        changes.getInheritanceChange();
+                    }
+
+                    @Override
                     public void onChangedField(
                             ApiField oldField, ApiField newField, ApiFieldChange changes) {
                         changes.hasTypeChanged();
@@ -208,10 +240,33 @@ public class ApiDiffJavaCallerTest {
                         stats.getMethodsRemoved();
                         stats.getMethodsAdded();
                         stats.getMethodsChanged();
+                        stats.getPropertiesRemoved();
+                        stats.getPropertiesAdded();
+                        stats.getPropertiesChanged();
                         stats.getFieldsRemoved();
                         stats.getFieldsAdded();
                         stats.getFieldsChanged();
                         stats.getTotalMemberChanges();
+                    }
+
+                    @Override
+                    public void onRemovedTypeAlias(ApiTypeAlias oldTypeAlias) {}
+
+                    @Override
+                    public void onAddedTypeAlias(ApiTypeAlias newTypeAlias) {}
+
+                    @Override
+                    public void onChangedTypeAlias(
+                            ApiTypeAlias oldTypeAlias,
+                            ApiTypeAlias newTypeAlias,
+                            ApiTypeAliasChange changes) {
+                        changes.hasAliasedTypeChanged();
+                        changes.hasAliasedTypeNullabilityChanged();
+                        changes.hasTypeParametersChanged();
+                        changes.getModifierChanges();
+                        changes.getAnnotationChanges();
+                        changes.getDocChange();
+                        changes.isNewlyDeprecated();
                     }
 
                     @Override
@@ -222,9 +277,14 @@ public class ApiDiffJavaCallerTest {
                         stats.getPercentDifference();
                         stats.getOldClassCount();
                         stats.getNewClassCount();
+                        stats.getOldTypeAliasCount();
+                        stats.getNewTypeAliasCount();
                         stats.getClassesRemoved();
                         stats.getClassesAdded();
                         stats.getClassesChanged();
+                        stats.getTypeAliasesRemoved();
+                        stats.getTypeAliasesAdded();
+                        stats.getTypeAliasesChanged();
                     }
 
                     @Override
@@ -240,12 +300,18 @@ public class ApiDiffJavaCallerTest {
                         summary.getClassesRemoved();
                         summary.getClassesAdded();
                         summary.getClassesChanged();
+                        summary.getTypeAliasesRemoved();
+                        summary.getTypeAliasesAdded();
+                        summary.getTypeAliasesChanged();
                         summary.getConstructorsRemoved();
                         summary.getConstructorsAdded();
                         summary.getConstructorsChanged();
                         summary.getMethodsRemoved();
                         summary.getMethodsAdded();
                         summary.getMethodsChanged();
+                        summary.getPropertiesRemoved();
+                        summary.getPropertiesAdded();
+                        summary.getPropertiesChanged();
                         summary.getFieldsRemoved();
                         summary.getFieldsAdded();
                         summary.getFieldsChanged();

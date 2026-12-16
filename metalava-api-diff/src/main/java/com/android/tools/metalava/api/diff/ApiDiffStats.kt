@@ -45,6 +45,15 @@ interface ApiClassDiffStats {
     /** Number of changed methods. */
     val methodsChanged: Int
 
+    /** Number of removed Kotlin properties. */
+    val propertiesRemoved: Int
+
+    /** Number of added Kotlin properties. */
+    val propertiesAdded: Int
+
+    /** Number of changed Kotlin properties. */
+    val propertiesChanged: Int
+
     /** Number of removed fields and enum constants. */
     val fieldsRemoved: Int
 
@@ -63,6 +72,9 @@ interface ApiClassDiffStats {
                 methodsRemoved +
                 methodsAdded +
                 methodsChanged +
+                propertiesRemoved +
+                propertiesAdded +
+                propertiesChanged +
                 fieldsRemoved +
                 fieldsAdded +
                 fieldsChanged
@@ -79,6 +91,12 @@ interface ApiPackageDiffStats {
     /** Total classes in the new package (including unchanged classes). */
     val newClassCount: Int
 
+    /** Total type aliases in the old package (including unchanged type aliases). */
+    val oldTypeAliasCount: Int
+
+    /** Total type aliases in the new package (including unchanged type aliases). */
+    val newTypeAliasCount: Int
+
     /** Number of removed classes in this package. */
     val classesRemoved: Int
 
@@ -87,6 +105,15 @@ interface ApiPackageDiffStats {
 
     /** Number of changed classes in this package. */
     val classesChanged: Int
+
+    /** Number of removed type aliases in this package. */
+    val typeAliasesRemoved: Int
+
+    /** Number of added type aliases in this package. */
+    val typeAliasesAdded: Int
+
+    /** Number of changed type aliases in this package. */
+    val typeAliasesChanged: Int
 }
 
 /**
@@ -129,6 +156,15 @@ interface ApiDiffSummary {
     /** Number of changed classes inside changed packages. */
     val classesChanged: Int
 
+    /** Number of removed type aliases inside changed packages. */
+    val typeAliasesRemoved: Int
+
+    /** Number of added type aliases inside changed packages. */
+    val typeAliasesAdded: Int
+
+    /** Number of changed type aliases inside changed packages. */
+    val typeAliasesChanged: Int
+
     /** Number of removed constructors inside changed classes. */
     val constructorsRemoved: Int
 
@@ -146,6 +182,15 @@ interface ApiDiffSummary {
 
     /** Number of changed methods inside changed classes. */
     val methodsChanged: Int
+
+    /** Number of removed Kotlin properties inside changed classes. */
+    val propertiesRemoved: Int
+
+    /** Number of added Kotlin properties inside changed classes. */
+    val propertiesAdded: Int
+
+    /** Number of changed Kotlin properties inside changed classes. */
+    val propertiesChanged: Int
 
     /** Number of removed fields inside changed classes. */
     val fieldsRemoved: Int

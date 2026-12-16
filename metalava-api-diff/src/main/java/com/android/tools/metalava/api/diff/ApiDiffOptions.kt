@@ -40,18 +40,26 @@ private constructor(
     /** Optional predicate over package qualified names; excluded packages omit diffs and counts. */
     val packageFilter: Predicate<String>?,
 
-    /** Optional predicate over class qualified names; excluded classes omit diffs and counts. */
+    /**
+     * Optional predicate over class and type alias qualified names; excluded classes and type
+     * aliases omit diffs and counts.
+     */
     val classFilter: Predicate<String>?,
 
-    /** Optional target language that classes and members must support to be included in diffs. */
+    /**
+     * Optional target language that classes, type aliases, and members must support to be included
+     * in diffs (for example, [ApiTargetLanguage.JAVA] excludes Kotlin-only type aliases and
+     * properties).
+     */
     val requiredTargetLanguage: ApiTargetLanguage?,
 
     /** When `true`, tracks annotation additions, removals, and attribute changes. */
     @get:JvmName("shouldTrackAnnotations") val shouldTrackAnnotations: Boolean,
 
     /**
-     * When `true`, tracks type nullability changes on return types, parameters, fields, type
-     * parameter bounds, and supertype/interface type arguments.
+     * When `true`, tracks type nullability changes on return types, parameters, properties
+     * (including extension receivers and context parameters), fields, type aliases, type parameter
+     * bounds, and supertype/interface type arguments.
      */
     @get:JvmName("shouldTrackNullability") val shouldTrackNullability: Boolean,
 
@@ -73,8 +81,8 @@ private constructor(
     @get:JvmName("shouldTrackDocChanges") val shouldTrackDocChanges: Boolean,
 
     /**
-     * When `true`, matches locally added or removed methods and fields against inherited supertype
-     * members and reports transitions via `inheritanceChange`.
+     * When `true`, matches locally added or removed methods, properties, and fields against
+     * inherited supertype members and reports transitions via `inheritanceChange`.
      */
     @get:JvmName("shouldTrackInheritedMembers") val shouldTrackInheritedMembers: Boolean,
 ) {
@@ -184,16 +192,17 @@ private constructor(
         }
 
         /**
-         * Sets an optional predicate over class qualified names, or `null` to include all classes
-         * (default: `null`).
+         * Sets an optional predicate over class and type alias qualified names, or `null` to
+         * include all classes and type aliases (default: `null`).
          */
         fun setClassFilter(classFilter: Predicate<String>?): Builder = apply {
             this.classFilter = classFilter
         }
 
         /**
-         * Restricts diffing and counts to classes and members supporting [requiredTargetLanguage],
-         * or `null` to include all target languages (default: `null`).
+         * Restricts diffing and counts to classes, type aliases, and members supporting
+         * [requiredTargetLanguage] (for example, [ApiTargetLanguage.JAVA] excludes Kotlin-only type
+         * aliases and properties), or `null` to include all target languages (default: `null`).
          */
         fun setRequiredTargetLanguage(requiredTargetLanguage: ApiTargetLanguage?): Builder = apply {
             this.requiredTargetLanguage = requiredTargetLanguage
@@ -241,8 +250,8 @@ private constructor(
         }
 
         /**
-         * Controls whether locally added or removed methods and fields are matched against
-         * inherited supertype members (default: `true`).
+         * Controls whether locally added or removed methods, properties, and fields are matched
+         * against inherited supertype members (default: `true`).
          */
         fun setShouldTrackInheritedMembers(shouldTrackInheritedMembers: Boolean): Builder = apply {
             this.shouldTrackInheritedMembers = shouldTrackInheritedMembers

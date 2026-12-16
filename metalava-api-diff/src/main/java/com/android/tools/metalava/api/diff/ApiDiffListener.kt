@@ -21,6 +21,8 @@ import com.android.tools.metalava.api.model.ApiConstructor
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiProperty
+import com.android.tools.metalava.api.model.ApiTypeAlias
 
 /**
  * Receives strictly bracketed, diff-only callbacks in deterministic sorted order.
@@ -28,33 +30,43 @@ import com.android.tools.metalava.api.model.ApiPackage
  * Ordering guarantees:
  * 1. Packages are visited in strict ascending `qualifiedName` order. Unchanged packages emit no
  *    callbacks, while still contributing to [ApiDiffSummary] counts and percentage difference.
- * 2. Within an added or removed package, [onAddedClass] or [onRemovedClass] is emitted in strict
- *    ascending `fullName` order without descending into members.
+ * 2. Within an added or removed package, [onAddedClass] / [onAddedTypeAlias] or [onRemovedClass] /
+ *    [onRemovedTypeAlias] is emitted in strict ascending `fullName` order (classes before type
+ *    aliases) without descending into members.
  * 3. Within a changed package, [onChangedPackageStart] is emitted lazily only when the package has
- *    at least one declaration or class diff. Classes are visited in strict ascending `fullName`
- *    order (removed, added, and changed interleaved).
+ *    at least one declaration, class, or type alias diff. Classes are visited in strict ascending
+ *    `fullName` order (removed, added, and changed interleaved), followed by type aliases in strict
+ *    ascending `fullName` order (removed, added, and changed interleaved).
  * 4. Within a changed class, [onChangedClassStart] is emitted only when the class has at least one
  *    declaration or member diff. Members are emitted in grouped canonical order: constructors, then
- *    methods, then fields (within each kind: removed, then added, then changed), after any
- *    configured signature-change merging.
+ *    methods, then properties, then fields (within each kind: removed, then added, then changed),
+ *    after any configured signature-change merging.
  */
 interface ApiDiffListener {
     /** Called once before any package callbacks for a single [ApiDiffer.diff] invocation. */
     fun onDiffStart(context: ApiDiffContext) {}
 
-    /** Called when [oldPackage] was removed from the API; precedes its [onRemovedClass] calls. */
+    /**
+     * Called when [oldPackage] was removed from the API; precedes its [onRemovedClass] and
+     * [onRemovedTypeAlias] calls.
+     */
     fun onRemovedPackageStart(oldPackage: ApiPackage) {}
 
-    /** Called after all [onRemovedClass] calls for removed [oldPackage]. */
+    /**
+     * Called after all [onRemovedClass] and [onRemovedTypeAlias] calls for removed [oldPackage].
+     */
     fun onRemovedPackageEnd(oldPackage: ApiPackage) {}
 
-    /** Called when [newPackage] was added to the API; precedes its [onAddedClass] calls. */
+    /**
+     * Called when [newPackage] was added to the API; precedes its [onAddedClass] and
+     * [onAddedTypeAlias] calls.
+     */
     fun onAddedPackageStart(newPackage: ApiPackage) {}
 
-    /** Called after all [onAddedClass] calls for added [newPackage]. */
+    /** Called after all [onAddedClass] and [onAddedTypeAlias] calls for added [newPackage]. */
     fun onAddedPackageEnd(newPackage: ApiPackage) {}
 
-    /** Called before visiting class diffs inside a changed package. */
+    /** Called before visiting class and type alias diffs inside a changed package. */
     fun onChangedPackageStart(
         oldPackage: ApiPackage,
         newPackage: ApiPackage,
@@ -100,6 +112,19 @@ interface ApiDiffListener {
         changes: ApiMethodChange,
     ) {}
 
+    /** Called for a Kotlin property removed from the enclosing changed class. */
+    fun onRemovedProperty(oldProperty: ApiProperty) {}
+
+    /** Called for a Kotlin property added to the enclosing changed class. */
+    fun onAddedProperty(newProperty: ApiProperty) {}
+
+    /** Called for a matched Kotlin property with declaration or accessor changes. */
+    fun onChangedProperty(
+        oldProperty: ApiProperty,
+        newProperty: ApiProperty,
+        changes: ApiPropertyChange,
+    ) {}
+
     /** Called for a field or enum constant removed from the enclosing changed class. */
     fun onRemovedField(oldField: ApiField) {}
 
@@ -120,7 +145,20 @@ interface ApiDiffListener {
         stats: ApiClassDiffStats,
     ) {}
 
-    /** Called after all class callbacks for the enclosing changed package. */
+    /** Called for a removed type alias inside either a removed package or a changed package. */
+    fun onRemovedTypeAlias(oldTypeAlias: ApiTypeAlias) {}
+
+    /** Called for an added type alias inside either an added package or a changed package. */
+    fun onAddedTypeAlias(newTypeAlias: ApiTypeAlias) {}
+
+    /** Called for a matched type alias with declaration changes inside a changed package. */
+    fun onChangedTypeAlias(
+        oldTypeAlias: ApiTypeAlias,
+        newTypeAlias: ApiTypeAlias,
+        changes: ApiTypeAliasChange,
+    ) {}
+
+    /** Called after all class and type alias callbacks for the enclosing changed package. */
     fun onChangedPackageEnd(
         oldPackage: ApiPackage,
         newPackage: ApiPackage,
