@@ -42,6 +42,12 @@ import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiValue
+import com.android.tools.metalava.api.reporter.ApiIssue
+import com.android.tools.metalava.api.reporter.ApiIssueCategory
+import com.android.tools.metalava.api.reporter.ApiIssueProvider
+import com.android.tools.metalava.api.reporter.ApiIssueSet
+import com.android.tools.metalava.api.reporter.ApiSeverity
+import com.android.tools.metalava.cli.common.ARG_HIDE
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.testing.RequiresCapabilities
@@ -2945,6 +2951,134 @@ class DocPluginIntegrationTest : DriverTest() {
                             /** Declared at Sample.java:6 */
                             public void action() { throw new RuntimeException("Stub!"); }
                             }
+                        """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `fails fast on duplicate plugin issue name or invalid docUrlTemplate`() {
+        val collidingWithBuiltin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.collide"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider =
+                    object : ApiIssueSet() {
+                        val IO_ERROR by issue(ApiSeverity.ERROR, summary = "Collides with core")
+                    }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {}
+                    }
+            }
+
+        check(
+            docPlugins = listOf(collidingWithBuiltin),
+            expectedFail =
+                "Aborting: Duplicate issue 'IoError' registered by both " +
+                    "'com.android.tools.metalava.reporter.Issues' and 'plugin test.collide'",
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {}
+                        """
+                    ),
+                ),
+        )
+
+        val badTemplatePlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.bad.template"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider =
+                    object : ApiIssueProvider {
+                        override val issues: List<ApiIssue> = emptyList()
+                        override val docUrlTemplate: String = "https://example.com/no-placeholder"
+                    }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {}
+                    }
+            }
+
+        check(
+            docPlugins = listOf(badTemplatePlugin),
+            expectedFail =
+                "Aborting: Plugin 'test.bad.template' returned invalid docUrlTemplate: " +
+                    "Issue documentation URL template must contain '{issue}': " +
+                    "'https://example.com/no-placeholder'",
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {}
+                        """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `non-doc invocation recognizes plugin issue names in CLI severity flags`() {
+        val pluginIssues =
+            object : ApiIssueSet() {
+                val EARLY_REGISTERED_ISSUE by
+                    issue(
+                        ApiSeverity.ERROR,
+                        summary = "Registered before doc enhancement",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+            }
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.early"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider = pluginIssues
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    throw AssertionError("createSession should not run when doc enhancement is off")
+            }
+
+        check(
+            docStubs = false,
+            docPlugins = listOf(plugin),
+            extraArguments = arrayOf(ARG_HIDE, "EarlyRegisteredIssue"),
+            expectedApiSignature =
+                """
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {}
                         """
                     ),
                 ),

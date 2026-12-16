@@ -54,7 +54,6 @@ import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.annotation.binding.bindTo
 import com.android.tools.metalava.model.asApiTypeAlias
 import com.android.tools.metalava.model.unwrapClassItem
-import com.android.tools.metalava.plugin.LoadedPlugins
 import com.android.tools.metalava.reporter.Reportable
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
@@ -64,11 +63,11 @@ import java.io.File
  * [AnnotationDocSession]s during a [DocAnalyzer] run.
  *
  * Closing this runtime deterministically closes every active session in reverse creation order
- * before closing the backing [LoadedPlugins] resources.
+ * before closing any backing [ownedResource] (when the runtime itself loaded the plugins).
  */
 internal class DocPluginRuntime
 private constructor(
-    private val loadedPlugins: LoadedPlugins<AnnotationDocPlugin>,
+    private val ownedResource: AutoCloseable?,
     private val sessions: List<ActivePluginSession>,
     private val sessionsByAnnotation: Map<String, List<ActivePluginSession>>,
 ) : AutoCloseable {
@@ -114,10 +113,12 @@ private constructor(
                 if (firstError == null) firstError = t else firstError.addSuppressed(t)
             }
         }
-        try {
-            loadedPlugins.close()
-        } catch (t: Throwable) {
-            if (firstError == null) firstError = t else firstError.addSuppressed(t)
+        if (ownedResource != null) {
+            try {
+                ownedResource.close()
+            } catch (t: Throwable) {
+                if (firstError == null) firstError = t else firstError.addSuppressed(t)
+            }
         }
         if (firstError != null) {
             throw firstError
@@ -127,9 +128,34 @@ private constructor(
     companion object {
         private val EMPTY =
             DocPluginRuntime(
-                loadedPlugins = LoadedPlugins.empty(),
+                ownedResource = null,
                 sessions = emptyList(),
                 sessionsByAnnotation = emptyMap(),
+            )
+
+        /**
+         * Opens per-invocation sessions for already-loaded [loadedDocPlugins] without taking
+         * ownership of [loadedDocPlugins]'s underlying class loaders (so [close] only closes the
+         * opened [AnnotationDocSession]s).
+         */
+        fun openLoaded(
+            codebase: Codebase,
+            reporter: Reporter,
+            loadedDocPlugins: LoadedDocPlugins,
+            pluginOptions: Map<String, Map<String, String>>,
+            cliOptionPluginIds: Set<String>,
+            apiVersionLabelProvider: ApiVersionLabelProvider = ApiVersion::toString,
+            manifest: Manifest = emptyManifest,
+        ): DocPluginRuntime =
+            openFromLoaded(
+                codebase = codebase,
+                reporter = reporter,
+                loadedDocPlugins = loadedDocPlugins,
+                ownedResource = null,
+                pluginOptions = pluginOptions,
+                cliOptionPluginIds = cliOptionPluginIds,
+                apiVersionLabelProvider = apiVersionLabelProvider,
+                manifest = manifest,
             )
 
         /**
@@ -153,20 +179,39 @@ private constructor(
                 return EMPTY
             }
 
-            val loadedPlugins = DocPluginLoader.load(pluginJars)
+            val loadedDocPlugins = DocPluginLoader.loadAll(pluginJars, extraPlugins)
+            return openFromLoaded(
+                codebase = codebase,
+                reporter = reporter,
+                loadedDocPlugins = loadedDocPlugins,
+                ownedResource = loadedDocPlugins,
+                pluginOptions = pluginOptions,
+                cliOptionPluginIds = cliOptionPluginIds,
+                apiVersionLabelProvider = apiVersionLabelProvider,
+                manifest = manifest,
+            )
+        }
+
+        private fun openFromLoaded(
+            codebase: Codebase,
+            reporter: Reporter,
+            loadedDocPlugins: LoadedDocPlugins,
+            ownedResource: AutoCloseable?,
+            pluginOptions: Map<String, Map<String, String>>,
+            cliOptionPluginIds: Set<String>,
+            apiVersionLabelProvider: ApiVersionLabelProvider,
+            manifest: Manifest,
+        ): DocPluginRuntime {
+            if (loadedDocPlugins.plugins.isEmpty() && cliOptionPluginIds.isEmpty()) {
+                ownedResource?.close()
+                return EMPTY
+            }
+
             val activeSessions = mutableListOf<ActivePluginSession>()
 
             try {
-                val seenIds = loadedPlugins.plugins.mapTo(mutableSetOf()) { it.id }
-                for (extraPlugin in extraPlugins) {
-                    DocPluginLoader.validatePlugin(
-                        plugin = extraPlugin,
-                        seenIds = seenIds,
-                        sourceDescription = extraPlugin.javaClass.name,
-                    )
-                }
-
-                val allPlugins = loadedPlugins.plugins + extraPlugins
+                val allPlugins = loadedDocPlugins.plugins
+                val seenIds = allPlugins.mapTo(mutableSetOf()) { it.id }
                 val unknownOptionIds = cliOptionPluginIds.filter { it !in seenIds }
                 if (unknownOptionIds.isNotEmpty()) {
                     val unknownList = unknownOptionIds.joinToString(", ") { "'$it'" }
@@ -223,7 +268,7 @@ private constructor(
                 }
 
                 return DocPluginRuntime(
-                    loadedPlugins = loadedPlugins,
+                    ownedResource = ownedResource,
                     sessions = activeSessions,
                     sessionsByAnnotation = sessionsByAnnotation,
                 )
@@ -235,10 +280,12 @@ private constructor(
                         t.addSuppressed(suppressed)
                     }
                 }
-                try {
-                    loadedPlugins.close()
-                } catch (suppressed: Throwable) {
-                    t.addSuppressed(suppressed)
+                if (ownedResource != null) {
+                    try {
+                        ownedResource.close()
+                    } catch (suppressed: Throwable) {
+                        t.addSuppressed(suppressed)
+                    }
                 }
                 throw t
             }

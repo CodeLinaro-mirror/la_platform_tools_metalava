@@ -54,6 +54,7 @@ import com.android.tools.metalava.cli.signature.migration.SignatureReformatComma
 import com.android.tools.metalava.cli.surface.MultiSurfaceCommand
 import com.android.tools.metalava.cli.surface.SingleSurfaceCommand
 import com.android.tools.metalava.compatibility.CompatibilityCheck
+import com.android.tools.metalava.doc.LoadedDocPlugins
 import com.android.tools.metalava.lint.ApiLint
 import com.android.tools.metalava.lint.FlaggedApiLint
 import com.android.tools.metalava.lint.MultiplatformLint
@@ -92,7 +93,8 @@ import kotlin.system.exitProcess
 
 const val PROGRAM_NAME = "metalava"
 
-class Driver(
+class Driver
+internal constructor(
     private val executionEnvironment: ExecutionEnvironment,
     private val tracer: Tracer,
     private val environmentProvider: () -> Environment,
@@ -111,6 +113,7 @@ class Driver(
     private val signatureFormatOptions: ComputedSignatureFormatOptions,
     private val sourceOptions: SourceOptions,
     private val stubGenerationOptions: StubGenerationOptions,
+    private val loadedDocPlugins: LoadedDocPlugins? = null,
 ) {
     companion object {
         @JvmStatic
@@ -419,6 +422,7 @@ class Driver(
                 docPluginConfigOptions =
                     configFileOptions.config.documentation?.toPluginOptions() ?: emptyMap(),
                 manifest = miscellaneousOptions.manifest,
+                loadedDocPlugins = loadedDocPlugins,
             )
         StubGenerator(
                 generatorConfig,

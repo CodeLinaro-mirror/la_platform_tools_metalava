@@ -23,6 +23,7 @@ import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.ExecutionEnvironment
 import com.android.tools.metalava.doc.ApiVersionLabelProvider
 import com.android.tools.metalava.doc.DocAnalyzer
+import com.android.tools.metalava.doc.LoadedDocPlugins
 import com.android.tools.metalava.manifest.Manifest
 import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.model.Codebase
@@ -94,6 +95,12 @@ internal class StubGenerator(
         val docPluginJars: List<File> = emptyList(),
 
         /**
+         * Pre-loaded documentation plugins and adapted issue providers, when loaded early by
+         * [com.android.tools.metalava.cli.common.DriverCommand].
+         */
+        val loadedDocPlugins: LoadedDocPlugins? = null,
+
+        /**
          * Merged documentation plugin options keyed by plugin ID and option name (combining XML
          * `<documentation><plugin>` configuration with CLI `--doc-plugin-option` overrides).
          */
@@ -151,6 +158,7 @@ internal class StubGenerator(
                 config.apiVersionLabelProvider,
                 codebase.apiSurfaces.main,
                 docPluginJars = config.docPluginJars,
+                loadedDocPlugins = config.loadedDocPlugins,
                 docPluginOptions = config.docPluginOptions,
                 docPluginCliOptionIds = config.docPluginCliOptionIds,
                 manifest = config.manifest,

@@ -75,7 +75,8 @@ typealias ApiVersionLabelProvider = (ApiVersion) -> String
  *   e.g. " where Javadoc will sadly see the ". " and think "aha, that's the end of the sentence!"
  *   (It works around this by replacing the space with &nbsp;.)
  */
-class DocAnalyzer(
+class DocAnalyzer
+internal constructor(
     private val executionEnvironment: ExecutionEnvironment,
     /** The codebase to analyze */
     private val codebase: Codebase,
@@ -88,6 +89,8 @@ class DocAnalyzer(
     apiSurface: ApiSurface,
     /** External documentation plugin JARs to load via `--doc-plugin`. */
     private val docPluginJars: List<File> = emptyList(),
+    /** Pre-loaded documentation plugins when loaded early by `DriverCommand`. */
+    private val loadedDocPlugins: LoadedDocPlugins? = null,
     /** Merged documentation plugin options keyed by plugin ID and option name. */
     private val docPluginOptions: Map<String, Map<String, String>> = emptyMap(),
     /** Plugin IDs explicitly referenced on the CLI via `--doc-plugin-option`. */
@@ -141,17 +144,30 @@ class DocAnalyzer(
         }
 
     private fun documentsFromAnnotations() {
-        DocPluginRuntime.open(
-                codebase = codebase,
-                reporter = reporter,
-                pluginJars = docPluginJars,
-                extraPlugins = executionEnvironment.testEnvironment?.docPlugins.orEmpty(),
-                pluginOptions = docPluginOptions,
-                cliOptionPluginIds = docPluginCliOptionIds,
-                apiVersionLabelProvider = apiVersionLabelProvider,
-                manifest = manifest,
-            )
-            .use { docPluginRuntime -> documentsFromAnnotations(docPluginRuntime) }
+        val docPluginRuntime =
+            if (loadedDocPlugins != null) {
+                DocPluginRuntime.openLoaded(
+                    codebase = codebase,
+                    reporter = reporter,
+                    loadedDocPlugins = loadedDocPlugins,
+                    pluginOptions = docPluginOptions,
+                    cliOptionPluginIds = docPluginCliOptionIds,
+                    apiVersionLabelProvider = apiVersionLabelProvider,
+                    manifest = manifest,
+                )
+            } else {
+                DocPluginRuntime.open(
+                    codebase = codebase,
+                    reporter = reporter,
+                    pluginJars = docPluginJars,
+                    extraPlugins = executionEnvironment.testEnvironment?.docPlugins.orEmpty(),
+                    pluginOptions = docPluginOptions,
+                    cliOptionPluginIds = docPluginCliOptionIds,
+                    apiVersionLabelProvider = apiVersionLabelProvider,
+                    manifest = manifest,
+                )
+            }
+        docPluginRuntime.use { runtime -> documentsFromAnnotations(runtime) }
     }
 
     private fun documentsFromAnnotations(

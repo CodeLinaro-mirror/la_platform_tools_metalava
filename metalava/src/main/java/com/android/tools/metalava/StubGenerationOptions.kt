@@ -23,6 +23,7 @@ import com.android.tools.metalava.cli.common.PreviouslyReleasedApi
 import com.android.tools.metalava.cli.common.existingFile
 import com.android.tools.metalava.cli.common.map
 import com.android.tools.metalava.cli.common.newDir
+import com.android.tools.metalava.doc.LoadedDocPlugins
 import com.android.tools.metalava.manifest.Manifest
 import com.android.tools.metalava.manifest.emptyManifest
 import com.android.tools.metalava.model.Codebase
@@ -214,8 +215,8 @@ class StubGenerationOptions :
             // invocation of Metalava will create. Instead, it must be verified when it is used.
             .file(canBeDir = false)
 
-    /** External documentation plugin JARs loaded during documentation enhancement. */
-    private val docPluginJars: List<File> by
+    /** External documentation plugin JARs loaded early and run during documentation enhancement. */
+    internal val docPluginJars: List<File> by
         option(
                 ARG_DOC_PLUGIN,
                 metavar = "<jar>",
@@ -333,6 +334,9 @@ class StubGenerationOptions :
      *   [ARG_DOC_PLUGIN_OPTION] CLI flags.
      * @param manifest Parsed `AndroidManifest.xml` file(s) supplied via `--manifest`, exposed to
      *   documentation plugins for permission metadata lookups.
+     * @param loadedDocPlugins Pre-loaded documentation plugins from
+     *   [com.android.tools.metalava.cli.common.DriverCommand], or `null` to load on demand inside
+     *   [com.android.tools.metalava.doc.DocAnalyzer].
      */
     internal fun generatorConfig(
         signatureFileLoader: (List<SignatureFile>) -> Codebase = {
@@ -342,6 +346,7 @@ class StubGenerationOptions :
         javaSealedClasses: Boolean = false,
         docPluginConfigOptions: Map<String, Map<String, String>> = emptyMap(),
         manifest: Manifest = emptyManifest,
+        loadedDocPlugins: LoadedDocPlugins? = null,
     ): StubGenerator.Config {
         // Always include documentations in the doc stubs and include documentation in the normal
         // stubs unless explicitly excluded.
@@ -411,6 +416,7 @@ class StubGenerationOptions :
             // Provide access to any custom labels that have been defined.
             apiVersionLabelProvider = ::getApiVersionLabel,
             docPluginJars = docPluginJars,
+            loadedDocPlugins = loadedDocPlugins,
             docPluginOptions = mergedDocPluginOptions.mapValues { (_, options) -> options.toMap() },
             docPluginCliOptionIds = cliPluginIds,
             manifest = manifest,
