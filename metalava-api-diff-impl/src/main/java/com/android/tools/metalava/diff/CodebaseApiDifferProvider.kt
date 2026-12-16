@@ -1344,6 +1344,11 @@ private class DiffEngine(
             val nullabilityChanged =
                 options.shouldTrackNullability &&
                     typeNullabilityDiffers(oldParam.type, newParam.type, typeChanged)
+            val nameChanged =
+                options.shouldTrackParameterNames && oldParam.publicName != newParam.publicName
+            val defaultValueChanged = oldParam.hasDefaultValue != newParam.hasDefaultValue
+            val kindChanged = oldParam.parameterKind != newParam.parameterKind
+            val varargsChanged = oldParam.isVarArgs != newParam.isVarArgs
             if (typeChanged) {
                 anyTypeChanged = true
             }
@@ -1357,6 +1362,10 @@ private class DiffEngine(
             if (
                 typeChanged ||
                     nullabilityChanged ||
+                    nameChanged ||
+                    defaultValueChanged ||
+                    kindChanged ||
+                    varargsChanged ||
                     !modifierChanges.isEmpty ||
                     !annotationChanges.isEmpty
             ) {
@@ -1367,6 +1376,10 @@ private class DiffEngine(
                         newParameter = newParam,
                         typeChanged = typeChanged,
                         nullabilityChanged = nullabilityChanged,
+                        nameChanged = nameChanged,
+                        defaultValueChanged = defaultValueChanged,
+                        kindChanged = kindChanged,
+                        varargsChanged = varargsChanged,
                         modifierChanges = modifierChanges,
                         annotationChanges = annotationChanges,
                     )
@@ -1929,12 +1942,24 @@ private class SimpleApiParameterChange(
     override val newParameter: ApiParameter,
     private val typeChanged: Boolean,
     private val nullabilityChanged: Boolean,
+    private val nameChanged: Boolean,
+    private val defaultValueChanged: Boolean,
+    private val kindChanged: Boolean,
+    private val varargsChanged: Boolean,
     override val modifierChanges: ApiModifierChanges,
     override val annotationChanges: ApiAnnotationChanges,
 ) : ApiParameterChange {
     override fun hasTypeChanged(): Boolean = typeChanged
 
     override fun hasNullabilityChanged(): Boolean = nullabilityChanged
+
+    override fun hasNameChanged(): Boolean = nameChanged
+
+    override fun hasDefaultValueChanged(): Boolean = defaultValueChanged
+
+    override fun hasKindChanged(): Boolean = kindChanged
+
+    override fun hasVarargsChanged(): Boolean = varargsChanged
 }
 
 /** Concrete [ApiInheritanceChange] implementation produced by [CodebaseApiDifferProvider]. */

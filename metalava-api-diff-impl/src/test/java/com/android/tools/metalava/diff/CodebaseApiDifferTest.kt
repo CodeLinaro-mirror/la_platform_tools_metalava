@@ -41,6 +41,7 @@ import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiParameterKind
 import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiTypeAlias
@@ -4185,6 +4186,7 @@ class CodebaseApiDifferTest {
                     property public int String.extNull;
                     property public int ctxNull(context String s);
                     property public int ctxAnn(context @test.pkg.TagA String s);
+                    property public int ctxName(context String first);
                   }
                 }
             """
@@ -4196,17 +4198,24 @@ class CodebaseApiDifferTest {
                     property public int String?.extNull;
                     property public int ctxNull(context String? s);
                     property public int ctxAnn(context @test.pkg.TagB String s);
+                    property public int ctxName(context String second);
                   }
                 }
             """
 
-        val result = runDiff(oldApi, newApi)
+        val result =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackParameterNames(true).build(),
+            )
 
         assertThat(result.propertyChanges.keys)
             .containsExactly(
                 "Extensions.java.lang.String.extNull",
                 "Extensions.ctxNull(java.lang.String)",
                 "Extensions.ctxAnn(java.lang.String)",
+                "Extensions.ctxName(java.lang.String)",
             )
 
         val extNull = result.propertyChanges.getValue("Extensions.java.lang.String.extNull")
@@ -4232,6 +4241,10 @@ class CodebaseApiDifferTest {
             )
             .containsExactly("test.pkg.TagB")
 
+        val ctxName = result.propertyChanges.getValue("Extensions.ctxName(java.lang.String)")
+        assertThat(ctxName.contextParameterChanges).hasSize(1)
+        assertThat(ctxName.contextParameterChanges[0].hasNameChanged()).isTrue()
+
         val quietResult =
             runDiff(
                 oldApi,
@@ -4239,6 +4252,7 @@ class CodebaseApiDifferTest {
                 ApiDiffOptions.builder("1.0", "2.0")
                     .setShouldTrackNullability(false)
                     .setShouldTrackAnnotations(false)
+                    .setShouldTrackParameterNames(false)
                     .build(),
             )
         assertThat(quietResult.propertyChanges).isEmpty()
@@ -4628,6 +4642,120 @@ class CodebaseApiDifferTest {
         assertThat(result.typeAliasChanges.getValue("UnmarkAlias").hasForRemovalChanged()).isTrue()
         assertThat(result.typeAliasChanges.getValue("UnmarkAlias").isOldForRemoval).isTrue()
         assertThat(result.typeAliasChanges.getValue("UnmarkAlias").isNewForRemoval).isFalse()
+    }
+
+    @Test
+    fun `parameter diffing tracks public names default values parameter kinds and varargs`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Params {
+                    ctor public Params(String oldName);
+                    method public void renamedOnly(String before);
+                    method public void unnamedUnchanged(String);
+                    method public void defaultAdded(String label);
+                    method public void defaultRemoved(optional String label);
+                    method public void kindChanged(receiver String target, context String scope);
+                    method public void varargsChanged(String[] values);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Params {
+                    ctor public Params(String newName);
+                    method public void renamedOnly(String after);
+                    method public void unnamedUnchanged(String);
+                    method public void defaultAdded(optional String label);
+                    method public void defaultRemoved(String label);
+                    method public void kindChanged(String target, String scope);
+                    method public void varargsChanged(String... values);
+                  }
+                }
+            """
+
+        // Default options (shouldTrackParameterNames = false): rename-only constructor/method are
+        // omitted, while default-value, parameter-kind, and varargs changes are still reported.
+        val defaultResult = runDiff(oldApi, newApi)
+        assertThat(defaultResult.constructorChanges).isEmpty()
+        assertThat(defaultResult.methodChanges.keys)
+            .containsExactly(
+                "Params.defaultAdded",
+                "Params.defaultRemoved",
+                "Params.kindChanged",
+                "Params.varargsChanged",
+            )
+
+        val defaultAdded = defaultResult.methodChanges.getValue("Params.defaultAdded")
+        assertThat(defaultAdded.hasParameterTypesChanged()).isFalse()
+        assertThat(defaultAdded.parameterChanges).hasSize(1)
+        assertThat(defaultAdded.parameterChanges[0].hasDefaultValueChanged()).isTrue()
+        assertThat(defaultAdded.parameterChanges[0].oldParameter.hasDefaultValue).isFalse()
+        assertThat(defaultAdded.parameterChanges[0].newParameter.hasDefaultValue).isTrue()
+        assertThat(defaultAdded.parameterChanges[0].hasNameChanged()).isFalse()
+        assertThat(defaultAdded.parameterChanges[0].hasKindChanged()).isFalse()
+        assertThat(defaultAdded.parameterChanges[0].hasVarargsChanged()).isFalse()
+
+        val defaultRemoved = defaultResult.methodChanges.getValue("Params.defaultRemoved")
+        assertThat(defaultRemoved.parameterChanges.single().hasDefaultValueChanged()).isTrue()
+        assertThat(defaultRemoved.parameterChanges.single().oldParameter.hasDefaultValue).isTrue()
+        assertThat(defaultRemoved.parameterChanges.single().newParameter.hasDefaultValue).isFalse()
+
+        val kindChanged = defaultResult.methodChanges.getValue("Params.kindChanged")
+        assertThat(kindChanged.parameterChanges).hasSize(2)
+        assertThat(kindChanged.parameterChanges[0].index).isEqualTo(0)
+        assertThat(kindChanged.parameterChanges[0].hasKindChanged()).isTrue()
+        assertThat(kindChanged.parameterChanges[0].oldParameter.parameterKind)
+            .isEqualTo(ApiParameterKind.RECEIVER)
+        assertThat(kindChanged.parameterChanges[0].newParameter.parameterKind)
+            .isEqualTo(ApiParameterKind.VALUE)
+        assertThat(kindChanged.parameterChanges[1].index).isEqualTo(1)
+        assertThat(kindChanged.parameterChanges[1].hasKindChanged()).isTrue()
+        assertThat(kindChanged.parameterChanges[1].oldParameter.parameterKind)
+            .isEqualTo(ApiParameterKind.CONTEXT)
+        assertThat(kindChanged.parameterChanges[1].newParameter.parameterKind)
+            .isEqualTo(ApiParameterKind.VALUE)
+
+        val varargsChanged = defaultResult.methodChanges.getValue("Params.varargsChanged")
+        assertThat(varargsChanged.parameterChanges.single().hasVarargsChanged()).isTrue()
+        assertThat(varargsChanged.parameterChanges.single().hasTypeChanged()).isTrue()
+
+        // Opt-in parameter name tracking reports rename-only constructor and method edits while
+        // still skipping unnamed parameters whose publicName is null on both sides.
+        val trackedResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackParameterNames(true).build(),
+            )
+        assertThat(trackedResult.constructorChanges.keys)
+            .containsExactly("Params(java.lang.String)")
+        val ctorParam =
+            trackedResult.constructorChanges
+                .getValue("Params(java.lang.String)")
+                .parameterChanges
+                .single()
+        assertThat(ctorParam.hasNameChanged()).isTrue()
+        assertThat(ctorParam.oldParameter.publicName).isEqualTo("oldName")
+        assertThat(ctorParam.newParameter.publicName).isEqualTo("newName")
+
+        assertThat(trackedResult.methodChanges.keys)
+            .containsExactly(
+                "Params.renamedOnly",
+                "Params.defaultAdded",
+                "Params.defaultRemoved",
+                "Params.kindChanged",
+                "Params.varargsChanged",
+            )
+        val renamedParam =
+            trackedResult.methodChanges.getValue("Params.renamedOnly").parameterChanges.single()
+        assertThat(renamedParam.hasNameChanged()).isTrue()
+        assertThat(renamedParam.hasTypeChanged()).isFalse()
+        assertThat(renamedParam.oldParameter.publicName).isEqualTo("before")
+        assertThat(renamedParam.newParameter.publicName).isEqualTo("after")
     }
 
     private fun linkProperty(

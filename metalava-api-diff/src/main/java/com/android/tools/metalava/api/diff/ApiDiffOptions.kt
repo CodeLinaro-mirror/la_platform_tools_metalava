@@ -85,6 +85,13 @@ private constructor(
      * inherited supertype members and reports transitions via `inheritanceChange`.
      */
     @get:JvmName("shouldTrackInheritedMembers") val shouldTrackInheritedMembers: Boolean,
+
+    /**
+     * When `true`, tracks public parameter name changes
+     * ([com.android.tools.metalava.api.model.ApiParameter.publicName]) on matched constructors,
+     * methods, and property context parameters (default: `false`).
+     */
+    @get:JvmName("shouldTrackParameterNames") val shouldTrackParameterNames: Boolean,
 ) {
     /** Returns a [Builder] pre-populated with this instance's option values. */
     fun toBuilder(): Builder =
@@ -100,6 +107,7 @@ private constructor(
             .setShouldTrackPackageAnnotations(shouldTrackPackageAnnotations)
             .setShouldTrackDocChanges(shouldTrackDocChanges)
             .setShouldTrackInheritedMembers(shouldTrackInheritedMembers)
+            .setShouldTrackParameterNames(shouldTrackParameterNames)
 
     override fun equals(other: Any?): Boolean =
         this === other ||
@@ -116,7 +124,8 @@ private constructor(
                 shouldMergeSingleSignatureChanges == other.shouldMergeSingleSignatureChanges &&
                 shouldTrackPackageAnnotations == other.shouldTrackPackageAnnotations &&
                 shouldTrackDocChanges == other.shouldTrackDocChanges &&
-                shouldTrackInheritedMembers == other.shouldTrackInheritedMembers)
+                shouldTrackInheritedMembers == other.shouldTrackInheritedMembers &&
+                shouldTrackParameterNames == other.shouldTrackParameterNames)
 
     override fun hashCode(): Int =
         Objects.hash(
@@ -133,6 +142,7 @@ private constructor(
             shouldTrackPackageAnnotations,
             shouldTrackDocChanges,
             shouldTrackInheritedMembers,
+            shouldTrackParameterNames,
         )
 
     override fun toString(): String =
@@ -149,7 +159,8 @@ private constructor(
             "shouldMergeSingleSignatureChanges=$shouldMergeSingleSignatureChanges, " +
             "shouldTrackPackageAnnotations=$shouldTrackPackageAnnotations, " +
             "shouldTrackDocChanges=$shouldTrackDocChanges, " +
-            "shouldTrackInheritedMembers=$shouldTrackInheritedMembers)"
+            "shouldTrackInheritedMembers=$shouldTrackInheritedMembers, " +
+            "shouldTrackParameterNames=$shouldTrackParameterNames)"
 
     /** Mutable builder for constructing [ApiDiffOptions] from Java or Kotlin. */
     class Builder
@@ -168,6 +179,7 @@ private constructor(
         private var shouldTrackPackageAnnotations: Boolean = true
         private var shouldTrackDocChanges: Boolean = false
         private var shouldTrackInheritedMembers: Boolean = true
+        private var shouldTrackParameterNames: Boolean = false
 
         /** Sets the display name of the baseline/old API. */
         fun setOldApiName(oldApiName: String): Builder = apply { this.oldApiName = oldApiName }
@@ -257,6 +269,14 @@ private constructor(
             this.shouldTrackInheritedMembers = shouldTrackInheritedMembers
         }
 
+        /**
+         * Controls whether public parameter name changes (`publicName`) are tracked on matched
+         * constructors, methods, and property context parameters (default: `false`).
+         */
+        fun setShouldTrackParameterNames(shouldTrackParameterNames: Boolean): Builder = apply {
+            this.shouldTrackParameterNames = shouldTrackParameterNames
+        }
+
         /** Builds an immutable [ApiDiffOptions] instance. */
         fun build(): ApiDiffOptions =
             ApiDiffOptions(
@@ -273,6 +293,7 @@ private constructor(
                 shouldTrackPackageAnnotations = shouldTrackPackageAnnotations,
                 shouldTrackDocChanges = shouldTrackDocChanges,
                 shouldTrackInheritedMembers = shouldTrackInheritedMembers,
+                shouldTrackParameterNames = shouldTrackParameterNames,
             )
     }
 

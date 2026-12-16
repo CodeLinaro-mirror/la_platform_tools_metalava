@@ -51,6 +51,7 @@ public class ApiDiffJavaCallerTest {
                         .setShouldTrackPackageAnnotations(false)
                         .setShouldTrackDocChanges(true)
                         .setShouldTrackInheritedMembers(false)
+                        .setShouldTrackParameterNames(true)
                         .build();
 
         assertThat(options.getOldApiName()).isEqualTo("35");
@@ -67,6 +68,7 @@ public class ApiDiffJavaCallerTest {
         assertThat(options.shouldTrackPackageAnnotations()).isFalse();
         assertThat(options.shouldTrackDocChanges()).isTrue();
         assertThat(options.shouldTrackInheritedMembers()).isFalse();
+        assertThat(options.shouldTrackParameterNames()).isTrue();
         assertThat(options.toBuilder().build()).isEqualTo(options);
         assertThat(ApiInheritanceChangeKind.LOCAL_TO_INHERITED.getName())
                 .isEqualTo("local_to_inherited");
@@ -157,6 +159,10 @@ public class ApiDiffJavaCallerTest {
                             param.getNewParameter();
                             param.hasTypeChanged();
                             param.hasNullabilityChanged();
+                            param.hasNameChanged();
+                            param.hasDefaultValueChanged();
+                            param.hasKindChanged();
+                            param.hasVarargsChanged();
                             param.getModifierChanges();
                             param.getAnnotationChanges();
                         }

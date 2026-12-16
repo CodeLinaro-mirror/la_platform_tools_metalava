@@ -103,6 +103,21 @@ interface ApiParameterChange {
     /** Returns `true` when the parameter type nullability changed. */
     fun hasNullabilityChanged(): Boolean
 
+    /**
+     * Returns `true` when the parameter's public name ([ApiParameter.publicName]) changed and
+     * [ApiDiffOptions.shouldTrackParameterNames] is enabled.
+     */
+    fun hasNameChanged(): Boolean
+
+    /** Returns `true` when default-value presence ([ApiParameter.hasDefaultValue]) changed. */
+    fun hasDefaultValueChanged(): Boolean
+
+    /** Returns `true` when the parameter kind ([ApiParameter.parameterKind]) changed. */
+    fun hasKindChanged(): Boolean
+
+    /** Returns `true` when varargs status (`[]` <-> `...` / `vararg`) changed. */
+    fun hasVarargsChanged(): Boolean
+
     /** Modifier and deprecation changes on this parameter. */
     val modifierChanges: ApiModifierChanges
 

@@ -157,6 +157,7 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public boolean shouldTrackInheritedMembers();
     method @InaccessibleFromKotlin public boolean shouldTrackNullability();
     method @InaccessibleFromKotlin public boolean shouldTrackPackageAnnotations();
+    method @InaccessibleFromKotlin public boolean shouldTrackParameterNames();
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder toBuilder();
     property public java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> annotationFilter;
     property public java.util.function.Predicate<String>? classFilter;
@@ -171,6 +172,7 @@ package com.android.tools.metalava.api.diff {
     property public boolean shouldTrackInheritedMembers;
     property public boolean shouldTrackNullability;
     property public boolean shouldTrackPackageAnnotations;
+    property public boolean shouldTrackParameterNames;
     field public static final com.android.tools.metalava.api.diff.ApiDiffOptions.Companion Companion;
     field public static final java.util.function.Predicate<com.android.tools.metalava.api.model.ApiAnnotation> DEFAULT_ANNOTATION_FILTER;
   }
@@ -190,6 +192,7 @@ package com.android.tools.metalava.api.diff {
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setShouldTrackInheritedMembers(boolean shouldTrackInheritedMembers);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setShouldTrackNullability(boolean shouldTrackNullability);
     method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setShouldTrackPackageAnnotations(boolean shouldTrackPackageAnnotations);
+    method public com.android.tools.metalava.api.diff.ApiDiffOptions.Builder setShouldTrackParameterNames(boolean shouldTrackParameterNames);
   }
 
   public static final class ApiDiffOptions.Companion {
@@ -406,8 +409,12 @@ package com.android.tools.metalava.api.diff {
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.diff.ApiModifierChanges getModifierChanges();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiParameter getNewParameter();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiParameter getOldParameter();
+    method public boolean hasDefaultValueChanged();
+    method public boolean hasKindChanged();
+    method public boolean hasNameChanged();
     method public boolean hasNullabilityChanged();
     method public boolean hasTypeChanged();
+    method public boolean hasVarargsChanged();
     property public abstract com.android.tools.metalava.api.diff.ApiAnnotationChanges annotationChanges;
     property public abstract int index;
     property public abstract com.android.tools.metalava.api.diff.ApiModifierChanges modifierChanges;

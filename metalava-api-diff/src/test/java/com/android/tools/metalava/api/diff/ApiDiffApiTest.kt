@@ -48,6 +48,7 @@ class ApiDiffApiTest {
         assertThat(defaults.shouldTrackPackageAnnotations).isTrue()
         assertThat(defaults.shouldTrackDocChanges).isFalse()
         assertThat(defaults.shouldTrackInheritedMembers).isTrue()
+        assertThat(defaults.shouldTrackParameterNames).isFalse()
 
         val annFilter = Predicate<ApiAnnotation> { it.qualifiedName.startsWith("android.") }
         val pkgFilter = Predicate<String> { it.startsWith("android.") }
@@ -68,8 +69,10 @@ class ApiDiffApiTest {
                 .setShouldTrackPackageAnnotations(false)
                 .setShouldTrackDocChanges(true)
                 .setShouldTrackInheritedMembers(false)
+                .setShouldTrackParameterNames(true)
                 .build()
         assertThat(custom).isNotEqualTo(defaults)
+        assertThat(custom.shouldTrackParameterNames).isTrue()
         assertThat(custom.annotationFilter).isSameInstanceAs(annFilter)
         assertThat(custom.toBuilder().build()).isEqualTo(custom)
         assertThat(custom.toBuilder().build().hashCode()).isEqualTo(custom.hashCode())
