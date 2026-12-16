@@ -23,6 +23,9 @@ import com.android.tools.metalava.api.model.ApiClass;
 import com.android.tools.metalava.api.model.ApiField;
 import com.android.tools.metalava.api.model.ApiItem;
 import com.android.tools.metalava.api.model.ApiType;
+import com.android.tools.metalava.api.reporter.ApiIssue;
+import com.android.tools.metalava.api.reporter.ApiIssueProvider;
+import com.android.tools.metalava.api.reporter.ApiSeverity;
 import java.io.File;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -39,7 +42,7 @@ public class DocPluginApiJavaTest {
      * Minimal Java plugin providing an explicit {@code getSpiVersion} and relying on the JVM
      * default method for {@code close}.
      */
-    private static final class JavaExamplePlugin implements AnnotationDocPlugin {
+    private static class JavaExamplePlugin implements AnnotationDocPlugin {
         @Override
         public String getId() {
             return "java.example";
@@ -93,6 +96,7 @@ public class DocPluginApiJavaTest {
     public void javaPluginUsesExplicitSpiVersionAndDefaultClose() {
         AnnotationDocPlugin plugin = new JavaExamplePlugin();
         assertThat(plugin.getSpiVersion()).isEqualTo(DocPluginSpi.SPI_VERSION);
+        assertThat(plugin.getIssueProvider()).isNull();
 
         DocPluginInitContext initContext =
                 new DocPluginInitContext() {
@@ -212,6 +216,9 @@ public class DocPluginApiJavaTest {
                     }
 
                     @Override
+                    public void report(ApiIssue issue, ApiItem target, String message) {}
+
+                    @Override
                     public void reportError(ApiItem target, String message) {}
 
                     @Override
@@ -243,5 +250,30 @@ public class DocPluginApiJavaTest {
                         "MAIN:See: {@link test.Foo} (Baklava->CinnamonBun, manifest=true,"
                                 + " level=dangerous)",
                         "RETURN:returns value");
+    }
+
+    @Test
+    public void javaPluginCanProvideCustomApiIssueProvider() {
+        ApiIssue customIssue =
+                ApiIssue.builder("JavaPluginIssue", ApiSeverity.ERROR, "Java plugin diagnostic")
+                        .build();
+        ApiIssueProvider provider =
+                new ApiIssueProvider() {
+                    @Override
+                    public List<ApiIssue> getIssues() {
+                        return Collections.singletonList(customIssue);
+                    }
+                };
+        AnnotationDocPlugin plugin =
+                new JavaExamplePlugin() {
+                    @Override
+                    public ApiIssueProvider getIssueProvider() {
+                        return provider;
+                    }
+                };
+
+        assertThat(plugin.getIssueProvider()).isSameInstanceAs(provider);
+        assertThat(plugin.getIssueProvider().getIssues()).containsExactly(customIssue);
+        assertThat(plugin.getIssueProvider().getDocUrlTemplate()).isNull();
     }
 }

@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.api.docplugin
 
+import com.android.tools.metalava.api.reporter.ApiIssueProvider
+
 /** ServiceLoader entry point for an annotation-to-documentation plugin. */
 interface AnnotationDocPlugin {
     /**
@@ -38,6 +40,18 @@ interface AnnotationDocPlugin {
      * version checks against both older and newer Metalava hosts.
      */
     val spiVersion: Int
+
+    /**
+     * Optional [ApiIssueProvider] declaring custom diagnostic issues owned by this plugin, or
+     * `null` if this plugin only reports diagnostics via [DocLookupContext.reportError] and
+     * [DocLookupContext.reportWarning].
+     *
+     * Invoked once during plugin loading before CLI issue severity flags, XML issue configurations,
+     * and baselines are resolved. Implementations must return a deterministic provider without
+     * relying on [createSession] having run.
+     */
+    val issueProvider: ApiIssueProvider?
+        get() = null
 
     /** Create a per-invocation session initialized with plugin-specific options. */
     fun createSession(context: DocPluginInitContext): AnnotationDocSession

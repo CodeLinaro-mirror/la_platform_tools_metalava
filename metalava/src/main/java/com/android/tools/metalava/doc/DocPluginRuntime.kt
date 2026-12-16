@@ -31,6 +31,7 @@ import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiTypeAlias
+import com.android.tools.metalava.api.reporter.ApiIssue
 import com.android.tools.metalava.apilevels.ApiVersion
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.doc.linkToClass as docLinkToClass
@@ -450,6 +451,14 @@ private class DocLookupContextImpl(
                 append("\n}")
             }
         }
+
+    override fun report(issue: ApiIssue, target: ApiItem, message: String) {
+        reporter.report(
+            DocPluginIssues.DOC_PLUGIN_ERROR,
+            requireActiveItem(target),
+            "[$pluginId] Issue '${issue.name}' was not registered by this plugin's issueProvider",
+        )
+    }
 
     override fun reportError(target: ApiItem, message: String) {
         reporter.report(

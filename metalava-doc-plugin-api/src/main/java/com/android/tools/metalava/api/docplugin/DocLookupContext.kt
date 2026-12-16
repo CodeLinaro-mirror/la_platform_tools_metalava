@@ -21,6 +21,7 @@ import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiField
 import com.android.tools.metalava.api.model.ApiItem
 import com.android.tools.metalava.api.model.ApiType
+import com.android.tools.metalava.api.reporter.ApiIssue
 
 /**
  * Per-invocation lookup, linking, flag-query, and diagnostic context provided to
@@ -221,6 +222,20 @@ interface DocLookupContext {
      * reverted.
      */
     fun ifFlagBlock(flagFieldRef: String, thenTags: String, elseTags: String?): String
+
+    /**
+     * Reports a custom diagnostic [issue] registered by this plugin's
+     * [AnnotationDocPlugin.issueProvider], anchored to [target]'s source location.
+     *
+     * Unlike [reportError] and [reportWarning], [message] is reported as-is without a `[pluginId]`
+     * prefix because [issue] already identifies the plugin-owned diagnostic. Effective severity,
+     * `--error`/`--warning`/`--hide` overrides, XML `<issues>` configuration, baselines, and
+     * `@SuppressWarnings`/`@SuppressLint` annotations are applied by Metalava's reporting pipeline.
+     *
+     * If [issue] was not declared by this plugin's [AnnotationDocPlugin.issueProvider], Metalava
+     * reports a `DocPluginError` diagnostic instead.
+     */
+    fun report(issue: ApiIssue, target: ApiItem, message: String)
 
     /**
      * Reports a plugin error diagnostic anchored to [target]'s source location and prefixed with

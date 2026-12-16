@@ -4,9 +4,11 @@ package com.android.tools.metalava.api.docplugin {
   public interface AnnotationDocPlugin {
     method public com.android.tools.metalava.api.docplugin.AnnotationDocSession createSession(com.android.tools.metalava.api.docplugin.DocPluginInitContext context);
     method @InaccessibleFromKotlin public String getId();
+    method @InaccessibleFromKotlin public default com.android.tools.metalava.api.reporter.ApiIssueProvider? getIssueProvider();
     method @InaccessibleFromKotlin public int getSpiVersion();
     method @InaccessibleFromKotlin public java.util.Set<String> getSupportedAnnotations();
     property public abstract String id;
+    property public default com.android.tools.metalava.api.reporter.ApiIssueProvider? issueProvider;
     property public abstract int spiVersion;
     property public abstract java.util.Set<String> supportedAnnotations;
   }
@@ -34,6 +36,7 @@ package com.android.tools.metalava.api.docplugin {
     method public String linkToMethod(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, String methodName, java.util.List<String> erasedParameterTypes, String? label, kotlin.jvm.functions.Function0<String> onHidden);
     method public default String linkToMethod(com.android.tools.metalava.api.model.ApiItem from, String qualifiedClassName, String methodName, java.util.List<String> erasedParameterTypes, kotlin.jvm.functions.Function0<String> onHidden);
     method public String? permissionProtectionLevel(String permissionName);
+    method public void report(com.android.tools.metalava.api.reporter.ApiIssue issue, com.android.tools.metalava.api.model.ApiItem target, String message);
     method public void reportError(com.android.tools.metalava.api.model.ApiItem target, String message);
     method public void reportWarning(com.android.tools.metalava.api.model.ApiItem target, String message);
     method public com.android.tools.metalava.api.model.ApiClass? resolveClass(com.android.tools.metalava.api.model.ApiType type);

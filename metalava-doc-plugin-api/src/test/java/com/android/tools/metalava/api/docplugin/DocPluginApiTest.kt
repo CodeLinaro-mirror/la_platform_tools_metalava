@@ -25,6 +25,10 @@ import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.api.reporter.ApiFileLocation
+import com.android.tools.metalava.api.reporter.ApiIssue
+import com.android.tools.metalava.api.reporter.ApiIssueCategory
+import com.android.tools.metalava.api.reporter.ApiIssueSet
+import com.android.tools.metalava.api.reporter.ApiSeverity
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.lang.reflect.Proxy
@@ -70,6 +74,7 @@ class DocPluginApiTest {
             }
 
         assertThat(plugin.spiVersion).isEqualTo(DocPluginSpi.SPI_VERSION)
+        assertThat(plugin.issueProvider).isNull()
 
         val initContext = FakeInitContext()
         val session = plugin.createSession(initContext)
@@ -137,6 +142,19 @@ class DocPluginApiTest {
         assertThat(context.unfinalizedApiVersionLabel()).isEqualTo("label:10000")
         assertThat(context.permissionProtectionLevel("test.perm.DANGEROUS")).isEqualTo("dangerous")
         assertThat(context.permissionProtectionLevel("test.perm.UNKNOWN")).isNull()
+
+        val issues =
+            object : ApiIssueSet() {
+                val CUSTOM_DOC_ISSUE by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Custom plugin documentation issue",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+            }
+        context.report(issues.CUSTOM_DOC_ISSUE, item, "custom problem")
+        assertThat(context.reportedIssues)
+            .containsExactly(Triple(issues.CUSTOM_DOC_ISSUE, item, "custom problem"))
     }
 
     @Test
@@ -175,6 +193,7 @@ class DocPluginApiTest {
 
     private class RecordingLookupContext : DocLookupContext {
         var lastBoundClass: Class<*>? = null
+        val reportedIssues = mutableListOf<Triple<ApiIssue, ApiItem, String>>()
 
         override fun findClass(qualifiedName: String): ApiClass? = null
 
@@ -236,6 +255,10 @@ class DocPluginApiTest {
             thenTags: String,
             elseTags: String?,
         ): String = "ifFlagBlock:$flagFieldRef:$thenTags:$elseTags"
+
+        override fun report(issue: ApiIssue, target: ApiItem, message: String) {
+            reportedIssues.add(Triple(issue, target, message))
+        }
 
         override fun reportError(target: ApiItem, message: String) {}
 
