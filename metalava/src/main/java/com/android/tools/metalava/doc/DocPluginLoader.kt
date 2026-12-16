@@ -18,12 +18,59 @@ package com.android.tools.metalava.doc
 
 import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
 import com.android.tools.metalava.api.docplugin.DocPluginSpi
+import com.android.tools.metalava.api.reporter.ApiIssue
 import com.android.tools.metalava.cli.common.MetalavaCliException
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.plugin.LoadedPlugins
 import com.android.tools.metalava.plugin.PluginApiPolicy
 import com.android.tools.metalava.plugin.PluginLoader
+import com.android.tools.metalava.reporter.ApiIssueProviderAdapter
+import com.android.tools.metalava.reporter.Issues
 import java.io.File
+
+/**
+ * Validated [AnnotationDocPlugin] instances and their adapted custom issue providers loaded once
+ * per Metalava invocation before CLI issue severity options and baselines are resolved.
+ *
+ * Closing this holder releases the underlying JAR [LoadedPlugins] class loaders.
+ */
+internal class LoadedDocPlugins
+private constructor(
+    private val loadedJars: LoadedPlugins<AnnotationDocPlugin>,
+    /** All validated plugins (from JARs followed by in-process test plugins) in declared order. */
+    val plugins: List<AnnotationDocPlugin>,
+    /** Adapted internal issue providers contributed by plugins declaring an `issueProvider`. */
+    val adaptedProviders: List<ApiIssueProviderAdapter>,
+    /** Per-plugin lookup from each plugin's declared [ApiIssue]s to internal [Issues.Issue]s. */
+    val issuesByPluginId: Map<String, Map<ApiIssue, Issues.Issue>>,
+) : AutoCloseable {
+    override fun close() {
+        loadedJars.close()
+    }
+
+    companion object {
+        val EMPTY =
+            LoadedDocPlugins(
+                loadedJars = LoadedPlugins.empty(),
+                plugins = emptyList(),
+                adaptedProviders = emptyList(),
+                issuesByPluginId = emptyMap(),
+            )
+
+        internal fun create(
+            loadedJars: LoadedPlugins<AnnotationDocPlugin>,
+            plugins: List<AnnotationDocPlugin>,
+            adaptedProviders: List<ApiIssueProviderAdapter>,
+            issuesByPluginId: Map<String, Map<ApiIssue, Issues.Issue>>,
+        ): LoadedDocPlugins =
+            LoadedDocPlugins(
+                loadedJars = loadedJars,
+                plugins = plugins,
+                adaptedProviders = adaptedProviders,
+                issuesByPluginId = issuesByPluginId,
+            )
+    }
+}
 
 /**
  * Discovers, validates, and loads external [AnnotationDocPlugin] JARs via the shared [PluginLoader]
@@ -64,6 +111,90 @@ internal object DocPluginLoader {
             pluginKindDescription = "doc plugin",
         ) { plugin, sourceDescription ->
             validatePlugin(plugin, seenIds, sourceDescription)
+        }
+    }
+
+    /**
+     * Loads all plugins from [pluginJars], validates them together with [extraPlugins], and adapts
+     * any non-null [AnnotationDocPlugin.issueProvider] into an [ApiIssueProviderAdapter].
+     *
+     * If any validation or adaptation error occurs, all opened JAR class loaders are closed before
+     * rethrowing.
+     */
+    fun loadAll(
+        pluginJars: List<File>,
+        extraPlugins: List<AnnotationDocPlugin> = emptyList(),
+        jarLoader: (List<File>) -> LoadedPlugins<AnnotationDocPlugin> = ::load,
+    ): LoadedDocPlugins {
+        if (pluginJars.isEmpty() && extraPlugins.isEmpty()) {
+            return LoadedDocPlugins.EMPTY
+        }
+
+        val loadedJars = jarLoader(pluginJars)
+        try {
+            val seenIds = loadedJars.plugins.mapTo(mutableSetOf()) { it.id }
+            for (extraPlugin in extraPlugins) {
+                validatePlugin(
+                    plugin = extraPlugin,
+                    seenIds = seenIds,
+                    sourceDescription = extraPlugin.javaClass.name,
+                )
+            }
+
+            val allPlugins = loadedJars.plugins + extraPlugins
+            val adaptedProviders = mutableListOf<ApiIssueProviderAdapter>()
+            val issuesByPluginId = linkedMapOf<String, Map<ApiIssue, Issues.Issue>>()
+
+            for (plugin in allPlugins) {
+                val apiIssueProvider =
+                    try {
+                        plugin.issueProvider
+                    } catch (e: RuntimeException) {
+                        if (e !is IllegalArgumentException && e !is IllegalStateException) throw e
+                        val detail = e.message
+                        val message =
+                            if (detail == null) {
+                                "Invalid issueProvider returned by doc plugin '${plugin.id}'."
+                            } else {
+                                "Invalid issueProvider returned by doc plugin '${plugin.id}': " +
+                                    detail
+                            }
+                        throw MetalavaCliException(stderr = message, cause = e)
+                    } ?: continue
+                val adapter =
+                    try {
+                        ApiIssueProviderAdapter(plugin.id, apiIssueProvider)
+                    } catch (e: RuntimeException) {
+                        if (e !is IllegalArgumentException && e !is IllegalStateException) throw e
+                        val detail = e.message
+                        val message =
+                            when {
+                                detail == null ->
+                                    "Invalid issueProvider returned by doc plugin '${plugin.id}'."
+                                detail.startsWith("Plugin '${plugin.id}'") -> detail
+                                else ->
+                                    "Invalid issueProvider returned by doc plugin '${plugin.id}':" +
+                                        " $detail"
+                            }
+                        throw MetalavaCliException(stderr = message, cause = e)
+                    }
+                adaptedProviders.add(adapter)
+                issuesByPluginId[plugin.id] = adapter.apiToInternal
+            }
+
+            return LoadedDocPlugins.create(
+                loadedJars = loadedJars,
+                plugins = allPlugins,
+                adaptedProviders = adaptedProviders,
+                issuesByPluginId = issuesByPluginId,
+            )
+        } catch (t: Throwable) {
+            try {
+                loadedJars.close()
+            } catch (suppressed: Throwable) {
+                t.addSuppressed(suppressed)
+            }
+            throw t
         }
     }
 

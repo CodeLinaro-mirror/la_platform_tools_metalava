@@ -17,11 +17,23 @@
 package com.android.tools.metalava.doc
 
 import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin
+import com.android.tools.metalava.api.docplugin.AnnotationDocSession
+import com.android.tools.metalava.api.docplugin.DocLookupContext
+import com.android.tools.metalava.api.docplugin.DocOutputSink
 import com.android.tools.metalava.api.docplugin.DocPluginInitContext
+import com.android.tools.metalava.api.docplugin.DocPluginSpi
+import com.android.tools.metalava.api.model.ApiAnnotation
+import com.android.tools.metalava.api.model.ApiItem
+import com.android.tools.metalava.api.reporter.ApiIssue
+import com.android.tools.metalava.api.reporter.ApiIssueProvider
+import com.android.tools.metalava.api.reporter.ApiIssueSet
+import com.android.tools.metalava.api.reporter.ApiSeverity
 import com.android.tools.metalava.cli.common.MetalavaCliException
+import com.android.tools.metalava.plugin.LoadedPlugins
 import com.android.tools.metalava.plugin.requirePluginLoadingSupported
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import java.util.ServiceConfigurationError
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -40,6 +52,308 @@ class DocPluginLoaderTest {
     fun `empty jar list returns empty LoadedPlugins`() {
         DocPluginLoader.load(emptyList()).use { loaded -> assertThat(loaded.plugins).isEmpty() }
     }
+
+    @Test
+    fun `loadAll returns EMPTY when pluginJars and extraPlugins are empty`() {
+        val loaded = DocPluginLoader.loadAll(emptyList(), emptyList())
+        assertThat(loaded).isSameInstanceAs(LoadedDocPlugins.EMPTY)
+        assertThat(loaded.plugins).isEmpty()
+        assertThat(loaded.adaptedProviders).isEmpty()
+        assertThat(loaded.issuesByPluginId).isEmpty()
+    }
+
+    @Test
+    fun `loadAll combines jar and extra plugins adapts issueProviders skips nulls and closes jars`() {
+        var closedCount = 0
+        val jarIssue = ApiIssue.builder("JarSampleIssue", ApiSeverity.WARNING, "Jar issue").build()
+        val jarPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.jar.with.issues"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider =
+                    object : ApiIssueProvider {
+                        override val issues: List<ApiIssue> = listOf(jarIssue)
+                    }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    noopSession()
+            }
+        val extraNoIssues = noopPlugin(id = "test.extra.no.issues")
+        val extraIssue =
+            ApiIssue.builder("ExtraSampleIssue", ApiSeverity.ERROR, "Extra issue").build()
+        val extraWithIssues =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.extra.with.issues"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider =
+                    object : ApiIssueProvider {
+                        override val issues: List<ApiIssue> = listOf(extraIssue)
+                    }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    noopSession()
+            }
+
+        DocPluginLoader.loadAll(
+                pluginJars = listOf(File("fake.jar")),
+                extraPlugins = listOf(extraNoIssues, extraWithIssues),
+                jarLoader = {
+                    LoadedPlugins(listOf(jarPlugin), listOf(AutoCloseable { closedCount++ }))
+                },
+            )
+            .use { loaded ->
+                assertThat(loaded.plugins.map { it.id })
+                    .containsExactly(
+                        "test.jar.with.issues",
+                        "test.extra.no.issues",
+                        "test.extra.with.issues",
+                    )
+                    .inOrder()
+                assertThat(loaded.adaptedProviders).hasSize(2)
+                assertThat(loaded.issuesByPluginId.keys)
+                    .containsExactly("test.jar.with.issues", "test.extra.with.issues")
+                    .inOrder()
+                assertThat(loaded.issuesByPluginId["test.jar.with.issues"]?.get(jarIssue)?.name)
+                    .isEqualTo("JarSampleIssue")
+                assertThat(loaded.issuesByPluginId["test.extra.with.issues"]?.get(extraIssue)?.name)
+                    .isEqualTo("ExtraSampleIssue")
+                assertThat(closedCount).isEqualTo(0)
+            }
+        assertThat(closedCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `loadAll wraps adapter validation errors and lazy getIssues failures and closes jars`() {
+        var closedCount = 0
+        val jarPlugin = noopPlugin(id = "test.jar.ok")
+
+        // Invalid docUrlTemplate rejected inside ApiIssueProviderAdapter.
+        val badTemplatePlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.bad.template"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider =
+                    object : ApiIssueProvider {
+                        override val issues: List<ApiIssue> = emptyList()
+                        override val docUrlTemplate: String = "https://example.com/missing"
+                    }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    noopSession()
+            }
+        val templateError =
+            assertThrows(MetalavaCliException::class.java) {
+                DocPluginLoader.loadAll(
+                    pluginJars = listOf(File("fake.jar")),
+                    extraPlugins = listOf(badTemplatePlugin),
+                    jarLoader = {
+                        LoadedPlugins(listOf(jarPlugin), listOf(AutoCloseable { closedCount++ }))
+                    },
+                )
+            }
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(templateError.stderr).startsWith("Plugin 'test.bad.template'")
+        assertThat(templateError.cause).isInstanceOf(IllegalArgumentException::class.java)
+
+        // Lazy IllegalStateException / IllegalArgumentException thrown inside getIssues().
+        val lazyGetIssuesPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.lazy.issues"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider =
+                    object : ApiIssueProvider {
+                        override val issues: List<ApiIssue>
+                            get() = error("lazy issues init failure")
+                    }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    noopSession()
+            }
+        val lazyError =
+            assertThrows(MetalavaCliException::class.java) {
+                DocPluginLoader.loadAll(
+                    pluginJars = listOf(File("fake.jar")),
+                    extraPlugins = listOf(lazyGetIssuesPlugin),
+                    jarLoader = {
+                        LoadedPlugins(listOf(jarPlugin), listOf(AutoCloseable { closedCount++ }))
+                    },
+                )
+            }
+        assertThat(closedCount).isEqualTo(2)
+        assertThat(lazyError.stderr)
+            .startsWith("Invalid issueProvider returned by doc plugin 'test.lazy.issues':")
+        assertThat(lazyError.stderr).contains("lazy issues init failure")
+        assertThat(lazyError.cause).isInstanceOf(IllegalStateException::class.java)
+    }
+
+    @Test
+    fun `loadAll closes opened JAR loaders when extraPlugin validation fails`() {
+        var closedCount = 0
+        val jarPlugin = noopPlugin(id = "test.jar.plugin")
+        val collidingExtra = noopPlugin(id = "test.jar.plugin")
+
+        val error =
+            assertThrows(MetalavaCliException::class.java) {
+                DocPluginLoader.loadAll(
+                    pluginJars = listOf(File("fake.jar")),
+                    extraPlugins = listOf(collidingExtra),
+                    jarLoader = {
+                        LoadedPlugins(listOf(jarPlugin), listOf(AutoCloseable { closedCount++ }))
+                    },
+                )
+            }
+
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(error.message).contains("Duplicate doc plugin id 'test.jar.plugin'")
+    }
+
+    @Test
+    fun `loadAll wraps lazy issueProvider IllegalArgumentException with pluginId, cause, and closes jars`() {
+        var closedCount = 0
+        val closeError = IOException("close-failure")
+        val jarPlugin = noopPlugin(id = "test.jar.ok")
+        val badLazyProviderPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.lazy.bad"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider
+                    get() {
+                        // Triggers IllegalArgumentException without mentioning plugin.id.
+                        ApiIssue.builder("ValidName", ApiSeverity.ERROR, "Ends with period.")
+                            .build()
+                        error("unreachable")
+                    }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    noopSession()
+            }
+
+        val error =
+            assertThrows(MetalavaCliException::class.java) {
+                DocPluginLoader.loadAll(
+                    pluginJars = listOf(File("fake.jar")),
+                    extraPlugins = listOf(badLazyProviderPlugin),
+                    jarLoader = {
+                        LoadedPlugins(
+                            listOf(jarPlugin),
+                            listOf(
+                                AutoCloseable {
+                                    closedCount++
+                                    throw closeError
+                                }
+                            ),
+                        )
+                    },
+                )
+            }
+
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(error.stderr).contains("test.lazy.bad")
+        assertThat(error.stderr).contains("must not end with a period")
+        assertThat(error.cause).isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(error.suppressed.toList()).containsExactly(closeError)
+    }
+
+    @Test
+    fun `loadAll always attributes issueProvider errors even when plugin id appears in message`() {
+        val shortIdPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "issue"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider
+                    get() {
+                        // Error message contains the word "issue" (the plugin id).
+                        ApiIssue.builder("ValidName", ApiSeverity.ERROR, "Ends with period.")
+                            .build()
+                        error("unreachable")
+                    }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    noopSession()
+            }
+
+        val error =
+            assertThrows(MetalavaCliException::class.java) {
+                DocPluginLoader.loadAll(
+                    pluginJars = emptyList(),
+                    extraPlugins = listOf(shortIdPlugin)
+                )
+            }
+
+        assertThat(error.stderr).startsWith("Invalid issueProvider returned by doc plugin 'issue':")
+        assertThat(error.cause).isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `loadAll wraps lazy ApiIssueSet duplicate IllegalStateException and closes jars`() {
+        var closedCount = 0
+        val jarPlugin = noopPlugin(id = "test.jar.ok")
+        val duplicateIssueSetPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.dup.set"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider
+                    get() =
+                        object : ApiIssueSet() {
+                            init {
+                                register(
+                                    ApiIssue.builder("DupName", ApiSeverity.WARNING, "First")
+                                        .build()
+                                )
+                                register(
+                                    ApiIssue.builder("DupName", ApiSeverity.WARNING, "Second")
+                                        .build()
+                                )
+                            }
+                        }
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    noopSession()
+            }
+
+        val error =
+            assertThrows(MetalavaCliException::class.java) {
+                DocPluginLoader.loadAll(
+                    pluginJars = listOf(File("fake.jar")),
+                    extraPlugins = listOf(duplicateIssueSetPlugin),
+                    jarLoader = {
+                        LoadedPlugins(listOf(jarPlugin), listOf(AutoCloseable { closedCount++ }))
+                    },
+                )
+            }
+
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(error.stderr)
+            .startsWith("Invalid issueProvider returned by doc plugin 'test.dup.set':")
+        assertThat(error.cause).isInstanceOf(IllegalStateException::class.java)
+    }
+
+    private fun noopPlugin(id: String): AnnotationDocPlugin =
+        object : AnnotationDocPlugin {
+            override val id: String = id
+            override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+            override val supportedAnnotations: Set<String> = emptySet()
+
+            override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                noopSession()
+        }
+
+    private fun noopSession(): AnnotationDocSession =
+        object : AnnotationDocSession {
+            override fun process(
+                annotation: ApiAnnotation,
+                target: ApiItem,
+                context: DocLookupContext,
+                sink: DocOutputSink,
+            ) {}
+        }
 
     @Test
     fun `loads multiple plugin JARs in declared order`() {
