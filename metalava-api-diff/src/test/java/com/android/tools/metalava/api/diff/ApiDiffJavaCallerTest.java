@@ -26,8 +26,10 @@ import com.android.tools.metalava.api.model.ApiPackage;
 import com.android.tools.metalava.api.model.ApiProperty;
 import com.android.tools.metalava.api.model.ApiTargetLanguage;
 import com.android.tools.metalava.api.model.ApiTypeAlias;
+import com.android.tools.metalava.api.reporter.ApiDiagnostic;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.junit.Test;
 
@@ -38,6 +40,7 @@ public class ApiDiffJavaCallerTest {
     public void builderAndDefaultListenerMethodsWorkFromJava() {
         Predicate<String> pkgFilter = pkg -> pkg.startsWith("android.");
         Predicate<String> clsFilter = cls -> !cls.endsWith("Internal");
+        Consumer<ApiDiagnostic> diagHandler = diagnostic -> {};
         ApiDiffOptions options =
                 ApiDiffOptions.builder("35", "36")
                         .setAnnotationFilter(ApiDiffOptions.DEFAULT_ANNOTATION_FILTER)
@@ -52,6 +55,7 @@ public class ApiDiffJavaCallerTest {
                         .setShouldTrackDocChanges(true)
                         .setShouldTrackInheritedMembers(false)
                         .setShouldTrackParameterNames(true)
+                        .setDiagnosticHandler(diagHandler)
                         .build();
 
         assertThat(options.getOldApiName()).isEqualTo("35");
@@ -69,6 +73,7 @@ public class ApiDiffJavaCallerTest {
         assertThat(options.shouldTrackDocChanges()).isTrue();
         assertThat(options.shouldTrackInheritedMembers()).isFalse();
         assertThat(options.shouldTrackParameterNames()).isTrue();
+        assertThat(options.getDiagnosticHandler()).isSameInstanceAs(diagHandler);
         assertThat(options.toBuilder().build()).isEqualTo(options);
         assertThat(ApiInheritanceChangeKind.LOCAL_TO_INHERITED.getName())
                 .isEqualTo("local_to_inherited");

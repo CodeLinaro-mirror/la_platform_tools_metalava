@@ -23,7 +23,9 @@ import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiValue
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import com.google.common.truth.Truth.assertThat
+import java.util.function.Consumer
 import java.util.function.Predicate
 import kotlin.test.assertFailsWith
 import org.junit.Test
@@ -49,10 +51,12 @@ class ApiDiffApiTest {
         assertThat(defaults.shouldTrackDocChanges).isFalse()
         assertThat(defaults.shouldTrackInheritedMembers).isTrue()
         assertThat(defaults.shouldTrackParameterNames).isFalse()
+        assertThat(defaults.diagnosticHandler).isNull()
 
         val annFilter = Predicate<ApiAnnotation> { it.qualifiedName.startsWith("android.") }
         val pkgFilter = Predicate<String> { it.startsWith("android.") }
         val clsFilter = Predicate<String> { !it.endsWith("Internal") }
+        val diagHandler = Consumer<ApiDiagnostic> {}
         val custom =
             defaults
                 .toBuilder()
@@ -70,9 +74,11 @@ class ApiDiffApiTest {
                 .setShouldTrackDocChanges(true)
                 .setShouldTrackInheritedMembers(false)
                 .setShouldTrackParameterNames(true)
+                .setDiagnosticHandler(diagHandler)
                 .build()
         assertThat(custom).isNotEqualTo(defaults)
         assertThat(custom.shouldTrackParameterNames).isTrue()
+        assertThat(custom.diagnosticHandler).isSameInstanceAs(diagHandler)
         assertThat(custom.annotationFilter).isSameInstanceAs(annFilter)
         assertThat(custom.toBuilder().build()).isEqualTo(custom)
         assertThat(custom.toBuilder().build().hashCode()).isEqualTo(custom.hashCode())

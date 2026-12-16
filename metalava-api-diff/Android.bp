@@ -24,6 +24,7 @@ java_library_host {
     ],
     libs: [
         "metalava-api-model",
+        "metalava-api-reporter",
     ],
     javacflags: [
         "-parameters",

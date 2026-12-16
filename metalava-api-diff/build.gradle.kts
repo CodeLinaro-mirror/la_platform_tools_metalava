@@ -30,10 +30,12 @@ metalavaApiTracking {
 }
 
 dependencies {
-    // Compile-only API dependency matching `libs: ["metalava-api-model"]` in Android.bp and
-    // `:metalava-doc-plugin-api`, avoiding duplicate classes when runtime bundles combine this
-    // module with `:metalava-model` (which embeds `:metalava-api-model`).
+    // Compile-only API dependencies matching `libs: ["metalava-api-model",
+    // "metalava-api-reporter"]`
+    // in Android.bp, avoiding duplicate classes when runtime bundles combine this module with
+    // `:metalava-model` / `:metalava-api-model`.
     compileOnlyApi(project(":metalava-api-model"))
+    compileOnlyApi(project(":metalava-api-reporter"))
 
     testImplementation(project(":metalava-api-model"))
     testImplementation(project(":metalava-api-reporter"))

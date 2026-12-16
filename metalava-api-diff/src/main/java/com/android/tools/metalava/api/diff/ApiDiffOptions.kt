@@ -18,7 +18,9 @@ package com.android.tools.metalava.api.diff
 
 import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiTargetLanguage
+import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import java.util.Objects
+import java.util.function.Consumer
 import java.util.function.Predicate
 
 /**
@@ -92,6 +94,16 @@ private constructor(
      * methods, and property context parameters (default: `false`).
      */
     @get:JvmName("shouldTrackParameterNames") val shouldTrackParameterNames: Boolean,
+
+    /**
+     * Optional callback receiving structured diagnostics for recoverable errors encountered during
+     * diffing (such as malformed lazy annotation attribute, default, or constant field values).
+     *
+     * When `null` (default), recoverable value evaluation errors are rethrown; when non-null, they
+     * are reported here with the owning item's detached location and raw-text comparison is used as
+     * a fallback so diffing continues.
+     */
+    val diagnosticHandler: Consumer<ApiDiagnostic>?,
 ) {
     /** Returns a [Builder] pre-populated with this instance's option values. */
     fun toBuilder(): Builder =
@@ -108,6 +120,7 @@ private constructor(
             .setShouldTrackDocChanges(shouldTrackDocChanges)
             .setShouldTrackInheritedMembers(shouldTrackInheritedMembers)
             .setShouldTrackParameterNames(shouldTrackParameterNames)
+            .setDiagnosticHandler(diagnosticHandler)
 
     override fun equals(other: Any?): Boolean =
         this === other ||
@@ -125,7 +138,8 @@ private constructor(
                 shouldTrackPackageAnnotations == other.shouldTrackPackageAnnotations &&
                 shouldTrackDocChanges == other.shouldTrackDocChanges &&
                 shouldTrackInheritedMembers == other.shouldTrackInheritedMembers &&
-                shouldTrackParameterNames == other.shouldTrackParameterNames)
+                shouldTrackParameterNames == other.shouldTrackParameterNames &&
+                diagnosticHandler == other.diagnosticHandler)
 
     override fun hashCode(): Int =
         Objects.hash(
@@ -143,6 +157,7 @@ private constructor(
             shouldTrackDocChanges,
             shouldTrackInheritedMembers,
             shouldTrackParameterNames,
+            diagnosticHandler,
         )
 
     override fun toString(): String =
@@ -160,7 +175,8 @@ private constructor(
             "shouldTrackPackageAnnotations=$shouldTrackPackageAnnotations, " +
             "shouldTrackDocChanges=$shouldTrackDocChanges, " +
             "shouldTrackInheritedMembers=$shouldTrackInheritedMembers, " +
-            "shouldTrackParameterNames=$shouldTrackParameterNames)"
+            "shouldTrackParameterNames=$shouldTrackParameterNames, " +
+            "diagnosticHandler=$diagnosticHandler)"
 
     /** Mutable builder for constructing [ApiDiffOptions] from Java or Kotlin. */
     class Builder
@@ -180,6 +196,7 @@ private constructor(
         private var shouldTrackDocChanges: Boolean = false
         private var shouldTrackInheritedMembers: Boolean = true
         private var shouldTrackParameterNames: Boolean = false
+        private var diagnosticHandler: Consumer<ApiDiagnostic>? = null
 
         /** Sets the display name of the baseline/old API. */
         fun setOldApiName(oldApiName: String): Builder = apply { this.oldApiName = oldApiName }
@@ -277,6 +294,14 @@ private constructor(
             this.shouldTrackParameterNames = shouldTrackParameterNames
         }
 
+        /**
+         * Sets an optional callback for recoverable diagnostics encountered during diffing, or
+         * `null` to rethrow value evaluation errors (default: `null`).
+         */
+        fun setDiagnosticHandler(diagnosticHandler: Consumer<ApiDiagnostic>?): Builder = apply {
+            this.diagnosticHandler = diagnosticHandler
+        }
+
         /** Builds an immutable [ApiDiffOptions] instance. */
         fun build(): ApiDiffOptions =
             ApiDiffOptions(
@@ -294,6 +319,7 @@ private constructor(
                 shouldTrackDocChanges = shouldTrackDocChanges,
                 shouldTrackInheritedMembers = shouldTrackInheritedMembers,
                 shouldTrackParameterNames = shouldTrackParameterNames,
+                diagnosticHandler = diagnosticHandler,
             )
     }
 
