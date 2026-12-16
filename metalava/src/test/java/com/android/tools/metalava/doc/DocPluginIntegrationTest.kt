@@ -47,7 +47,11 @@ import com.android.tools.metalava.api.reporter.ApiIssueCategory
 import com.android.tools.metalava.api.reporter.ApiIssueProvider
 import com.android.tools.metalava.api.reporter.ApiIssueSet
 import com.android.tools.metalava.api.reporter.ApiSeverity
+import com.android.tools.metalava.cli.common.ARG_ERROR
+import com.android.tools.metalava.cli.common.ARG_ERROR_CATEGORY
 import com.android.tools.metalava.cli.common.ARG_HIDE
+import com.android.tools.metalava.cli.common.ARG_ISSUE_DOC_URL_TEMPLATE
+import com.android.tools.metalava.cli.common.ARG_WARNING
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.testing.RequiresCapabilities
@@ -2958,6 +2962,355 @@ class DocPluginIntegrationTest : DriverTest() {
     }
 
     @Test
+    fun `plugin-registered issues resolve docUrl precedence and omit built-in template fallback`() {
+        val issuesWithTemplate =
+            object : ApiIssueSet() {
+                override val docUrlTemplate: String = "https://plugin.example.com/issues/{issue}"
+
+                val EXPLICIT_URL_ISSUE by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Plugin issue with explicit docUrl",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                        docUrl = "https://override.example.com/custom-doc",
+                    )
+                val TEMPLATED_URL_ISSUE by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Plugin issue using provider docUrlTemplate",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+            }
+        val issuesWithoutUrls =
+            object : ApiIssueSet() {
+                val NO_URL_PLUGIN_ISSUE by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Plugin issue with no URL metadata",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+            }
+
+        val templatedPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.templated"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Trigger")
+                override val issueProvider: ApiIssueProvider = issuesWithTemplate
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.report(
+                                issuesWithTemplate.EXPLICIT_URL_ISSUE,
+                                target,
+                                "explicit doc message",
+                            )
+                            context.report(
+                                issuesWithTemplate.TEMPLATED_URL_ISSUE,
+                                target,
+                                "templated doc message",
+                            )
+                        }
+                    }
+            }
+        val plainPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.plain"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Trigger")
+                override val issueProvider: ApiIssueProvider = issuesWithoutUrls
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.report(
+                                issuesWithoutUrls.NO_URL_PLUGIN_ISSUE,
+                                target,
+                                "no-url doc message",
+                            )
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(templatedPlugin, plainPlugin),
+            extraArguments =
+                arrayOf(
+                    ARG_ENHANCE_DOCUMENTATION,
+                    ARG_ISSUE_DOC_URL_TEMPLATE,
+                    "https://metalava.example.com/builtin/{issue}",
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:5: warning: explicit doc message [ExplicitUrlIssue] (see https://override.example.com/custom-doc)
+                    src/test/pkg/Foo.java:5: warning: no-url doc message [NoUrlPluginIssue]
+                    src/test/pkg/Foo.java:5: warning: templated doc message [TemplatedUrlIssue] (see https://plugin.example.com/issues/TemplatedUrlIssue)
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface Trigger {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @Trigger
+                                public void action() {}
+                            }
+                        """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `plugin-registered issues honor CLI flags, XML config, baselines, and suppression`() {
+        val pluginIssues =
+            object : ApiIssueSet() {
+                val STANDARD_ISSUE by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Standard suppressible plugin issue",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+                val BASELINED_ISSUE by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Plugin issue suppressed via baseline",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+                val XML_ONLY_ERROR by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Plugin issue promoted to error via XML config",
+                    )
+                val CONFIG_OVERRIDDEN_ISSUE by
+                    issue(
+                        ApiSeverity.WARNING,
+                        summary = "Issue configured via XML and overridden via CLI",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+                val HIDDEN_BY_CLI by
+                    issue(
+                        ApiSeverity.ERROR,
+                        summary = "Issue hidden via CLI flag",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+            }
+
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.severity"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.CheckDoc")
+                override val issueProvider: ApiIssueProvider = pluginIssues
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.report(pluginIssues.STANDARD_ISSUE, target, "std problem")
+                            context.report(pluginIssues.BASELINED_ISSUE, target, "baseline problem")
+                            context.report(pluginIssues.XML_ONLY_ERROR, target, "xml error problem")
+                            context.report(
+                                pluginIssues.CONFIG_OVERRIDDEN_ISSUE,
+                                target,
+                                "config problem",
+                            )
+                            context.report(pluginIssues.HIDDEN_BY_CLI, target, "hidden problem")
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            configFiles =
+                arrayOf(
+                    xml(
+                        "config.xml",
+                        """
+                            <config xmlns="http://www.google.com/tools/metalava/config">
+                              <issues>
+                                <issue name="XmlOnlyError" severity="error"/>
+                                <issue name="ConfigOverriddenIssue" severity="error"/>
+                              </issues>
+                            </config>
+                        """,
+                    ),
+                ),
+            extraArguments =
+                arrayOf(
+                    ARG_ENHANCE_DOCUMENTATION,
+                    ARG_ERROR_CATEGORY,
+                    "Documentation",
+                    ARG_HIDE,
+                    "HiddenByCli",
+                    ARG_WARNING,
+                    "BaselinedIssue",
+                    ARG_WARNING,
+                    "ConfigOverriddenIssue",
+                ),
+            baselineTestInfo =
+                BaselineTestInfo(
+                    inputContents =
+                        """
+                            // Baseline format: 1.0
+                            BaselinedIssue: test.pkg.Foo#baselinedMethod():
+                                baseline problem
+                        """,
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:6: error: xml error problem [XmlOnlyError]
+                    src/test/pkg/Foo.java:9: error: xml error problem [XmlOnlyError]
+                    src/test/pkg/Foo.java:6: warning: baseline problem [BaselinedIssue]
+                    src/test/pkg/Foo.java:6: warning: config problem [ConfigOverriddenIssue]
+                    src/test/pkg/Foo.java:9: warning: config problem [ConfigOverriddenIssue]
+                    src/test/pkg/Foo.java:9: error: std problem [StandardIssue]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface CheckDoc {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @SuppressWarnings("StandardIssue")
+                                @CheckDoc
+                                public void annotatedSuppress() {}
+
+                                @CheckDoc
+                                public void baselinedMethod() {}
+                            }
+                        """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `reporting unregistered or foreign plugin issue reports DocPluginError`() {
+        val foreignIssues =
+            object : ApiIssueSet() {
+                val FOREIGN_ISSUE by issue(ApiSeverity.WARNING, summary = "Owned by another plugin")
+            }
+        val unregisteredIssue =
+            ApiIssue.builder("NeverRegistered", ApiSeverity.WARNING, "Never registered anywhere")
+                .build()
+
+        val callerIssues =
+            object : ApiIssueSet() {
+                val OWNED_ISSUE by issue(ApiSeverity.WARNING, summary = "Owned by caller plugin")
+            }
+        val forgedSameNameIssue =
+            callerIssues.OWNED_ISSUE.toBuilder().setDefaultSeverity(ApiSeverity.ERROR).build()
+
+        val foreignPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.owner"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = emptySet()
+                override val issueProvider: ApiIssueProvider = foreignIssues
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {}
+                    }
+            }
+        val misbehavingPlugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.caller"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Trigger")
+                override val issueProvider: ApiIssueProvider = callerIssues
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            context.report(unregisteredIssue, target, "unregistered msg")
+                            context.report(foreignIssues.FOREIGN_ISSUE, target, "foreign msg")
+                            context.report(forgedSameNameIssue, target, "forged msg")
+                        }
+                    }
+            }
+
+        check(
+            docStubs = true,
+            docPlugins = listOf(foreignPlugin, misbehavingPlugin),
+            extraArguments = arrayOf(ARG_ENHANCE_DOCUMENTATION),
+            expectedIssues =
+                """
+                    src/test/pkg/Foo.java:5: error: [test.caller] Attempted to report unregistered issue 'ForeignIssue': foreign msg [DocPluginError]
+                    src/test/pkg/Foo.java:5: error: [test.caller] Attempted to report unregistered issue 'NeverRegistered': unregistered msg [DocPluginError]
+                    src/test/pkg/Foo.java:5: error: [test.caller] Attempted to report unregistered issue 'OwnedIssue': forged msg [DocPluginError]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface Trigger {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Foo {
+                                @Trigger
+                                public void action() {}
+                            }
+                        """
+                    ),
+                ),
+        )
+    }
+
+    @Test
     fun `fails fast on duplicate plugin issue name or invalid docUrlTemplate`() {
         val collidingWithBuiltin =
             object : AnnotationDocPlugin {
@@ -3079,6 +3432,137 @@ class DocPluginIntegrationTest : DriverTest() {
                             package test.pkg;
 
                             public class Foo {}
+                        """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `compiled JAR plugin registers and reports custom ApiIssue through isolated ClassLoader`() {
+        requirePluginLoadingSupported()
+        val pluginJar =
+            compilePluginJar(
+                jarName = "custom-issue-doc-plugin.jar",
+                sources =
+                    mapOf(
+                        "test/plugin/CustomIssueDocPlugin.java" to
+                            """
+                                package test.plugin;
+
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocPlugin;
+                                import com.android.tools.metalava.api.docplugin.AnnotationDocSession;
+                                import com.android.tools.metalava.api.docplugin.DocLookupContext;
+                                import com.android.tools.metalava.api.docplugin.DocOutputSink;
+                                import com.android.tools.metalava.api.docplugin.DocPluginInitContext;
+                                import com.android.tools.metalava.api.docplugin.DocPluginSpi;
+                                import com.android.tools.metalava.api.model.ApiAnnotation;
+                                import com.android.tools.metalava.api.model.ApiItem;
+                                import com.android.tools.metalava.api.reporter.ApiIssue;
+                                import com.android.tools.metalava.api.reporter.ApiIssueCategory;
+                                import com.android.tools.metalava.api.reporter.ApiIssueProvider;
+                                import com.android.tools.metalava.api.reporter.ApiSeverity;
+                                import java.util.Collections;
+                                import java.util.List;
+                                import java.util.Set;
+
+                                public final class CustomIssueDocPlugin implements AnnotationDocPlugin {
+                                    private static final ApiIssue JAR_CUSTOM_ISSUE =
+                                            ApiIssue.builder(
+                                                            "JarCustomDocIssue",
+                                                            ApiSeverity.WARNING,
+                                                            "Custom diagnostic from JAR plugin")
+                                                    .setCategory(ApiIssueCategory.DOCUMENTATION)
+                                                    .build();
+
+                                    private static final ApiIssueProvider PROVIDER =
+                                            new ApiIssueProvider() {
+                                                @Override
+                                                public List<ApiIssue> getIssues() {
+                                                    return Collections.singletonList(JAR_CUSTOM_ISSUE);
+                                                }
+
+                                                @Override
+                                                public String getDocUrlTemplate() {
+                                                    return "https://jar-plugin.example.com/{issue}";
+                                                }
+                                            };
+
+                                    @Override
+                                    public String getId() {
+                                        return "test.jar.issues";
+                                    }
+
+                                    @Override
+                                    public int getSpiVersion() {
+                                        return DocPluginSpi.SPI_VERSION;
+                                    }
+
+                                    @Override
+                                    public Set<String> getSupportedAnnotations() {
+                                        return Collections.singleton("test.pkg.TriggerJar");
+                                    }
+
+                                    @Override
+                                    public ApiIssueProvider getIssueProvider() {
+                                        return PROVIDER;
+                                    }
+
+                                    @Override
+                                    public AnnotationDocSession createSession(DocPluginInitContext context) {
+                                        return new AnnotationDocSession() {
+                                            @Override
+                                            public void process(
+                                                    ApiAnnotation annotation,
+                                                    ApiItem target,
+                                                    DocLookupContext lookup,
+                                                    DocOutputSink sink) {
+                                                lookup.report(
+                                                        JAR_CUSTOM_ISSUE,
+                                                        target,
+                                                        "reported from isolated JAR");
+                                            }
+                                        };
+                                    }
+                                }
+                            """
+                                .trimIndent(),
+                    ),
+                serviceProviders = listOf("test.plugin.CustomIssueDocPlugin"),
+            )
+
+        check(
+            docStubs = true,
+            extraArguments =
+                arrayOf(
+                    ARG_ENHANCE_DOCUMENTATION,
+                    ARG_DOC_PLUGIN,
+                    pluginJar.path,
+                    ARG_ERROR,
+                    "JarCustomDocIssue",
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/Sample.java:5: error: reported from isolated JAR [JarCustomDocIssue] (see https://jar-plugin.example.com/JarCustomDocIssue)
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public @interface TriggerJar {}
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Sample {
+                                @TriggerJar
+                                public void action() {}
+                            }
                         """
                     ),
                 ),

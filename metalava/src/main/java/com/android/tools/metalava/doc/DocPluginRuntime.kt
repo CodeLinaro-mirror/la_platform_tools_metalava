@@ -54,6 +54,7 @@ import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.annotation.binding.bindTo
 import com.android.tools.metalava.model.asApiTypeAlias
 import com.android.tools.metalava.model.unwrapClassItem
+import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reportable
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
@@ -250,6 +251,8 @@ private constructor(
                                     reporter = reporter,
                                     apiVersionLabelProvider = apiVersionLabelProvider,
                                     manifest = manifest,
+                                    ownedIssues =
+                                        loadedDocPlugins.issuesByPluginId[plugin.id].orEmpty(),
                                 ),
                         )
                     activeSessions.add(active)
@@ -332,6 +335,7 @@ private class DocLookupContextImpl(
     private val reporter: Reporter,
     private val apiVersionLabelProvider: ApiVersionLabelProvider,
     private val manifest: Manifest,
+    private val ownedIssues: Map<ApiIssue, Issues.Issue>,
 ) : DocLookupContext {
     /**
      * Item currently being processed by [AnnotationDocSession.process], used to anchor diagnostics
@@ -500,11 +504,17 @@ private class DocLookupContextImpl(
         }
 
     override fun report(issue: ApiIssue, target: ApiItem, message: String) {
-        reporter.report(
-            DocPluginIssues.DOC_PLUGIN_ERROR,
-            requireActiveItem(target),
-            "[$pluginId] Issue '${issue.name}' was not registered by this plugin's issueProvider",
-        )
+        val item = requireActiveItem(target)
+        val internalIssue = ownedIssues[issue]
+        if (internalIssue == null) {
+            reporter.report(
+                DocPluginIssues.DOC_PLUGIN_ERROR,
+                item,
+                "[$pluginId] Attempted to report unregistered issue '${issue.name}': $message",
+            )
+            return
+        }
+        reporter.report(internalIssue, item, message)
     }
 
     override fun reportError(target: ApiItem, message: String) {
