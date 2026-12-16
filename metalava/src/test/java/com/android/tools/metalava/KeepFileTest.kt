@@ -1065,6 +1065,310 @@ class KeepFileTest : DriverTest() {
     }
 
     @Test
+    fun `Public ancestor via hidden intermediate class keeps class regardless of visit order`() {
+        check(
+            extraArguments = proguardFormat2Arguments,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            /** @hide */
+                            package hidden.pkg;
+                        """
+                    ),
+                    java(
+                        """
+                            package a.pkg;
+
+                            public class APublicBase {
+                                public static final Object BASE_TOKEN = new Object();
+
+                                public void fromPublicBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package z.pkg;
+
+                            public class ZPublicBase {
+                                public static final Object BASE_TOKEN = new Object();
+
+                                public void fromPublicBase() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package hidden.pkg;
+
+                            import z.pkg.ZPublicBase;
+
+                            public class HiddenMidA extends ZPublicBase {
+                                public void fromHiddenMid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package hidden.pkg;
+
+                            import a.pkg.APublicBase;
+
+                            public class HiddenMidZ extends APublicBase {
+                                public void fromHiddenMid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package a.pkg;
+
+                            import hidden.pkg.HiddenMidA;
+
+                            public class APublicSub extends HiddenMidA {
+                                public void ownMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package z.pkg;
+
+                            import hidden.pkg.HiddenMidZ;
+
+                            public class ZPublicSub extends HiddenMidZ {
+                                public void ownMethod() {}
+                            }
+                        """
+                    ),
+                ),
+            expectedIssues =
+                """
+                    src/a/pkg/APublicSub.java:5: warning: Public class a.pkg.APublicSub stripped of unavailable superclass hidden.pkg.HiddenMidA [HiddenSuperclass]
+                    src/z/pkg/ZPublicSub.java:5: warning: Public class z.pkg.ZPublicSub stripped of unavailable superclass hidden.pkg.HiddenMidZ [HiddenSuperclass]
+                """,
+
+            // TODO(b/582325190): HiddenMidA and HiddenMidZ should emit
+            // -keepclassmembers,includedescriptorclasses class instead of -keep class.
+            proguard =
+                """
+                    -keep class a.pkg.APublicBase {
+                        <init>();
+                        public void fromPublicBase();
+                        public static java.lang.Object BASE_TOKEN;
+                    }
+                    -keep class a.pkg.APublicSub {
+                        <init>();
+                        public void ownMethod();
+                    }
+                    -keep class hidden.pkg.HiddenMidA {
+                        public void fromHiddenMid();
+                    }
+                    -keep class hidden.pkg.HiddenMidZ {
+                        public void fromHiddenMid();
+                    }
+                    -keep class z.pkg.ZPublicBase {
+                        <init>();
+                        public void fromPublicBase();
+                        public static java.lang.Object BASE_TOKEN;
+                    }
+                    -keep class z.pkg.ZPublicSub {
+                        <init>();
+                        public void ownMethod();
+                    }
+                """,
+        )
+    }
+
+    @Test
+    fun `Multi-level hidden superclass chain and hidden base overriding classpath method`() {
+        check(
+            extraArguments = proguardFormat2Arguments,
+            classpath = arrayOf(classpathHiddenBaseJar),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            /** @hide */
+                            package hidden.pkg;
+                        """
+                    ),
+                    java(
+                        """
+                            package hidden.pkg;
+
+                            public interface HiddenRootInterface {
+                                Object ROOT_TOKEN = new Object();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package hidden.pkg;
+
+                            public class HiddenRoot implements HiddenRootInterface {
+                                public void fromRoot() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package hidden.pkg;
+
+                            public class HiddenMid extends HiddenRoot {
+                                public static final Object MID_TOKEN = new Object();
+
+                                public void fromMid() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import hidden.pkg.HiddenMid;
+
+                            public class PublicLeaf extends HiddenMid {
+                                public void ownMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            /** @hide */
+                            public abstract class DelegatingHiddenBase extends ExternalHiddenBase {
+                                protected abstract Object getDelegate();
+
+                                @Override
+                                public void fromClasspath() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public final class PublicDelegatingChild extends DelegatingHiddenBase {
+                                @Override
+                                protected Object getDelegate() {
+                                    return null;
+                                }
+                            }
+                        """
+                    ),
+                ),
+            expectedIssues =
+                """
+                    src/test/pkg/PublicDelegatingChild.java:3: warning: Public class test.pkg.PublicDelegatingChild stripped of unavailable superclass test.pkg.DelegatingHiddenBase [HiddenSuperclass]
+                    src/test/pkg/PublicLeaf.java:5: warning: Public class test.pkg.PublicLeaf stripped of unavailable superclass hidden.pkg.HiddenMid [HiddenSuperclass]
+                """,
+
+            // TODO(b/582325190): HiddenMid, HiddenRoot, HiddenRootInterface, and
+            // DelegatingHiddenBase should emit -keepclassmembers,includedescriptorclasses class
+            // instead of -keep class.
+            proguard =
+                """
+                    -keep class hidden.pkg.HiddenMid {
+                        public void fromMid();
+                        public static java.lang.Object MID_TOKEN;
+                    }
+                    -keep class hidden.pkg.HiddenRoot {
+                        public void fromRoot();
+                    }
+                    -keep class hidden.pkg.HiddenRootInterface {
+                        public static java.lang.Object ROOT_TOKEN;
+                    }
+                    -keep class test.pkg.DelegatingHiddenBase {
+                        public void fromClasspath();
+                    }
+                    -keep class test.pkg.PublicDelegatingChild {
+                        <init>();
+                        protected java.lang.Object getDelegate();
+                    }
+                    -keep class test.pkg.PublicLeaf {
+                        <init>();
+                        public void ownMethod();
+                    }
+                """,
+        )
+    }
+
+    @Test
+    fun `System superclass uses keepclassmembers for public API and keep for system API`() {
+        val sourceFiles =
+            arrayOf(
+                java(
+                    """
+                        package test.pkg;
+
+                        import test.annotation.SystemApi;
+
+                        @SystemApi
+                        public class SystemBase {
+                            public void inheritedByPublic() {}
+
+                            @SystemApi
+                            public void systemOnly() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class PublicSub extends SystemBase {
+                            public void ownMethod() {}
+                        }
+                    """
+                ),
+            )
+
+        check(
+            apiSurface = KnownApiSurface.TEST_PUBLIC_API_SURFACE,
+            extraArguments = proguardFormat2Arguments,
+            sourceFiles = sourceFiles,
+            expectedIssues =
+                """
+                    src/test/pkg/PublicSub.java:3: warning: Public class test.pkg.PublicSub stripped of unavailable superclass test.pkg.SystemBase [HiddenSuperclass]
+                """,
+
+            // TODO(b/582325190): SystemBase should emit
+            // -keepclassmembers,includedescriptorclasses class for the public API surface.
+            proguard =
+                """
+                    -keep class test.pkg.PublicSub {
+                        <init>();
+                        public void ownMethod();
+                    }
+                    -keep class test.pkg.SystemBase {
+                        public void inheritedByPublic();
+                    }
+                """,
+        )
+
+        check(
+            apiSurface = KnownApiSurface.TEST_SYSTEM_API_SURFACE,
+            extraArguments = proguardFormat2Arguments,
+            sourceFiles = sourceFiles,
+            proguard =
+                """
+                    -keep class test.pkg.PublicSub {
+                        <init>();
+                        public void ownMethod();
+                    }
+                    -keep class test.pkg.SystemBase {
+                        <init>();
+                        public void inheritedByPublic();
+                        public void systemOnly();
+                    }
+                """,
+        )
+    }
+
+    @Test
     fun `Non-static inner class vs static nested class constructors`() {
         check(
             extraArguments = proguardFormat2Arguments,
