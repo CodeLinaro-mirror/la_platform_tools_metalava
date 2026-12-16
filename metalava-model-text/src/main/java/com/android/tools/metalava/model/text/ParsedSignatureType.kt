@@ -523,6 +523,64 @@ internal open class ParsedSignatureType(
         }
 
         /**
+         * Extracts the enclosing outer [ApiClassType] from a nested class [type] string (such as
+         * `java.util.Map<K, V>.Entry`), or returns `null` when [type] refers to a top-level class.
+         */
+        internal fun parseOuterClassType(
+            type: String,
+            scope: ErasedTypeScope,
+        ): ApiClassType? {
+            val length = type.length
+            val baseStart = skipWhitespaceAndAnnotations(type, 0)
+            var pos = baseStart
+            if (pos >= length) return null
+
+            // Scan the package prefix and outermost class segment (ending at the first segment
+            // containing an uppercase character, a post-dot type-use annotation, or generic type
+            // arguments). Leading annotations at offset 0 belong to the innermost nested class.
+            val segStart = pos
+            val segEnd = scanIdentifierEnd(type, segStart)
+            var foundOuterClass = hasUpperCase(type, segStart, segEnd)
+            pos = skipPostSegment(type, segEnd)
+            if (pos > segEnd && type.substring(segEnd, pos).contains('<')) {
+                foundOuterClass = true
+            }
+            while (!foundOuterClass && isNonEllipsisDot(type, pos)) {
+                val afterDot = pos + 1
+                val nextStart = skipWhitespaceAndAnnotations(type, afterDot)
+                val hadAnn = nextStart > skipWhitespace(type, afterDot)
+                val nextEnd = scanIdentifierEnd(type, nextStart)
+                val afterSegment = skipPostSegment(type, nextEnd)
+                foundOuterClass =
+                    hadAnn ||
+                        hasUpperCase(type, nextStart, nextEnd) ||
+                        (afterSegment > nextEnd &&
+                            type.substring(nextEnd, afterSegment).contains('<'))
+                pos = afterSegment
+            }
+
+            // If another `.` follows the outermost class segment, find the last top-level `.` so
+            // everything before it forms the immediate enclosing outer class type.
+            var lastNestedDot = -1
+            while (isNonEllipsisDot(type, pos)) {
+                lastNestedDot = pos
+                pos = skipWhitespaceAndAnnotations(type, pos + 1)
+                pos = scanIdentifierEnd(type, pos)
+                pos = skipPostSegment(type, pos)
+            }
+            if (lastNestedDot < 0) return null
+            val outerRaw = type.substring(baseStart, lastNestedDot).trim()
+            return if (outerRaw.isEmpty()) null else ParsedClassType(outerRaw, scope)
+        }
+
+        private fun hasUpperCase(text: String, start: Int, end: Int): Boolean {
+            for (i in start until end) {
+                if (text[i].isUpperCase()) return true
+            }
+            return false
+        }
+
+        /**
          * Parses `(extendsBound, superBound)` from a wildcard [type] string, supplying an implicit
          * `java.lang.Object` upper bound when omitted to match eager `DefaultTypeItemParser`.
          */
@@ -561,6 +619,12 @@ internal class ParsedClassType(
 ) : ParsedSignatureType(rawType, scope, varargsFlag = false), ApiClassType {
     override val qualifiedName: String
         get() = toErasedTypeString()
+
+    override val className: String
+        get() = qualifiedName.substringAfterLast('.')
+
+    override val outerClassType: ApiClassType? by
+        lazy(LazyThreadSafetyMode.NONE) { parseOuterClassType(rawType, scope) }
 
     override val jvmDescriptor: String
         get() = explicitJvmDescriptor ?: super.jvmDescriptor

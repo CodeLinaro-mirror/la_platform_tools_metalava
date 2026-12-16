@@ -74,6 +74,30 @@ interface ApiClassType : ApiType {
     /** Fully qualified erased class name (e.g. `"java.util.Map.Entry"`). */
     val qualifiedName: String
 
+    /**
+     * Unqualified simple class name of this type (e.g. `"String"` for `"java.lang.String"` and
+     * `"Entry"` for `"java.util.Map.Entry"`).
+     */
+    val className: String
+
+    /** Enclosing outer class type when this type represents a nested class, or `null` otherwise. */
+    val outerClassType: ApiClassType?
+
+    /**
+     * Dot-separated package name of this class type (e.g. `"java.util"` for
+     * `"java.util.Map.Entry"`), or `""` for the root package.
+     */
+    val packageName: String
+        get() {
+            var outermost: ApiClassType = this
+            while (true) {
+                outermost = outermost.outerClassType ?: break
+            }
+            val outermostName = outermost.qualifiedName
+            val dotIndex = outermostName.lastIndexOf('.')
+            return if (dotIndex < 0) "" else outermostName.substring(0, dotIndex)
+        }
+
     /** Generic type arguments supplied to this class type, or empty if unparameterized. */
     val arguments: List<ApiType>
 }

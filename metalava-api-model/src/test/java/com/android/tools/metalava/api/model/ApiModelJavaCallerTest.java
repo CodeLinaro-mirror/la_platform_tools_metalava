@@ -149,6 +149,16 @@ public class ApiModelJavaCallerTest {
                                 .toSimpleTypeString())
                 .isEqualTo("String");
 
+        ApiClassType outerType = new FakeApiClassType("java.util.Map", Collections.emptyList());
+        ApiClassType entryType =
+                new FakeApiClassType("java.util.Map.Entry", Collections.emptyList(), outerType);
+        assertThat(entryType.getPackageName()).isEqualTo("java.util");
+        assertThat(entryType.getClassName()).isEqualTo("Entry");
+        assertThat(entryType.getOuterClassType()).isSameInstanceAs(outerType);
+        assertThat(outerType.getPackageName()).isEqualTo("java.util");
+        assertThat(outerType.getClassName()).isEqualTo("Map");
+        assertThat(outerType.getOuterClassType()).isNull();
+
         ApiFieldReferenceValue fieldRef =
                 new FakeApiFieldReferenceValue("test.java.Mode", "FAST", found);
         assertThat(fieldRef.resolve()).isSameInstanceAs(found);

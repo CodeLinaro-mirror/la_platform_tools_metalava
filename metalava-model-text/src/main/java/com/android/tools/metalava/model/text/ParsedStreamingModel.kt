@@ -260,35 +260,7 @@ internal class ParsedClass(
                         }
                     }
             if (packageName.isEmpty()) {
-                val compact = rawSelf.replace(", ", ",")
-                val selfQualifiedName = qualifiedName
-                val descriptor = "L$jvmInternalName;"
-                object : ApiClassType {
-                    override val qualifiedName: String = selfQualifiedName
-                    override val jvmDescriptor: String = descriptor
-                    override val nullability: ApiNullability = ApiNullability.UNDEFINED
-                    override val annotations: List<ApiAnnotation> = emptyList()
-                    override val arguments: List<ApiType> by
-                        lazy(LazyThreadSafetyMode.NONE) {
-                            ParsedSignatureType.parseInnermostTypeArguments(rawSelf, typeScope)
-                        }
-
-                    override fun toTypeString(): String = compact
-
-                    override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
-                        if (spaceBetweenTypeArguments) rawSelf else compact
-
-                    override fun toTypeString(
-                        spaceBetweenTypeArguments: Boolean,
-                        includeNullability: Boolean,
-                    ): String = toTypeString(spaceBetweenTypeArguments)
-
-                    override fun toErasedTypeString(): String = selfQualifiedName
-
-                    override fun toSimpleTypeString(): String = compact
-
-                    override fun toString(): String = compact
-                }
+                RootPackageClassType(rawSelf, qualifiedName, typeScope)
             } else {
                 ParsedClassType(rawSelf, typeScope, explicitJvmDescriptor = "L$jvmInternalName;")
             }
@@ -732,4 +704,76 @@ internal class ParsedField(
         private fun constantTypeHintFor(erasedTypeName: String): TypeItem? =
             PRIMITIVE_TYPE_HINTS[erasedTypeName]
     }
+}
+
+/**
+ * [ApiClassType] for classes in the root (unnamed) package, avoiding [ParsedClassType]'s
+ * `java.lang.` fallback for unqualified single-segment class names.
+ */
+private class RootPackageClassType(
+    private val rawType: String,
+    override val qualifiedName: String,
+    private val typeScope: ErasedTypeScope,
+) : ApiClassType {
+    private val compact: String = rawType.replace(", ", ",")
+
+    override val packageName: String = ""
+
+    override val className: String = qualifiedName.substringAfterLast('.')
+
+    override val outerClassType: ApiClassType? by
+        lazy(LazyThreadSafetyMode.NONE) {
+            val dotIndex = qualifiedName.lastIndexOf('.')
+            if (dotIndex < 0) {
+                null
+            } else {
+                val outerQualifiedName = qualifiedName.substring(0, dotIndex)
+                val rawOuter = extractRawOuterPrefix(rawType) ?: outerQualifiedName
+                RootPackageClassType(rawOuter, outerQualifiedName, typeScope)
+            }
+        }
+
+    override val jvmDescriptor: String = "L${qualifiedName.replace('.', '$')};"
+
+    override val nullability: ApiNullability = ApiNullability.UNDEFINED
+
+    override val annotations: List<ApiAnnotation> = emptyList()
+
+    override val arguments: List<ApiType> by
+        lazy(LazyThreadSafetyMode.NONE) {
+            ParsedSignatureType.parseInnermostTypeArguments(rawType, typeScope)
+        }
+
+    override fun toTypeString(): String = compact
+
+    override fun toTypeString(spaceBetweenTypeArguments: Boolean): String =
+        if (spaceBetweenTypeArguments) rawType else compact
+
+    override fun toTypeString(
+        spaceBetweenTypeArguments: Boolean,
+        includeNullability: Boolean,
+    ): String = toTypeString(spaceBetweenTypeArguments)
+
+    override fun toErasedTypeString(): String = qualifiedName
+
+    override fun toSimpleTypeString(): String = compact
+
+    override fun toString(): String = compact
+}
+
+/**
+ * Returns the substring of [rawType] before its last top-level `.` (outside `<...>`), or `null`
+ * when [rawType] has no outer class qualifier.
+ */
+private fun extractRawOuterPrefix(rawType: String): String? {
+    var depth = 0
+    var lastDot = -1
+    for (i in rawType.indices) {
+        when (rawType[i]) {
+            '<' -> depth++
+            '>' -> if (depth > 0) depth--
+            '.' -> if (depth == 0) lastDot = i
+        }
+    }
+    return if (lastDot > 0) rawType.substring(0, lastDot).trimEnd() else null
 }

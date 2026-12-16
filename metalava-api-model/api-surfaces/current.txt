@@ -115,8 +115,14 @@ package com.android.tools.metalava.api.model {
 
   public interface ApiClassType extends com.android.tools.metalava.api.model.ApiType {
     method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.model.ApiType> getArguments();
+    method @InaccessibleFromKotlin public String getClassName();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassType? getOuterClassType();
+    method @InaccessibleFromKotlin public default String getPackageName();
     method @InaccessibleFromKotlin public String getQualifiedName();
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiType> arguments;
+    property public abstract String className;
+    property public abstract com.android.tools.metalava.api.model.ApiClassType? outerClassType;
+    property public default String packageName;
     property public abstract String qualifiedName;
   }
 

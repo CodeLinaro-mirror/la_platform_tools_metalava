@@ -888,13 +888,15 @@ class SignatureReaderEndToEndTest {
     }
 
     @Test
-    fun `isFileFacade works in parsed and streamed views`() {
+    fun `isFileFacade and ApiClassType packageName className outerClassType work in parsed and streamed views`() {
         val signature =
             """
                 // Signature format: 5.0
                 package test.facade {
                   public final class ${'$'}TopLevelDeclarations {
-                    method public static void topLevel();
+                    method public static java.util.Map.Entry<java.lang.String, java.lang.Integer> entry();
+                    method public static @test.facade.Tag java.lang.String annotatedTopLevel();
+                    method public static @test.facade.Tag java.util.Map<java.lang.String, java.lang.Integer>.Entry annotatedNested();
                   }
                   public class Regular {
                     ctor public Regular();
@@ -905,15 +907,55 @@ class SignatureReaderEndToEndTest {
 
         val input = SignatureInput.fromText("facade.txt", signature)
         val codebase = SignatureReader.parse(input)
-        assertTrue(
-            assertNotNull(codebase.findApiClass("test.facade.\$TopLevelDeclarations")).isFileFacade
-        )
-        assertFalse(assertNotNull(codebase.findApiClass("test.facade.Regular")).isFileFacade)
 
+        fun verify(facade: ApiClass, regular: ApiClass) {
+            assertTrue(facade.isFileFacade)
+            assertFalse(regular.isFileFacade)
+
+            val entryType = facade.methods.single { it.name == "entry" }.returnType as ApiClassType
+            assertEquals("java.util.Map.Entry", entryType.qualifiedName)
+            assertEquals("java.util", entryType.packageName)
+            assertEquals("Entry", entryType.className)
+            val mapOuter = assertNotNull(entryType.outerClassType)
+            assertEquals("java.util.Map", mapOuter.qualifiedName)
+            assertEquals("java.util", mapOuter.packageName)
+            assertEquals("Map", mapOuter.className)
+            assertNull(mapOuter.outerClassType)
+
+            val annotatedTop =
+                facade.methods.single { it.name == "annotatedTopLevel" }.returnType as ApiClassType
+            assertEquals("java.lang", annotatedTop.packageName)
+            assertEquals("String", annotatedTop.className)
+            assertNull(annotatedTop.outerClassType)
+            assertEquals(
+                listOf("test.facade.Tag"),
+                annotatedTop.annotations.map { it.qualifiedName }
+            )
+
+            val annotatedNested =
+                facade.methods.single { it.name == "annotatedNested" }.returnType as ApiClassType
+            assertEquals("java.util", annotatedNested.packageName)
+            assertEquals("Entry", annotatedNested.className)
+            assertEquals(
+                listOf("test.facade.Tag"),
+                annotatedNested.annotations.map { it.qualifiedName },
+            )
+            val paramOuter = assertNotNull(annotatedNested.outerClassType)
+            assertEquals("java.util.Map", paramOuter.qualifiedName)
+            assertEquals(2, paramOuter.arguments.size)
+            assertTrue(paramOuter.annotations.isEmpty())
+        }
+
+        verify(
+            assertNotNull(codebase.findApiClass("test.facade.\$TopLevelDeclarations")),
+            assertNotNull(codebase.findApiClass("test.facade.Regular")),
+        )
         SignatureReader.streamClasses(listOf(input)).use { stream ->
             val byName = stream.toList().associateBy { it.qualifiedName }
-            assertTrue(assertNotNull(byName["test.facade.\$TopLevelDeclarations"]).isFileFacade)
-            assertFalse(assertNotNull(byName["test.facade.Regular"]).isFileFacade)
+            verify(
+                assertNotNull(byName["test.facade.\$TopLevelDeclarations"]),
+                assertNotNull(byName["test.facade.Regular"]),
+            )
         }
     }
 }

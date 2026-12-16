@@ -1122,13 +1122,13 @@ interface ClassTypeItem :
     override val arguments: List<TypeArgumentTypeItem>
 
     /** The outer class type of this class, if it is a nested type. */
-    val outerClassType: ClassTypeItem?
+    override val outerClassType: ClassTypeItem?
 
     /**
      * The name of the class, e.g. "String" for "java.lang.String" and "Inner" for
      * "test.pkg.Outer.Inner".
      */
-    val className: String
+    override val className: String
 
     /**
      * Get the class name prefix, i.e. the part before [className] and after which type use

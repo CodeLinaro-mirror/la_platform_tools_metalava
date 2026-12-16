@@ -503,9 +503,12 @@ internal open class FakeApiType(
     override fun toSimpleTypeString(): String = simpleTypeString
 }
 
-internal class FakeApiClassType(
+internal class FakeApiClassType
+@JvmOverloads
+constructor(
     override val qualifiedName: String,
     override val arguments: List<ApiType> = emptyList(),
+    override val outerClassType: ApiClassType? = null,
 ) :
     FakeApiType(
         typeString =
@@ -517,7 +520,9 @@ internal class FakeApiClassType(
             else
                 "${qualifiedName.removePrefix("java.lang.")}<${arguments.joinToString(",") { it.toSimpleTypeString() }}>",
     ),
-    ApiClassType
+    ApiClassType {
+    override val className: String = qualifiedName.substringAfterLast('.')
+}
 
 internal class FakeApiArrayType(
     override val componentType: ApiType,

@@ -666,6 +666,8 @@ class ParsedStreamingModelTest {
         val cls = ParsedClass(header, scope, emptyList(), emptyList(), emptyList())
         val selfType = cls.selfClassType
         assertEquals("Outer.Pair", selfType.qualifiedName)
+        assertEquals("", selfType.packageName)
+        assertEquals("Pair", selfType.className)
         assertEquals("Outer.Pair<A,B>", selfType.toTypeString())
         assertEquals("Outer.Pair<A, B>", selfType.toTypeString(spaceBetweenTypeArguments = true))
         assertEquals("Outer.Pair", selfType.toErasedTypeString())
@@ -673,6 +675,13 @@ class ParsedStreamingModelTest {
         assertEquals("Outer.Pair<A,B>", selfType.toString())
         assertEquals("LOuter\$Pair;", selfType.jvmDescriptor)
         assertThat(selfType.arguments.map { it.toTypeString() }).containsExactly("A", "B").inOrder()
+        val selfOuter = assertNotNull(selfType.outerClassType)
+        assertEquals("Outer", selfOuter.qualifiedName)
+        assertEquals("", selfOuter.packageName)
+        assertEquals("Outer", selfOuter.className)
+        assertEquals("LOuter;", selfOuter.jvmDescriptor)
+        assertNull(selfOuter.outerClassType)
+        assertThat(selfOuter.arguments).isEmpty()
 
         val outerScope =
             ErasedTypeScope.Empty.extend(
@@ -719,6 +728,15 @@ class ParsedStreamingModelTest {
         val mergedToNonStatic = merger.merge(narrower = staticClass, wider = nonStaticWider)
         assertEquals("Outer<T>.Pair<A, B>", mergedToNonStatic.header.selfTypeString)
         assertEquals("Outer<T>.Pair<A,B>", mergedToNonStatic.selfClassType.toTypeString())
+        assertEquals("", mergedToNonStatic.selfClassType.packageName)
+        val nonStaticOuter = assertNotNull(mergedToNonStatic.selfClassType.outerClassType)
+        assertEquals("Outer", nonStaticOuter.qualifiedName)
+        assertEquals("", nonStaticOuter.packageName)
+        assertEquals("Outer", nonStaticOuter.className)
+        assertEquals("LOuter;", nonStaticOuter.jvmDescriptor)
+        assertEquals("Outer<T>", nonStaticOuter.toTypeString())
+        assertThat(nonStaticOuter.arguments.map { it.toTypeString() }).containsExactly("T")
+        assertNull(nonStaticOuter.outerClassType)
         assertTrue(mergedToNonStatic.typeScope.contains("T"))
         assertTrue(mergedToNonStatic.typeScope.contains("A"))
         assertEquals("test.pkg.Base<T>", mergedToNonStatic.superClassType?.toTypeString())
