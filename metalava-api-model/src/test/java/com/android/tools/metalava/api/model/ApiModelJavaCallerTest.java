@@ -224,6 +224,13 @@ public class ApiModelJavaCallerTest {
                         method,
                         new FakeApiModifiers());
         ApiParameter apiParam = param;
+        assertThat(apiParam.getPublicName()).isNull();
+        assertThat(apiParam.getHasDefaultValue()).isFalse();
+        assertThat(apiParam.getParameterKind()).isEqualTo(ApiParameterKind.VALUE);
+        assertThat(ApiParameterKind.VALUE.getName()).isEqualTo("value");
+        assertThat(ApiParameterKind.RECEIVER.getName()).isEqualTo("receiver");
+        assertThat(ApiParameterKind.CONTEXT.getName()).isEqualTo("context");
+        assertThat(ApiParameterKind.CONTINUATION.getName()).isEqualTo("continuation");
         assertThat(found.getOwningProperty()).isNull();
         assertThat(method.getOwningProperty()).isNull();
         assertThat(apiParam.getOwningProperty()).isNull();

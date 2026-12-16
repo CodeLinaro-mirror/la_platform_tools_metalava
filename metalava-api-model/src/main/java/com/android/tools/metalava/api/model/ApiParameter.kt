@@ -21,8 +21,27 @@ interface ApiParameter : ApiItem {
     /** Parameter name (or synthetic name when unavailable in signature input). */
     val name: String
 
+    /**
+     * Public parameter name visible to callers using named arguments (for example, in Kotlin), or
+     * `null` when the parameter has no public name (such as Java parameters or unnamed signature
+     * entries).
+     */
+    val publicName: String?
+
     /** Declared type of this parameter. */
     val type: ApiType
+
+    /** Whether this parameter declares a default value (`optional` in signature files). */
+    // Kotlin forbids @get:JvmName on abstract interface properties.
+    @get:Suppress("GetterSetterNames") val hasDefaultValue: Boolean
+
+    /**
+     * Semantic role of this parameter (value, extension receiver, context, or suspend
+     * continuation).
+     *
+     * Named `parameterKind` to avoid a JVM getter clash with internal `ParameterItem.kind`.
+     */
+    val parameterKind: ApiParameterKind
 
     /**
      * Kotlin property initialized by this primary constructor parameter, or `null` if unrelated.

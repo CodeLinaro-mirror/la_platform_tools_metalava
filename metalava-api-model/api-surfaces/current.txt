@@ -323,12 +323,35 @@ package com.android.tools.metalava.api.model {
   }
 
   public interface ApiParameter extends com.android.tools.metalava.api.model.ApiItem {
+    method @InaccessibleFromKotlin public boolean getHasDefaultValue();
     method @InaccessibleFromKotlin public String getName();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiProperty? getOwningProperty();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiParameterKind getParameterKind();
+    method @InaccessibleFromKotlin public String? getPublicName();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiType getType();
+    property public abstract boolean hasDefaultValue;
     property public abstract String name;
     property public abstract com.android.tools.metalava.api.model.ApiProperty? owningProperty;
+    property public abstract com.android.tools.metalava.api.model.ApiParameterKind parameterKind;
+    property public abstract String? publicName;
     property public abstract com.android.tools.metalava.api.model.ApiType type;
+  }
+
+  public final class ApiParameterKind {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.model.ApiParameterKind CONTEXT;
+    field public static final com.android.tools.metalava.api.model.ApiParameterKind CONTINUATION;
+    field public static final com.android.tools.metalava.api.model.ApiParameterKind.Companion Companion;
+    field public static final com.android.tools.metalava.api.model.ApiParameterKind RECEIVER;
+    field public static final com.android.tools.metalava.api.model.ApiParameterKind VALUE;
+  }
+
+  public static final class ApiParameterKind.Companion {
+    property public com.android.tools.metalava.api.model.ApiParameterKind CONTEXT;
+    property public com.android.tools.metalava.api.model.ApiParameterKind CONTINUATION;
+    property public com.android.tools.metalava.api.model.ApiParameterKind RECEIVER;
+    property public com.android.tools.metalava.api.model.ApiParameterKind VALUE;
   }
 
   public interface ApiProperty extends com.android.tools.metalava.api.model.ApiMember com.android.tools.metalava.api.model.ApiTypeParameterOwner {

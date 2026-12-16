@@ -29,6 +29,7 @@ import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiPackage
 import com.android.tools.metalava.api.model.ApiParameter
+import com.android.tools.metalava.api.model.ApiParameterKind
 import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
@@ -364,6 +365,9 @@ internal class ParsedStreamingParameter(
     override val name: String,
     override val type: ParsedSignatureType,
     override val modifiers: MutableModifierList,
+    override val publicName: String? = null,
+    override val hasDefaultValue: Boolean = false,
+    override val parameterKind: ApiParameterKind = ApiParameterKind.VALUE,
 ) : ApiParameter {
     /** Callable that owns this parameter, populated once the callable is constructed. */
     private lateinit var owner: ApiCallable
@@ -413,6 +417,9 @@ internal class ParsedStreamingParameter(
             name = name,
             type = type,
             modifiers = modifiers,
+            publicName = publicName,
+            hasDefaultValue = hasDefaultValue,
+            parameterKind = parameterKind,
         )
 }
 

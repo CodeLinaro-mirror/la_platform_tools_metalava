@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.text
 
+import com.android.tools.metalava.api.model.ApiParameterKind
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
 import com.android.tools.metalava.api.model.isString
 import com.android.tools.metalava.api.signature.AnnotationMode
@@ -25,6 +26,7 @@ import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.JAVA_LANG_DEPRECATED
 import com.android.tools.metalava.model.MutableModifierList
+import com.android.tools.metalava.model.ParameterKind
 import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.VisibilityLevel
@@ -308,7 +310,14 @@ internal class SingleClassCollector(
                 fileLocation = eagerFileLocation(sourcePosition.offset),
                 parsedTypeParameters = typeParameters,
                 typeScope = callableScope,
-                parameters = parameters.map { it.toStreamingParameter(callableScope) },
+                parameters =
+                    parameters.map {
+                        it.toStreamingParameter(
+                            callableScope,
+                            isSuspendCallable = false,
+                            parameterCount = parameters.size,
+                        )
+                    },
                 throwsTypes =
                     throwsTypeStrings.map { ParsedSignatureType.create(it.type, callableScope) },
                 isForRemoval = currentItemHasRemovedAnnotation,
@@ -355,7 +364,14 @@ internal class SingleClassCollector(
                 parsedTypeParameters = typeParameters,
                 typeScope = callableScope,
                 returnType = ParsedSignatureType.create(returnTypeString.type, callableScope),
-                parameters = parameters.map { it.toStreamingParameter(callableScope) },
+                parameters =
+                    parameters.map {
+                        it.toStreamingParameter(
+                            callableScope,
+                            isSuspendCallable = modifiers.isSuspend,
+                            parameterCount = parameters.size,
+                        )
+                    },
                 throwsTypes =
                     throwsTypeStrings.map { ParsedSignatureType.create(it.type, callableScope) },
                 isForRemoval = currentItemHasRemovedAnnotation,
@@ -582,6 +598,8 @@ internal class SingleClassCollector(
      */
     private fun ParsedParameter.toStreamingParameter(
         scope: ErasedTypeScope,
+        isSuspendCallable: Boolean,
+        parameterCount: Int,
     ): ParsedStreamingParameter {
         val parsedType =
             ParsedSignatureType.create(
@@ -592,10 +610,19 @@ internal class SingleClassCollector(
         if (parsedType is ParsedArrayType && parsedType.isVarargs && !modifiers.isVarArg) {
             modifiers.setVarArg(true)
         }
+        val kind =
+            if (isSuspendCallable && index == parameterCount - 1) {
+                ApiParameterKind.CONTINUATION
+            } else {
+                (optionalKind ?: ParameterKind.VALUE).apiParameterKind
+            }
         return ParsedStreamingParameter(
             name = name,
             type = parsedType,
             modifiers = modifiers,
+            publicName = publicName,
+            hasDefaultValue = hasDefaultValue,
+            parameterKind = kind,
         )
     }
 

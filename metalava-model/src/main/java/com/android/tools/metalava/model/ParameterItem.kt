@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model
 
 import com.android.tools.metalava.api.model.ApiParameter
+import com.android.tools.metalava.api.model.ApiParameterKind
 import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
@@ -90,7 +91,7 @@ interface ParameterItem :
      * The public name of this parameter. In Kotlin, names are part of the public API; in Java they
      * are not.
      */
-    val publicName: String?
+    override val publicName: String?
 
     /**
      * Whether this parameter has a default value. In Kotlin, this is supported directly; in Java,
@@ -98,7 +99,7 @@ interface ParameterItem :
      * necessarily imply that the default value is accessible, and we know the body of the default
      * value.
      */
-    val hasDefaultValue: Boolean
+    override val hasDefaultValue: Boolean
 
     /** Whether this is a varargs parameter */
     val isVarArgs: Boolean
@@ -106,6 +107,9 @@ interface ParameterItem :
 
     /** The kind of parameter this is. See the values of [ParameterKind] for more details. */
     val kind: ParameterKind
+
+    override val parameterKind: ApiParameterKind
+        get() = kind.apiParameterKind
 
     /**
      * The property declared by this parameter; inverse of [PropertyItem.constructorParameter].
@@ -179,25 +183,28 @@ interface ParameterItem :
 }
 
 /** The possible kinds of [ParameterItem]s that can be defined in Java and Kotlin. */
-enum class ParameterKind {
+enum class ParameterKind(
+    /** Public [ApiParameterKind] constant corresponding to this internal parameter kind. */
+    val apiParameterKind: ApiParameterKind,
+) {
     /**
      * Any parameter from Java source or loaded from a jar, or a value parameter from Kotlin source.
      */
-    VALUE,
+    VALUE(ApiParameterKind.VALUE),
 
     /**
      * The synthetic receiver parameter generated for a Kotlin
      * [extension](https://kotlinlang.org/docs/extensions.html#receivers).
      */
-    RECEIVER,
+    RECEIVER(ApiParameterKind.RECEIVER),
 
     /** A Kotlin [context parameter](https://kotlinlang.org/docs/context-parameters.html). */
-    CONTEXT,
+    CONTEXT(ApiParameterKind.CONTEXT),
 
     /**
      * The synthetic
      * [continuation parameter](https://kotlinlang.org/spec/asynchronous-programming-with-coroutines.html#continuation-passing-style)
      * for a Kotlin suspend function.
      */
-    CONTINUATION,
+    CONTINUATION(ApiParameterKind.CONTINUATION),
 }

@@ -461,6 +461,9 @@ constructor(
     override val parent: ApiCallable,
     override val modifiers: ApiModifiers = FakeApiModifiers(),
     override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
+    override val publicName: String? = null,
+    override val hasDefaultValue: Boolean = false,
+    override val parameterKind: ApiParameterKind = ApiParameterKind.VALUE,
 ) : ApiParameter {
     override val containingClass: ApiClass = parent.containingClass
     override val containingPackage: ApiPackage = parent.containingClass.containingPackage

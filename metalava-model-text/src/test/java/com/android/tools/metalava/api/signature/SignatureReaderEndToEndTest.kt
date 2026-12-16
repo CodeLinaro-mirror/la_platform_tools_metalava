@@ -17,10 +17,12 @@
 package com.android.tools.metalava.api.signature
 
 import com.android.tools.metalava.api.model.ApiArrayType
+import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassKind
 import com.android.tools.metalava.api.model.ApiClassType
 import com.android.tools.metalava.api.model.ApiFieldReferenceValue
 import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiParameterKind
 import com.android.tools.metalava.api.model.ApiVisibility
 import com.android.tools.metalava.api.model.ApiWildcardType
 import com.android.tools.metalava.api.model.isAbstract
@@ -671,6 +673,57 @@ class SignatureReaderEndToEndTest {
             assertTrue(assertNotNull(streamedMarked.findField("REMOVED_FIELD")).isForRemoval)
             assertFalse(assertNotNull(streamedMarked.findField("KEPT_FIELD")).isForRemoval)
             assertFalse(assertNotNull(streamed["test.removal.KeptClass"]).isForRemoval)
+        }
+    }
+
+    @Test
+    fun `parameter publicName hasDefaultValue and parameterKind are exposed in parsed and streamed views`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.params {
+                  public class Sample {
+                    method public void kotlinStyle(context String ctx, receiver int recv, optional String label, int);
+                    method public suspend Object? fetch(String id, kotlin.coroutines.Continuation<? super String>);
+                  }
+                }
+            """
+                .trimIndent()
+
+        val input = SignatureInput.fromText("params.txt", signature)
+        val codebase = SignatureReader.parse(input)
+        val parsed = assertNotNull(codebase.findApiClass("test.params.Sample"))
+
+        fun verifyClass(cls: ApiClass) {
+            val kotlinStyle = cls.methods.single { it.name == "kotlinStyle" }
+            assertEquals(
+                listOf("ctx", "recv", "label", null),
+                kotlinStyle.parameters.map { it.publicName },
+            )
+            assertEquals(
+                listOf(false, false, true, false),
+                kotlinStyle.parameters.map { it.hasDefaultValue },
+            )
+            assertEquals(
+                listOf(
+                    ApiParameterKind.CONTEXT,
+                    ApiParameterKind.RECEIVER,
+                    ApiParameterKind.VALUE,
+                    ApiParameterKind.VALUE,
+                ),
+                kotlinStyle.parameters.map { it.parameterKind },
+            )
+
+            val fetch = cls.methods.single { it.name == "fetch" }
+            assertEquals(
+                listOf(ApiParameterKind.VALUE, ApiParameterKind.CONTINUATION),
+                fetch.parameters.map { it.parameterKind },
+            )
+        }
+
+        verifyClass(parsed)
+        SignatureReader.streamClasses(listOf(input)).use { stream ->
+            verifyClass(stream.toList().single())
         }
     }
 }
