@@ -336,6 +336,7 @@ constructor(
     override val hasTypeParameters: Boolean = false,
     override val fileLocation: ApiFileLocation = FakeApiFileLocation.UNKNOWN,
     override val isForRemoval: Boolean = false,
+    override val isFileFacade: Boolean = false,
 ) : ApiClass {
     override val supportedTargetLanguages: Set<ApiTargetLanguage> =
         setOf(ApiTargetLanguage.KOTLIN, ApiTargetLanguage.JAVA, ApiTargetLanguage.BYTECODE)

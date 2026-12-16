@@ -38,6 +38,7 @@ import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiTypeParameter
 import com.android.tools.metalava.api.model.ApiValue
 import com.android.tools.metalava.api.reporter.ApiFileLocation
+import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.JAVA_LANG_OBJECT
@@ -222,6 +223,9 @@ internal class ParsedClass(
 
     override val hasTypeParameters: Boolean
         get() = header.typeParameters.isNotEmpty()
+
+    override val isFileFacade: Boolean
+        get() = header.fullName == ClassItem.TOP_LEVEL_DECLARATION_FACADE_NAME
 
     override val typeParameters: List<ApiTypeParameter> by
         lazy(LazyThreadSafetyMode.NONE) {

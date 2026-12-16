@@ -67,6 +67,7 @@ public class ApiModelJavaCallerTest {
         assertThat(classLocation.getCharacterPosition()).isEqualTo(0);
         assertThat(header.isForRemoval()).isFalse();
         assertThat(cdef.isForRemoval()).isFalse();
+        assertThat(cdef.isFileFacade()).isFalse();
         assertThat(cdef.getKind()).isEqualTo(ApiClassKind.ENUM);
         assertThat(cdef.getPermitTypes()).isEmpty();
         assertThat(cdef.getModifiers().getVisibility()).isEqualTo(ApiVisibility.PUBLIC);

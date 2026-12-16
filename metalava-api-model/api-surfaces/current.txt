@@ -49,12 +49,14 @@ package com.android.tools.metalava.api.model {
     method @InaccessibleFromKotlin public String getSimpleName();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClass? getSuperClass();
     method @InaccessibleFromKotlin public com.android.tools.metalava.api.model.ApiClassType? getSuperClassType();
+    method @InaccessibleFromKotlin public boolean isFileFacade();
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiConstructor> constructors;
     property public abstract com.android.tools.metalava.api.model.ApiPackage containingPackage;
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiField> fields;
     property public abstract String fullName;
     property public abstract boolean hasTypeParameters;
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiClassType> interfaceTypes;
+    property public abstract boolean isFileFacade;
     property public abstract com.android.tools.metalava.api.model.ApiClassKind kind;
     property public abstract java.util.List<com.android.tools.metalava.api.model.ApiMethod> methods;
     property public default String packageName;

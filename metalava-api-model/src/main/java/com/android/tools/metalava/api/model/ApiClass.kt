@@ -71,6 +71,14 @@ interface ApiClass : ApiItem, ApiClassHeader, ApiTypeParameterOwner {
     // Kotlin forbids @get:JvmName on abstract interface properties.
     @get:Suppress("GetterSetterNames") val hasTypeParameters: Boolean
 
+    /**
+     * Whether this class is a Kotlin file facade (such as a `*Kt` class or synthetic
+     * `$TopLevelDeclarations` container) holding top-level declarations rather than a regular
+     * class. Note that text signature inputs only identify synthetic `$TopLevelDeclarations`
+     * containers (not JVM `*Kt` facade classes).
+     */
+    val isFileFacade: Boolean
+
     override val containingPackage: ApiPackage
 
     /** Finds a field declared directly on this class by [fieldName], or returns `null`. */

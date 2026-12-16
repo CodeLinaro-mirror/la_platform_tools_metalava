@@ -886,4 +886,34 @@ class SignatureReaderEndToEndTest {
             verifyClass(stream.toList().single())
         }
     }
+
+    @Test
+    fun `isFileFacade works in parsed and streamed views`() {
+        val signature =
+            """
+                // Signature format: 5.0
+                package test.facade {
+                  public final class ${'$'}TopLevelDeclarations {
+                    method public static void topLevel();
+                  }
+                  public class Regular {
+                    ctor public Regular();
+                  }
+                }
+            """
+                .trimIndent()
+
+        val input = SignatureInput.fromText("facade.txt", signature)
+        val codebase = SignatureReader.parse(input)
+        assertTrue(
+            assertNotNull(codebase.findApiClass("test.facade.\$TopLevelDeclarations")).isFileFacade
+        )
+        assertFalse(assertNotNull(codebase.findApiClass("test.facade.Regular")).isFileFacade)
+
+        SignatureReader.streamClasses(listOf(input)).use { stream ->
+            val byName = stream.toList().associateBy { it.qualifiedName }
+            assertTrue(assertNotNull(byName["test.facade.\$TopLevelDeclarations"]).isFileFacade)
+            assertFalse(assertNotNull(byName["test.facade.Regular"]).isFileFacade)
+        }
+    }
 }
