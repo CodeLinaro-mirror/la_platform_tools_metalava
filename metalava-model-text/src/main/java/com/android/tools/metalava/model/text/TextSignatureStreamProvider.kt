@@ -23,6 +23,7 @@ import com.android.tools.metalava.api.signature.SignatureInput
 import com.android.tools.metalava.api.signature.SignatureParseException
 import com.android.tools.metalava.api.signature.SignatureStreamOptions
 import com.android.tools.metalava.api.signature.SignatureStreamProvider
+import com.android.tools.metalava.reporter.FileLocation
 import java.util.Spliterator
 import java.util.Spliterators
 import java.util.function.Consumer
@@ -131,6 +132,10 @@ internal fun parseLegacyFormat(specifier: String?): FileFormat? {
     return try {
         FileFormat.parseSpecifier(specifier)
     } catch (e: ApiParseException) {
-        throw SignatureParseException(e.message, e)
+        throw SignatureParseException(
+            e.message,
+            e,
+            e.location?.takeIf { it != FileLocation.UNKNOWN }?.detached(),
+        )
     }
 }

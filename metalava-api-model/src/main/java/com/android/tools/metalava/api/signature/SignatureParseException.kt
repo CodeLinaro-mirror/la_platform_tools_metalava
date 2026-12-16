@@ -16,11 +16,28 @@
 
 package com.android.tools.metalava.api.signature
 
+import com.android.tools.metalava.api.reporter.ApiFileLocation
+
 /** Checked exception thrown when parsing an API signature file fails. */
 class SignatureParseException : Exception {
+    /** Source or signature file location where the parse error occurred, or `null` if unknown. */
+    val fileLocation: ApiFileLocation?
+
     /** Creates an exception with the given diagnostic [message]. */
-    constructor(message: String) : super(message)
+    constructor(message: String) : this(message, cause = null, fileLocation = null)
 
     /** Creates an exception with the given diagnostic [message] and underlying [cause]. */
-    constructor(message: String, cause: Throwable?) : super(message, cause)
+    constructor(message: String, cause: Throwable?) : this(message, cause, fileLocation = null)
+
+    /**
+     * Creates an exception with the given diagnostic [message], optional [cause], and optional
+     * structured [fileLocation].
+     */
+    constructor(
+        message: String,
+        cause: Throwable?,
+        fileLocation: ApiFileLocation?,
+    ) : super(message, cause) {
+        this.fileLocation = fileLocation
+    }
 }

@@ -24,6 +24,8 @@ import com.android.tools.metalava.api.signature.SignatureParseException
 import com.android.tools.metalava.api.signature.SignatureParseOptions
 import com.android.tools.metalava.api.signature.SignatureReaderProvider
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.parser.ParseException
+import com.android.tools.metalava.model.value.ValueProviderException
 import com.android.tools.metalava.reporter.AbstractBasicReporter
 import com.android.tools.metalava.reporter.BaseReporter
 import com.android.tools.metalava.reporter.FileLocation
@@ -60,8 +62,14 @@ class TextSignatureReaderProvider : SignatureReaderProvider {
                 codebaseConfig = codebaseConfig,
                 formatForLegacyFiles = formatForLegacyFiles,
             )
-        } catch (e: ApiParseException) {
-            throw SignatureParseException(e.message, e)
+        } catch (e: ParseException) {
+            throw SignatureParseException(
+                e.message,
+                e,
+                e.location?.takeIf { it != FileLocation.UNKNOWN }?.detached(),
+            )
+        } catch (e: ValueProviderException) {
+            throw SignatureParseException(e.message ?: "Failed to parse signature value", e)
         } catch (e: IOException) {
             throw SignatureParseException(e.message ?: "Failed to read signature input", e)
         }

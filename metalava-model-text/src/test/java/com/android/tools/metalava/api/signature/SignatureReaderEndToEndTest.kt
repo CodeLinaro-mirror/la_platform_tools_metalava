@@ -38,6 +38,8 @@ import com.android.tools.metalava.api.model.isStatic
 import com.android.tools.metalava.api.model.isString
 import com.android.tools.metalava.api.reporter.ApiDiagnostic
 import com.android.tools.metalava.api.reporter.ApiSeverity
+import com.android.tools.metalava.model.parser.ParseException
+import com.android.tools.metalava.model.text.ApiParseException
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -983,5 +985,76 @@ class SignatureReaderEndToEndTest {
         )
         val field = assertNotNull(cls.findField("MESSAGE"))
         assertEquals("hello world", field.constantValue?.asString())
+    }
+
+    @Test
+    fun `SignatureParseException exposes structured detached fileLocation for parse and stream errors`() {
+        val malformed =
+            """
+                // Signature format: 5.0
+                package test.broken {
+                  public class Sample {
+                    method public void broken(
+                  }
+                }
+            """
+                .trimIndent()
+
+        val parseError =
+            assertFailsWith<SignatureParseException> {
+                SignatureReader.parse(SignatureInput.fromText("broken.txt", malformed))
+            }
+        val parseLocation = assertNotNull(parseError.fileLocation)
+        assertTrue(parseLocation.filename.orEmpty().endsWith("broken.txt"))
+        assertTrue(parseLocation.line >= 4)
+        // Verify both fileLocation and the wrapped ParseException.cause location are detached
+        // snapshots rather than retaining LineMapFileLocation / backing apiText buffers.
+        assertEquals("FixedFileLocation", parseLocation.javaClass.simpleName)
+        val parseCause = assertNotNull(parseError.cause as? ParseException)
+        val causeLocation = assertNotNull(parseCause.location)
+        assertEquals("FixedFileLocation", causeLocation.javaClass.simpleName)
+
+        val streamError =
+            assertFailsWith<SignatureParseException> {
+                SignatureReader.streamClasses(
+                        listOf(SignatureInput.fromText("stream-broken.txt", malformed))
+                    )
+                    .use { it.toList() }
+            }
+        val streamLocation = assertNotNull(streamError.fileLocation)
+        assertTrue(streamLocation.filename.orEmpty().endsWith("stream-broken.txt"))
+        assertTrue(streamLocation.line >= 4)
+        assertEquals("FixedFileLocation", streamLocation.javaClass.simpleName)
+        val streamCause = assertNotNull(streamError.cause as? ParseException)
+        assertEquals("FixedFileLocation", assertNotNull(streamCause.location).javaClass.simpleName)
+
+        // Plain ParseException from truncated annotation attributes at EOF must be wrapped as
+        // SignatureParseException rather than escaping unchecked from SignatureReader.parse.
+        val truncatedAnnotation =
+            """
+                // Signature format: 5.0
+                package test.broken {
+                  public class Sample {
+                    method @test.Anno(a =
+            """
+                .trimIndent()
+        val truncatedError =
+            assertFailsWith<SignatureParseException> {
+                SignatureReader.parse(SignatureInput.fromText("trunc.txt", truncatedAnnotation))
+            }
+        assertTrue(truncatedError.cause is ParseException)
+        assertFalse(truncatedError.cause is ApiParseException)
+
+        // Location-less format specifier validation errors leave fileLocation null.
+        val specifierError =
+            assertFailsWith<SignatureParseException> {
+                SignatureReader.parse(
+                    SignatureInput.fromText("ok.txt", "package test.ok {}"),
+                    SignatureParseOptions.builder()
+                        .setLegacyFormatSpecifier("not-a-valid-version")
+                        .build(),
+                )
+            }
+        assertNull(specifierError.fileLocation)
     }
 }

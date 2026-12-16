@@ -27,6 +27,7 @@ import com.android.tools.metalava.api.model.FakeApiCodebase;
 import com.android.tools.metalava.api.model.FakeApiModifiers;
 import com.android.tools.metalava.api.model.FakeApiPackage;
 import com.android.tools.metalava.api.reporter.ApiDiagnostic;
+import com.android.tools.metalava.api.reporter.ApiFileLocation;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -150,5 +151,26 @@ public class SignatureReaderJavaTest {
                         throw new AssertionError("Unexpected parse exception", e);
                     }
                 });
+        ApiFileLocation location =
+                new ApiFileLocation() {
+                    @Override
+                    public String getFilename() {
+                        return "broken.txt";
+                    }
+
+                    @Override
+                    public int getLine() {
+                        return 4;
+                    }
+
+                    @Override
+                    public int getCharacterPosition() {
+                        return 2;
+                    }
+                };
+        SignatureParseException located =
+                new SignatureParseException("syntax error", null, location);
+        assertThat(located.getFileLocation()).isSameInstanceAs(location);
+        assertThat(new SignatureParseException("plain").getFileLocation()).isNull();
     }
 }

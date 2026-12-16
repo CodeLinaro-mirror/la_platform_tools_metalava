@@ -19,8 +19,10 @@ import com.android.tools.metalava.reporter.FileLocation
 
 open class ParseException(
     message: String,
-    private val location: FileLocation? = null,
+    location: FileLocation? = null,
 ) : Exception(message) {
+    /** Detached source location for this parse error, if known. */
+    val location: FileLocation? = location?.detached()
 
     override val message: String
         get() {

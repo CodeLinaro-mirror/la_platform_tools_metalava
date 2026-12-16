@@ -30,6 +30,7 @@ import com.android.tools.metalava.api.model.FakeApiPackage
 import com.android.tools.metalava.api.model.InternalMetalavaModelApi
 import com.android.tools.metalava.api.model.isDeprecated
 import com.android.tools.metalava.api.reporter.ApiDiagnostic
+import com.android.tools.metalava.api.reporter.ApiFileLocation
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -200,15 +201,28 @@ class SignatureReaderTest {
     }
 
     @Test
-    fun `SignatureParseException preserves message and cause`() {
+    fun `SignatureParseException preserves message, cause, and optional fileLocation`() {
         val simple = SignatureParseException("bad token")
         assertThat(simple.message).isEqualTo("bad token")
         assertThat(simple.cause).isNull()
+        assertThat(simple.fileLocation).isNull()
 
         val root = IllegalStateException("root")
         val wrapped = SignatureParseException("wrapped", root)
         assertThat(wrapped.message).isEqualTo("wrapped")
         assertThat(wrapped.cause).isSameInstanceAs(root)
+        assertThat(wrapped.fileLocation).isNull()
+
+        val location =
+            object : ApiFileLocation {
+                override val filename: String = "broken.txt"
+                override val line: Int = 7
+                override val characterPosition: Int = 3
+            }
+        val located = SignatureParseException("located", root, location)
+        assertThat(located.message).isEqualTo("located")
+        assertThat(located.cause).isSameInstanceAs(root)
+        assertThat(located.fileLocation).isSameInstanceAs(location)
     }
 
     @Test

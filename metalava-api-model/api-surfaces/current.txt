@@ -528,6 +528,9 @@ package com.android.tools.metalava.api.signature {
   public final class SignatureParseException extends Exception {
     ctor public SignatureParseException(String message);
     ctor public SignatureParseException(String message, Throwable? cause);
+    ctor public SignatureParseException(String message, Throwable? cause, com.android.tools.metalava.api.reporter.ApiFileLocation? fileLocation);
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiFileLocation? getFileLocation();
+    property public com.android.tools.metalava.api.reporter.ApiFileLocation? fileLocation;
   }
 
   public final class SignatureParseOptions {

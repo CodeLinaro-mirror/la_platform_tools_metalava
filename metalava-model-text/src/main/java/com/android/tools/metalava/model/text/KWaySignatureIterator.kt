@@ -430,7 +430,11 @@ internal class KWaySignatureIterator(
         } catch (e: SignatureParseException) {
             throw e
         } catch (e: ParseException) {
-            throw SignatureParseException(e.message, e)
+            throw SignatureParseException(
+                e.message,
+                e,
+                e.location?.takeIf { it != FileLocation.UNKNOWN }?.detached(),
+            )
         } catch (e: ValueProviderException) {
             throw SignatureParseException(e.message ?: "Failed to merge signature inputs", e)
         }
@@ -501,7 +505,11 @@ internal class KWaySignatureIterator(
                             " but now with \"$annotations\"",
                         pkgLocation,
                     )
-                throw SignatureParseException(parseException.message, parseException)
+                throw SignatureParseException(
+                    parseException.message,
+                    parseException,
+                    parseException.location?.takeIf { it != FileLocation.UNKNOWN }?.detached(),
+                )
             }
         }
     }
@@ -837,11 +845,16 @@ internal class KWaySignatureIterator(
             } catch (e: SignatureParseException) {
                 throw e
             } catch (e: ApiParseException) {
-                throw SignatureParseException(e.message, e)
+                throw SignatureParseException(
+                    e.message,
+                    e,
+                    e.location?.takeIf { it != FileLocation.UNKNOWN }?.detached(),
+                )
             } catch (e: ParseException) {
                 throw SignatureParseException(
                     "Failed to parse '${input.filename}': ${e.message}",
                     e,
+                    e.location?.takeIf { it != FileLocation.UNKNOWN }?.detached(),
                 )
             } catch (e: ValueProviderException) {
                 throw SignatureParseException(
