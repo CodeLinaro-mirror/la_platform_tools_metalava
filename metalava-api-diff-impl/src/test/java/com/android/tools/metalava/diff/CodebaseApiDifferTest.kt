@@ -29,6 +29,7 @@ import com.android.tools.metalava.api.diff.ApiInheritanceChangeKind
 import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
+import com.android.tools.metalava.api.diff.ApiTypeAliasChange
 import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClass
 import com.android.tools.metalava.api.model.ApiClassType
@@ -86,7 +87,7 @@ class CodebaseApiDifferTest {
     }
 
     @Test
-    fun `removed packages skip typealiases and empty typealias-only packages`() {
+    fun `removed packages emit typealiases after classes including typealias-only packages`() {
         val oldApi =
             """
                 // Signature format: 5.0
@@ -117,6 +118,33 @@ class CodebaseApiDifferTest {
         val result = runDiff(oldApi, newApi)
 
         assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "remPkgStart:test.aliasOnly",
+                "remTypeAlias:Only",
+                "remPkgEnd:test.aliasOnly",
+                "remPkgStart:test.mixed",
+                "remClass:KeptClass",
+                "remTypeAlias:Alias",
+                "remPkgEnd:test.mixed",
+                "end",
+            )
+            .inOrder()
+        val summary = result.summary!!
+        assertThat(summary.oldPackageCount).isEqualTo(3)
+        assertThat(summary.newPackageCount).isEqualTo(1)
+        assertThat(summary.packagesRemoved).isEqualTo(2)
+
+        // Filtering to JAVA excludes Kotlin-only typealiases and typealias-only packages.
+        val javaResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setRequiredTargetLanguage(ApiTargetLanguage.JAVA)
+                    .build(),
+            )
+        assertThat(javaResult.events)
             .containsExactly(
                 "start:1.0->2.0",
                 "remPkgStart:test.mixed",
@@ -194,14 +222,18 @@ class CodebaseApiDifferTest {
                 "addClass:AliasToClass.Inner",
                 "remClass:ClassToAlias",
                 "remClass:ClassToAlias.Inner",
+                "chgTypeAlias:AliasOnly",
+                "remTypeAlias:AliasToClass",
+                "addTypeAlias:ClassToAlias",
                 "chgPkgEnd:test.pkg",
                 "end",
             )
             .inOrder()
+        assertThat(result.typeAliasChanges.getValue("AliasOnly").hasAliasedTypeChanged()).isTrue()
     }
 
     @Test
-    fun `matched packages transitioning to or from typealias-only emit added or removed package callbacks`() {
+    fun `matched packages transitioning to or from typealias-only emit changed package callbacks`() {
         val oldApi =
             """
                 // Signature format: 5.0
@@ -241,6 +273,37 @@ class CodebaseApiDifferTest {
         val result = runDiff(oldApi, newApi)
 
         assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.addedFromAlias",
+                "addClass:SameName",
+                "addClass:SameName.Inner",
+                "remTypeAlias:SameName",
+                "chgPkgEnd:test.addedFromAlias",
+                "chgPkgStart:test.removedToAlias",
+                "remClass:SameName",
+                "remClass:SameName.Inner",
+                "addTypeAlias:SameName",
+                "chgPkgEnd:test.removedToAlias",
+                "chgPkgStart:test.stillAliasOnly",
+                "addTypeAlias:NewAlias",
+                "remTypeAlias:OldAlias",
+                "chgPkgEnd:test.stillAliasOnly",
+                "end",
+            )
+            .inOrder()
+
+        // In Java-only mode, Kotlin typealiases are excluded so transitions become added/removed
+        // packages and typealias-only packages are omitted.
+        val javaResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setRequiredTargetLanguage(ApiTargetLanguage.JAVA)
+                    .build(),
+            )
+        assertThat(javaResult.events)
             .containsExactly(
                 "start:1.0->2.0",
                 "addPkgStart:test.addedFromAlias",
@@ -2394,27 +2457,40 @@ class CodebaseApiDifferTest {
         //   UnchangedOuter.UnchangedInner, ChangedClass, WholeRemoved.
         // test.mixed new included classes (6): AliasToClass, EmittedAdded, UnchangedOuter,
         //   UnchangedOuter.UnchangedInner, ChangedClass, WholeAdded.
-        // Excluded: IgnoredAlias (typealias), FilteredOut (classFilter).
-        // Removed (3): ClassToAlias (typealias transition), EmittedRemoved (emit=false),
+        // test.mixed old included typealiases (2): IgnoredAlias, AliasToClass.
+        // test.mixed new included typealiases (2): IgnoredAlias, ClassToAlias.
+        // Excluded: FilteredOut (classFilter).
+        // Removed classes (3): ClassToAlias (typealias transition), EmittedRemoved (emit=false),
         //   WholeRemoved (removedClassItem).
-        // Added (3): AliasToClass (typealias transition), EmittedAdded (emit=true),
+        // Added classes (3): AliasToClass (typealias transition), EmittedAdded (emit=true),
         //   WholeAdded (addedClassItem).
-        // Changed (1): ChangedClass.
+        // Changed classes (1): ChangedClass.
+        // Removed typealiases (1): AliasToClass; Added typealiases (1): ClassToAlias.
         val mixedStats = listener.packageStats.getValue("test.mixed")
         assertThat(mixedStats.oldClassCount).isEqualTo(6)
         assertThat(mixedStats.newClassCount).isEqualTo(6)
+        assertThat(mixedStats.oldTypeAliasCount).isEqualTo(2)
+        assertThat(mixedStats.newTypeAliasCount).isEqualTo(2)
         assertThat(mixedStats.classesRemoved).isEqualTo(3)
         assertThat(mixedStats.classesAdded).isEqualTo(3)
         assertThat(mixedStats.classesChanged).isEqualTo(1)
+        assertThat(mixedStats.typeAliasesRemoved).isEqualTo(1)
+        assertThat(mixedStats.typeAliasesAdded).isEqualTo(1)
+        assertThat(mixedStats.typeAliasesChanged).isEqualTo(0)
 
         // test.declonly has only a package annotation change; its 2 unchanged classes (Stable and
         // Stable.Nested) are still counted accurately in oldClassCount/newClassCount.
         val declOnlyStats = listener.packageStats.getValue("test.declonly")
         assertThat(declOnlyStats.oldClassCount).isEqualTo(2)
         assertThat(declOnlyStats.newClassCount).isEqualTo(2)
+        assertThat(declOnlyStats.oldTypeAliasCount).isEqualTo(0)
+        assertThat(declOnlyStats.newTypeAliasCount).isEqualTo(0)
         assertThat(declOnlyStats.classesRemoved).isEqualTo(0)
         assertThat(declOnlyStats.classesAdded).isEqualTo(0)
         assertThat(declOnlyStats.classesChanged).isEqualTo(0)
+        assertThat(declOnlyStats.typeAliasesRemoved).isEqualTo(0)
+        assertThat(declOnlyStats.typeAliasesAdded).isEqualTo(0)
+        assertThat(declOnlyStats.typeAliasesChanged).isEqualTo(0)
     }
 
     @Test
@@ -3764,12 +3840,166 @@ class CodebaseApiDifferTest {
             .isNull()
     }
 
+    @Test
+    fun `typealias diffing reports aliased type nullability type params modifiers annotations and docs`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public typealias Stable = java.lang.String;
+                  public typealias TypeChanged = java.lang.String;
+                  public typealias NullChanged = java.lang.String;
+                  public typealias ParamChanged<T> = java.util.List<T>;
+                  public typealias ModChanged = java.lang.String;
+                  @test.pkg.Tag("v1") public typealias AnnChanged = java.lang.String;
+                  public typealias DocChanged = java.lang.String;
+                  public typealias RemovedAlias = java.lang.String;
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public typealias Stable = java.lang.String;
+                  public typealias TypeChanged = java.lang.CharSequence;
+                  public typealias NullChanged = java.lang.String?;
+                  public typealias ParamChanged<T extends java.lang.CharSequence> = java.util.List<T>;
+                  public deprecated typealias ModChanged = java.lang.String;
+                  @test.pkg.Tag("v2") public typealias AnnChanged = java.lang.String;
+                  public typealias DocChanged = java.lang.String;
+                  public typealias AddedAlias = java.lang.Integer;
+                }
+            """
+        val oldCodebase =
+            DocumentedCodebase(
+                parse(oldApi, "old.txt") as Codebase,
+                mapOf("test.pkg.DocChanged" to TestItemDocumentation("/** Old alias doc. */")),
+            )
+        val newCodebase =
+            DocumentedCodebase(
+                parse(newApi, "new.txt") as Codebase,
+                mapOf("test.pkg.DocChanged" to TestItemDocumentation("/** New alias doc. */")),
+            )
+
+        val listener = RecordingListener()
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").setShouldTrackDocChanges(true).build(),
+            listener,
+        )
+
+        assertThat(listener.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "addTypeAlias:AddedAlias",
+                "chgTypeAlias:AnnChanged",
+                "chgTypeAlias:DocChanged",
+                "chgTypeAlias:ModChanged",
+                "chgTypeAlias:NullChanged",
+                "chgTypeAlias:ParamChanged",
+                "remTypeAlias:RemovedAlias",
+                "chgTypeAlias:TypeChanged",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+
+        val typeChanged = listener.typeAliasChanges.getValue("TypeChanged")
+        assertThat(typeChanged.hasAliasedTypeChanged()).isTrue()
+        assertThat(typeChanged.hasAliasedTypeNullabilityChanged()).isFalse()
+        assertThat(typeChanged.hasTypeParametersChanged()).isFalse()
+        assertThat(typeChanged.isNewlyDeprecated).isFalse()
+
+        val nullChanged = listener.typeAliasChanges.getValue("NullChanged")
+        assertThat(nullChanged.hasAliasedTypeChanged()).isFalse()
+        assertThat(nullChanged.hasAliasedTypeNullabilityChanged()).isTrue()
+
+        val paramChanged = listener.typeAliasChanges.getValue("ParamChanged")
+        assertThat(paramChanged.hasTypeParametersChanged()).isTrue()
+        assertThat(paramChanged.hasAliasedTypeChanged()).isFalse()
+
+        val modChanged = listener.typeAliasChanges.getValue("ModChanged")
+        assertThat(modChanged.modifierChanges.addedModifiers)
+            .containsExactly(ApiModifier.DEPRECATED)
+        assertThat(modChanged.isNewlyDeprecated).isTrue()
+
+        val annChanged = listener.typeAliasChanges.getValue("AnnChanged")
+        assertThat(annChanged.annotationChanges.changed).hasSize(1)
+        assertThat(annChanged.annotationChanges.changed[0].oldAnnotation.qualifiedName)
+            .isEqualTo("test.pkg.Tag")
+
+        val docChanged = listener.typeAliasChanges.getValue("DocChanged")
+        assertThat(docChanged.docChange?.oldDocumentation?.text).isEqualTo("/** Old alias doc. */")
+        assertThat(docChanged.docChange?.newDocumentation?.text).isEqualTo("/** New alias doc. */")
+
+        val pkgStats = listener.packageStats.getValue("test.pkg")
+        assertThat(pkgStats.oldClassCount).isEqualTo(0)
+        assertThat(pkgStats.newClassCount).isEqualTo(0)
+        assertThat(pkgStats.oldTypeAliasCount).isEqualTo(8)
+        assertThat(pkgStats.newTypeAliasCount).isEqualTo(8)
+        assertThat(pkgStats.typeAliasesRemoved).isEqualTo(1)
+        assertThat(pkgStats.typeAliasesAdded).isEqualTo(1)
+        assertThat(pkgStats.typeAliasesChanged).isEqualTo(6)
+        // (1 + 1 + 2 * 6) / (8 + 8) = 14 / 16 = 87.5%
+        assertThat(pkgStats.percentDifference).isWithin(0.001).of(87.5)
+
+        val summary = listener.summary!!
+        assertThat(summary.typeAliasesRemoved).isEqualTo(1)
+        assertThat(summary.typeAliasesAdded).isEqualTo(1)
+        assertThat(summary.typeAliasesChanged).isEqualTo(6)
+
+        // With nullability tracking disabled, NullChanged is omitted.
+        val noNullResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0").setShouldTrackNullability(false).build(),
+            )
+        assertThat(noNullResult.typeAliasChanges.keys).doesNotContain("NullChanged")
+    }
+
+    @Test
+    fun `added packages emit classes before typealiases in ascending fullName order`() {
+        val oldApi = "// Signature format: 5.0\n"
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.added {
+                  public typealias BetaAlias = java.lang.String;
+                  public typealias AlphaAlias = java.lang.Integer;
+                  public class ZetaClass {
+                    ctor public ZetaClass();
+                  }
+                  public class AlphaClass {
+                    ctor public AlphaClass();
+                  }
+                }
+            """
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "addPkgStart:test.added",
+                "addClass:AlphaClass",
+                "addClass:ZetaClass",
+                "addTypeAlias:AlphaAlias",
+                "addTypeAlias:BetaAlias",
+                "addPkgEnd:test.added",
+                "end",
+            )
+            .inOrder()
+    }
+
     private class RecordingListener : ApiDiffListener {
         val events = mutableListOf<String>()
         val packageChanges = mutableMapOf<String, ApiPackageChange>()
         val packageStats = mutableMapOf<String, ApiPackageDiffStats>()
         val classChanges = mutableMapOf<String, ApiClassChange>()
         val classStats = mutableMapOf<String, ApiClassDiffStats>()
+        val typeAliasChanges = mutableMapOf<String, ApiTypeAliasChange>()
         val constructorChanges = mutableMapOf<String, ApiConstructorChange>()
         val methodChanges = mutableMapOf<String, ApiMethodChange>()
         val fieldChanges = mutableMapOf<String, ApiFieldChange>()
@@ -3889,6 +4119,23 @@ class CodebaseApiDifferTest {
         ) {
             events.add("chgField:${newField.name}")
             fieldChanges["${newField.containingClass.fullName}.${newField.name}"] = changes
+        }
+
+        override fun onRemovedTypeAlias(oldTypeAlias: ApiTypeAlias) {
+            events.add("remTypeAlias:${oldTypeAlias.fullName}")
+        }
+
+        override fun onAddedTypeAlias(newTypeAlias: ApiTypeAlias) {
+            events.add("addTypeAlias:${newTypeAlias.fullName}")
+        }
+
+        override fun onChangedTypeAlias(
+            oldTypeAlias: ApiTypeAlias,
+            newTypeAlias: ApiTypeAlias,
+            changes: ApiTypeAliasChange,
+        ) {
+            events.add("chgTypeAlias:${newTypeAlias.fullName}")
+            typeAliasChanges[newTypeAlias.fullName] = changes
         }
 
         override fun onDiffEnd(summary: ApiDiffSummary) {

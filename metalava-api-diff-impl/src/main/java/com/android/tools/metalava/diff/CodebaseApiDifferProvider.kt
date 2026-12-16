@@ -36,6 +36,7 @@ import com.android.tools.metalava.api.diff.ApiModifierChanges
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.diff.ApiParameterChange
+import com.android.tools.metalava.api.diff.ApiTypeAliasChange
 import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiCallable
 import com.android.tools.metalava.api.model.ApiClassType
@@ -73,6 +74,7 @@ import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.VariableTypeItem
 import com.android.tools.metalava.model.WildcardTypeItem
+import com.android.tools.metalava.model.asApiTypeAlias
 import com.android.tools.metalava.model.comparison.CodebaseComparator
 import com.android.tools.metalava.model.comparison.ComparisonVisitor
 import com.android.tools.metalava.model.toTargetLanguage
@@ -115,6 +117,7 @@ class CodebaseApiDifferProvider : ApiDifferProvider {
             new = new,
             requiredTargetLanguage = options.requiredTargetLanguage?.toTargetLanguage(),
             resolveInheritedMembers = options.shouldTrackInheritedMembers,
+            separateTypeAliases = true,
         )
 
         listener.onDiffEnd(engine.buildSummary())
@@ -212,6 +215,19 @@ private sealed class ClassEvent(val fullName: String) {
     ) : ClassEvent(newClass.fullName)
 }
 
+/** Buffered typealias-level event within a matched package, emitted in `fullName` order. */
+private sealed class TypeAliasEvent(val fullName: String) {
+    class Removed(val oldTypeAlias: ApiTypeAlias) : TypeAliasEvent(oldTypeAlias.fullName)
+
+    class Added(val newTypeAlias: ApiTypeAlias) : TypeAliasEvent(newTypeAlias.fullName)
+
+    class Changed(
+        val oldTypeAlias: ApiTypeAlias,
+        val newTypeAlias: ApiTypeAlias,
+        val change: ApiTypeAliasChange,
+    ) : TypeAliasEvent(newTypeAlias.fullName)
+}
+
 /** Buffered pair of matched members and their computed change object. */
 private data class ChangedMember<M, C>(val oldMember: M, val newMember: M, val change: C)
 
@@ -223,7 +239,10 @@ private class PackageFrame(
 ) {
     var oldClassCount = 0
     var newClassCount = 0
+    var oldTypeAliasCount = 0
+    var newTypeAliasCount = 0
     val classEvents = mutableListOf<ClassEvent>()
+    val typeAliasEvents = mutableListOf<TypeAliasEvent>()
 }
 
 /** Buffered state for a currently visited matched class. */
@@ -265,6 +284,10 @@ private class DiffEngine(
     private var classesAdded = 0
     private var classesChanged = 0
 
+    private var typeAliasesRemoved = 0
+    private var typeAliasesAdded = 0
+    private var typeAliasesChanged = 0
+
     private var constructorsRemoved = 0
     private var constructorsAdded = 0
     private var constructorsChanged = 0
@@ -280,12 +303,16 @@ private class DiffEngine(
     override fun removedPackageItem(old: PackageItem, from: PackageItem?) {
         if (!matchesPackage(old)) return
         val classes = collectPackageClasses(old)
-        if (classes.isEmpty()) return
+        val typeAliases = collectPackageTypeAliases(old)
+        if (classes.isEmpty() && typeAliases.isEmpty()) return
         oldPackageCount++
         packagesRemoved++
         listener.onRemovedPackageStart(old)
         for (cls in classes) {
             listener.onRemovedClass(cls)
+        }
+        for (alias in typeAliases) {
+            listener.onRemovedTypeAlias(alias)
         }
         listener.onRemovedPackageEnd(old)
     }
@@ -293,12 +320,16 @@ private class DiffEngine(
     override fun addedPackageItem(new: PackageItem) {
         if (!matchesPackage(new)) return
         val classes = collectPackageClasses(new)
-        if (classes.isEmpty()) return
+        val typeAliases = collectPackageTypeAliases(new)
+        if (classes.isEmpty() && typeAliases.isEmpty()) return
         newPackageCount++
         packagesAdded++
         listener.onAddedPackageStart(new)
         for (cls in classes) {
             listener.onAddedClass(cls)
+        }
+        for (alias in typeAliases) {
+            listener.onAddedTypeAlias(alias)
         }
         listener.onAddedPackageEnd(new)
     }
@@ -308,8 +339,8 @@ private class DiffEngine(
             activePackage = null
             return
         }
-        val oldIncluded = hasIncludedClasses(old)
-        val newIncluded = hasIncludedClasses(new)
+        val oldIncluded = hasIncludedClassesOrTypeAliases(old)
+        val newIncluded = hasIncludedClassesOrTypeAliases(new)
         when {
             !oldIncluded && !newIncluded -> activePackage = null
             oldIncluded && !newIncluded -> {
@@ -330,16 +361,23 @@ private class DiffEngine(
         val hasDeclarationChanges = frame.change.hasDeclarationChanges()
         oldPackageCount++
         newPackageCount++
-        if (!hasDeclarationChanges && frame.classEvents.isEmpty()) {
+        if (
+            !hasDeclarationChanges && frame.classEvents.isEmpty() && frame.typeAliasEvents.isEmpty()
+        ) {
             return
         }
 
         frame.classEvents.sortBy { it.fullName }
+        frame.typeAliasEvents.sortBy { it.fullName }
 
         var pkgClassesRemoved = 0
         var pkgClassesAdded = 0
         var pkgClassesChanged = 0
         var changedClassPdiffSum = 0.0
+
+        var pkgTypeAliasesRemoved = 0
+        var pkgTypeAliasesAdded = 0
+        var pkgTypeAliasesChanged = 0
 
         listener.onChangedPackageStart(frame.oldPackage, frame.newPackage, frame.change)
         for (event in frame.classEvents) {
@@ -359,22 +397,52 @@ private class DiffEngine(
                 }
             }
         }
+        for (event in frame.typeAliasEvents) {
+            when (event) {
+                is TypeAliasEvent.Removed -> {
+                    pkgTypeAliasesRemoved++
+                    listener.onRemovedTypeAlias(event.oldTypeAlias)
+                }
+                is TypeAliasEvent.Added -> {
+                    pkgTypeAliasesAdded++
+                    listener.onAddedTypeAlias(event.newTypeAlias)
+                }
+                is TypeAliasEvent.Changed -> {
+                    pkgTypeAliasesChanged++
+                    listener.onChangedTypeAlias(
+                        event.oldTypeAlias,
+                        event.newTypeAlias,
+                        event.change,
+                    )
+                }
+            }
+        }
 
         val stats =
             SimpleApiPackageDiffStats(
                 percentDifference =
                     computePercentDifference(
-                        oldCount = frame.oldClassCount,
-                        newCount = frame.newClassCount,
+                        oldCount = frame.oldClassCount + frame.oldTypeAliasCount,
+                        newCount = frame.newClassCount + frame.newTypeAliasCount,
                         weightedChanges =
-                            pkgClassesRemoved + pkgClassesAdded + 2.0 * changedClassPdiffSum,
+                            pkgClassesRemoved +
+                                pkgClassesAdded +
+                                2.0 * changedClassPdiffSum +
+                                pkgTypeAliasesRemoved +
+                                pkgTypeAliasesAdded +
+                                2.0 * pkgTypeAliasesChanged,
                         hasDeclarationChanges = hasDeclarationChanges,
                     ),
                 oldClassCount = frame.oldClassCount,
                 newClassCount = frame.newClassCount,
+                oldTypeAliasCount = frame.oldTypeAliasCount,
+                newTypeAliasCount = frame.newTypeAliasCount,
                 classesRemoved = pkgClassesRemoved,
                 classesAdded = pkgClassesAdded,
                 classesChanged = pkgClassesChanged,
+                typeAliasesRemoved = pkgTypeAliasesRemoved,
+                typeAliasesAdded = pkgTypeAliasesAdded,
+                typeAliasesChanged = pkgTypeAliasesChanged,
             )
         listener.onChangedPackageEnd(frame.oldPackage, frame.newPackage, stats)
 
@@ -383,21 +451,40 @@ private class DiffEngine(
         classesRemoved += pkgClassesRemoved
         classesAdded += pkgClassesAdded
         classesChanged += pkgClassesChanged
+        typeAliasesRemoved += pkgTypeAliasesRemoved
+        typeAliasesAdded += pkgTypeAliasesAdded
+        typeAliasesChanged += pkgTypeAliasesChanged
     }
 
     override fun removedClassItem(old: ClassItem, from: SelectableItem) {
         val pkgFrame = activePackage ?: return
-        for (cls in old.allClasses().filter { isIncludedClass(it) }) {
-            pkgFrame.oldClassCount++
-            pkgFrame.classEvents.add(ClassEvent.Removed(cls))
+        for (cls in old.allClasses()) {
+            when {
+                isIncludedClass(cls) -> {
+                    pkgFrame.oldClassCount++
+                    pkgFrame.classEvents.add(ClassEvent.Removed(cls))
+                }
+                isIncludedTypeAlias(cls) -> {
+                    pkgFrame.oldTypeAliasCount++
+                    pkgFrame.typeAliasEvents.add(TypeAliasEvent.Removed(cls.asApiTypeAlias()))
+                }
+            }
         }
     }
 
     override fun addedClassItem(new: ClassItem) {
         val pkgFrame = activePackage ?: return
-        for (cls in new.allClasses().filter { isIncludedClass(it) }) {
-            pkgFrame.newClassCount++
-            pkgFrame.classEvents.add(ClassEvent.Added(cls))
+        for (cls in new.allClasses()) {
+            when {
+                isIncludedClass(cls) -> {
+                    pkgFrame.newClassCount++
+                    pkgFrame.classEvents.add(ClassEvent.Added(cls))
+                }
+                isIncludedTypeAlias(cls) -> {
+                    pkgFrame.newTypeAliasCount++
+                    pkgFrame.typeAliasEvents.add(TypeAliasEvent.Added(cls.asApiTypeAlias()))
+                }
+            }
         }
     }
 
@@ -407,9 +494,39 @@ private class DiffEngine(
             classStack.addLast(null)
             return
         }
+        if (old.classKind == ClassKind.TYPEALIAS) {
+            classStack.addLast(null)
+            val oldIncluded = isIncludedTypeAlias(old)
+            val newIncluded = isIncludedTypeAlias(new)
+            when {
+                !oldIncluded && !newIncluded -> Unit
+                oldIncluded && !newIncluded -> {
+                    pkgFrame.oldTypeAliasCount++
+                    pkgFrame.typeAliasEvents.add(TypeAliasEvent.Removed(old.asApiTypeAlias()))
+                }
+                !oldIncluded && newIncluded -> {
+                    pkgFrame.newTypeAliasCount++
+                    pkgFrame.typeAliasEvents.add(TypeAliasEvent.Added(new.asApiTypeAlias()))
+                }
+                else -> {
+                    pkgFrame.oldTypeAliasCount++
+                    pkgFrame.newTypeAliasCount++
+                    val change = diffTypeAlias(old, new)
+                    if (change != null) {
+                        pkgFrame.typeAliasEvents.add(
+                            TypeAliasEvent.Changed(
+                                old.asApiTypeAlias(),
+                                new.asApiTypeAlias(),
+                                change,
+                            )
+                        )
+                    }
+                }
+            }
+            return
+        }
         // Emit only the outer class itself when transitioning across excluded entries (emit state,
-        // typealiases, or target language) so CodebaseComparator's recursion still diffs nested
-        // classes once.
+        // or target language) so CodebaseComparator's recursion still diffs nested classes once.
         val oldIncluded = isIncludedClass(old)
         val newIncluded = isIncludedClass(new)
         when {
@@ -609,6 +726,9 @@ private class DiffEngine(
             classesRemoved = classesRemoved,
             classesAdded = classesAdded,
             classesChanged = classesChanged,
+            typeAliasesRemoved = typeAliasesRemoved,
+            typeAliasesAdded = typeAliasesAdded,
+            typeAliasesChanged = typeAliasesChanged,
             constructorsRemoved = constructorsRemoved,
             constructorsAdded = constructorsAdded,
             constructorsChanged = constructorsChanged,
@@ -728,13 +848,28 @@ private class DiffEngine(
             matchesClassName(cls) &&
             matchesTargetLanguage(cls.supportedTargetLanguages)
 
-    /** Returns `true` when [pkg] contains at least one included class. */
-    private fun hasIncludedClasses(pkg: PackageItem): Boolean =
-        pkg.allClasses().any { isIncludedClass(it) }
+    /** Returns `true` when [cls] is an emitted typealias included in diff output. */
+    private fun isIncludedTypeAlias(cls: ClassItem): Boolean =
+        cls.emit &&
+            cls.classKind == ClassKind.TYPEALIAS &&
+            matchesClassName(cls) &&
+            matchesTargetLanguage(cls.supportedTargetLanguages)
+
+    /** Returns `true` when [pkg] contains at least one included class or typealias. */
+    private fun hasIncludedClassesOrTypeAliases(pkg: PackageItem): Boolean =
+        pkg.allClasses().any { isIncludedClass(it) || isIncludedTypeAlias(it) }
 
     /** Returns emitted non-typealias classes in [pkg] sorted flat in ascending `fullName` order. */
     private fun collectPackageClasses(pkg: PackageItem): List<ClassItem> =
         pkg.allClasses().filter { isIncludedClass(it) }.sortedBy { it.fullName }.toList()
+
+    /** Returns emitted typealiases in [pkg] sorted in ascending `fullName` order. */
+    private fun collectPackageTypeAliases(pkg: PackageItem): List<ApiTypeAlias> =
+        pkg.allClasses()
+            .filter { isIncludedTypeAlias(it) }
+            .sortedBy { it.fullName }
+            .map { it.asApiTypeAlias() }
+            .toList()
 
     /** Computes declaration-level differences between matched packages [old] and [new]. */
     private fun diffPackage(old: PackageItem, new: PackageItem): ApiPackageChange {
@@ -784,6 +919,46 @@ private class DiffEngine(
             addedInterfaces = addedInterfaces,
             removedPermitTypes = removedPermitTypes,
             addedPermitTypes = addedPermitTypes,
+            modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
+            docChange = docChange,
+            isNewlyDeprecated = isNewlyDeprecated,
+        )
+    }
+
+    /** Computes declaration-level differences between matched typealiases [old] and [new]. */
+    private fun diffTypeAlias(old: ClassItem, new: ClassItem): ApiTypeAliasChange? {
+        val aliasedTypeChanged = old.aliasedType.toTypeString() != new.aliasedType.toTypeString()
+        val aliasedTypeNullabilityChanged =
+            options.shouldTrackNullability &&
+                typeNullabilityDiffers(old.aliasedType, new.aliasedType, aliasedTypeChanged)
+        val typeParametersChanged =
+            typeParametersDiffer(
+                old.typeParameterList,
+                new.typeParameterList,
+                options.shouldTrackNullability,
+            )
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        val docChange = diffDocumentation(old, new)
+        val isNewlyDeprecated = !old.modifiers.isDeprecated && new.modifiers.isDeprecated
+        val changed =
+            aliasedTypeChanged ||
+                aliasedTypeNullabilityChanged ||
+                typeParametersChanged ||
+                !modifierChanges.isEmpty ||
+                !annotationChanges.isEmpty ||
+                docChange != null
+        if (!changed) return null
+        return SimpleApiTypeAliasChange(
+            aliasedTypeChanged = aliasedTypeChanged,
+            aliasedTypeNullabilityChanged = aliasedTypeNullabilityChanged,
+            typeParametersChanged = typeParametersChanged,
             modifierChanges = modifierChanges,
             annotationChanges = annotationChanges,
             docChange = docChange,
@@ -1536,6 +1711,23 @@ private class SimpleApiClassChange(
             docChange != null
 }
 
+/** Concrete [ApiTypeAliasChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiTypeAliasChange(
+    private val aliasedTypeChanged: Boolean,
+    private val aliasedTypeNullabilityChanged: Boolean,
+    private val typeParametersChanged: Boolean,
+    override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
+    override val isNewlyDeprecated: Boolean,
+) : ApiTypeAliasChange {
+    override fun hasAliasedTypeChanged(): Boolean = aliasedTypeChanged
+
+    override fun hasAliasedTypeNullabilityChanged(): Boolean = aliasedTypeNullabilityChanged
+
+    override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+}
+
 /** Concrete [ApiConstructorChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiConstructorChange(
     private val typeParametersChanged: Boolean,
@@ -1622,14 +1814,14 @@ private class SimpleApiPackageDiffStats(
     override val percentDifference: Double,
     override val oldClassCount: Int,
     override val newClassCount: Int,
-    override val oldTypeAliasCount: Int = 0,
-    override val newTypeAliasCount: Int = 0,
+    override val oldTypeAliasCount: Int,
+    override val newTypeAliasCount: Int,
     override val classesRemoved: Int,
     override val classesAdded: Int,
     override val classesChanged: Int,
-    override val typeAliasesRemoved: Int = 0,
-    override val typeAliasesAdded: Int = 0,
-    override val typeAliasesChanged: Int = 0,
+    override val typeAliasesRemoved: Int,
+    override val typeAliasesAdded: Int,
+    override val typeAliasesChanged: Int,
 ) : ApiPackageDiffStats
 
 /** Concrete [ApiDiffSummary] implementation produced by [CodebaseApiDifferProvider]. */
@@ -1645,9 +1837,9 @@ private class SimpleApiDiffSummary(
     override val classesRemoved: Int,
     override val classesAdded: Int,
     override val classesChanged: Int,
-    override val typeAliasesRemoved: Int = 0,
-    override val typeAliasesAdded: Int = 0,
-    override val typeAliasesChanged: Int = 0,
+    override val typeAliasesRemoved: Int,
+    override val typeAliasesAdded: Int,
+    override val typeAliasesChanged: Int,
     override val constructorsRemoved: Int,
     override val constructorsAdded: Int,
     override val constructorsChanged: Int,
