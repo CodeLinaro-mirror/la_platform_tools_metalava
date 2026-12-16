@@ -36,6 +36,7 @@ import com.android.tools.metalava.api.diff.ApiModifierChanges
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
 import com.android.tools.metalava.api.diff.ApiParameterChange
+import com.android.tools.metalava.api.diff.ApiPropertyChange
 import com.android.tools.metalava.api.diff.ApiTypeAliasChange
 import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.api.model.ApiCallable
@@ -49,6 +50,7 @@ import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiModifiers
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiParameter
+import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiType
 import com.android.tools.metalava.api.model.ApiTypeAlias
@@ -68,7 +70,9 @@ import com.android.tools.metalava.model.JAVA_LANG_OBJECT
 import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
+import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.PrimitiveTypeItem
+import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterItem
@@ -209,6 +213,9 @@ private sealed class ClassEvent(val fullName: String) {
         val removedMethods: List<ApiMethod>,
         val addedMethods: List<ApiMethod>,
         val changedMethods: List<ChangedMember<ApiMethod, ApiMethodChange>>,
+        val removedProperties: List<ApiProperty>,
+        val addedProperties: List<ApiProperty>,
+        val changedProperties: List<ChangedMember<ApiProperty, ApiPropertyChange>>,
         val removedFields: List<ApiField>,
         val addedFields: List<ApiField>,
         val changedFields: List<ChangedMember<ApiField, ApiFieldChange>>,
@@ -259,6 +266,9 @@ private class ClassFrame(
     val removedMethods = mutableListOf<MethodItem>()
     val addedMethods = mutableListOf<MethodItem>()
     val changedMethods = mutableListOf<ChangedMember<ApiMethod, ApiMethodChange>>()
+    val removedProperties = mutableListOf<PropertyItem>()
+    val addedProperties = mutableListOf<PropertyItem>()
+    val changedProperties = mutableListOf<ChangedMember<ApiProperty, ApiPropertyChange>>()
     val removedFields = mutableListOf<FieldItem>()
     val addedFields = mutableListOf<FieldItem>()
     val changedFields = mutableListOf<ChangedMember<ApiField, ApiFieldChange>>()
@@ -295,6 +305,10 @@ private class DiffEngine(
     private var methodsRemoved = 0
     private var methodsAdded = 0
     private var methodsChanged = 0
+
+    private var propertiesRemoved = 0
+    private var propertiesAdded = 0
+    private var propertiesChanged = 0
 
     private var fieldsRemoved = 0
     private var fieldsAdded = 0
@@ -564,6 +578,9 @@ private class DiffEngine(
                 frame.removedMethods.isNotEmpty() ||
                 frame.addedMethods.isNotEmpty() ||
                 frame.changedMethods.isNotEmpty() ||
+                frame.removedProperties.isNotEmpty() ||
+                frame.addedProperties.isNotEmpty() ||
+                frame.changedProperties.isNotEmpty() ||
                 frame.removedFields.isNotEmpty() ||
                 frame.addedFields.isNotEmpty() ||
                 frame.changedFields.isNotEmpty()
@@ -583,6 +600,11 @@ private class DiffEngine(
         val changedMeths =
             frame.changedMethods.sortedWith(compareBy(METHOD_COMPARATOR) { it.newMember })
 
+        val removedProps = frame.removedProperties.sortedWith(PROPERTY_COMPARATOR)
+        val addedProps = frame.addedProperties.sortedWith(PROPERTY_COMPARATOR)
+        val changedProps =
+            frame.changedProperties.sortedWith(compareBy(PROPERTY_COMPARATOR) { it.newMember })
+
         val removedFlds = frame.removedFields.sortedBy { it.name }
         val addedFlds = frame.addedFields.sortedBy { it.name }
         val changedFlds = frame.changedFields.sortedBy { it.newMember.name }
@@ -594,6 +616,9 @@ private class DiffEngine(
                     removedMeths.size +
                     addedMeths.size +
                     2 * changedMeths.size +
+                    removedProps.size +
+                    addedProps.size +
+                    2 * changedProps.size +
                     removedFlds.size +
                     addedFlds.size +
                     2 * changedFlds.size)
@@ -615,6 +640,9 @@ private class DiffEngine(
                 methodsRemoved = removedMeths.size,
                 methodsAdded = addedMeths.size,
                 methodsChanged = changedMeths.size,
+                propertiesRemoved = removedProps.size,
+                propertiesAdded = addedProps.size,
+                propertiesChanged = changedProps.size,
                 fieldsRemoved = removedFlds.size,
                 fieldsAdded = addedFlds.size,
                 fieldsChanged = changedFlds.size,
@@ -632,6 +660,9 @@ private class DiffEngine(
                 removedMethods = removedMeths,
                 addedMethods = addedMeths,
                 changedMethods = changedMeths,
+                removedProperties = removedProps,
+                addedProperties = addedProps,
+                changedProperties = changedProps,
                 removedFields = removedFlds,
                 addedFields = addedFlds,
                 changedFields = changedFlds,
@@ -680,6 +711,28 @@ private class DiffEngine(
         val change = diffMethod(old, new)
         if (change != null) {
             frame.changedMethods.add(ChangedMember(old, new, change))
+        }
+    }
+
+    override fun removedPropertyItem(old: PropertyItem, from: ClassItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
+        frame.removedProperties.add(old)
+    }
+
+    override fun addedPropertyItem(new: PropertyItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
+        frame.addedProperties.add(new)
+    }
+
+    override fun comparePropertyItems(old: PropertyItem, new: PropertyItem) {
+        val frame = classStack.lastOrNull() ?: return
+        if (old.inheritedFrom == null) frame.oldLocalMemberCount++
+        if (new.inheritedFrom == null) frame.newLocalMemberCount++
+        val change = diffProperty(old, new)
+        if (change != null) {
+            frame.changedProperties.add(ChangedMember(old, new, change))
         }
     }
 
@@ -735,6 +788,9 @@ private class DiffEngine(
             methodsRemoved = methodsRemoved,
             methodsAdded = methodsAdded,
             methodsChanged = methodsChanged,
+            propertiesRemoved = propertiesRemoved,
+            propertiesAdded = propertiesAdded,
+            propertiesChanged = propertiesChanged,
             fieldsRemoved = fieldsRemoved,
             fieldsAdded = fieldsAdded,
             fieldsChanged = fieldsChanged,
@@ -761,6 +817,15 @@ private class DiffEngine(
         for (entry in event.changedMethods) {
             listener.onChangedMethod(entry.oldMember, entry.newMember, entry.change)
         }
+        for (property in event.removedProperties) {
+            listener.onRemovedProperty(property)
+        }
+        for (property in event.addedProperties) {
+            listener.onAddedProperty(property)
+        }
+        for (entry in event.changedProperties) {
+            listener.onChangedProperty(entry.oldMember, entry.newMember, entry.change)
+        }
         for (field in event.removedFields) {
             listener.onRemovedField(field)
         }
@@ -778,6 +843,9 @@ private class DiffEngine(
         methodsRemoved += event.stats.methodsRemoved
         methodsAdded += event.stats.methodsAdded
         methodsChanged += event.stats.methodsChanged
+        propertiesRemoved += event.stats.propertiesRemoved
+        propertiesAdded += event.stats.propertiesAdded
+        propertiesChanged += event.stats.propertiesChanged
         fieldsRemoved += event.stats.fieldsRemoved
         fieldsAdded += event.stats.fieldsAdded
         fieldsChanged += event.stats.fieldsChanged
@@ -1007,7 +1075,11 @@ private class DiffEngine(
     }
 
     /** Computes declaration differences between matched methods [old] and [new]. */
-    private fun diffMethod(old: MethodItem, new: MethodItem): ApiMethodChange? {
+    private fun diffMethod(
+        old: MethodItem,
+        new: MethodItem,
+        trackInheritance: Boolean = true,
+    ): ApiMethodChange? {
         val typeParametersChanged =
             typeParametersDiffer(
                 old.typeParameterList,
@@ -1031,7 +1103,11 @@ private class DiffEngine(
             }
         val docChange = diffDocumentation(old, new)
         val inheritanceChange =
-            if (options.shouldTrackInheritedMembers) computeInheritanceChange(old, new) else null
+            if (trackInheritance && options.shouldTrackInheritedMembers) {
+                computeInheritanceChange(old, new)
+            } else {
+                null
+            }
         val changed =
             typeParametersChanged ||
                 returnTypeChanged ||
@@ -1062,8 +1138,123 @@ private class DiffEngine(
         )
     }
 
+    /** Computes declaration and accessor differences between matched properties [old] and [new]. */
+    private fun diffProperty(old: PropertyItem, new: PropertyItem): ApiPropertyChange? {
+        val typeChanged = old.type.toTypeString() != new.type.toTypeString()
+        val nullabilityChanged =
+            options.shouldTrackNullability &&
+                typeNullabilityDiffers(old.type, new.type, typeChanged)
+        val oldReceiver = old.receiver
+        val newReceiver = new.receiver
+        val (receiverTypeChanged, receiverNullabilityChanged) =
+            when {
+                oldReceiver != null && newReceiver != null -> {
+                    val recTypeChanged = oldReceiver.toTypeString() != newReceiver.toTypeString()
+                    val recNullChanged =
+                        options.shouldTrackNullability &&
+                            typeNullabilityDiffers(oldReceiver, newReceiver, recTypeChanged)
+                    Pair(recTypeChanged, recNullChanged)
+                }
+                oldReceiver != null || newReceiver != null -> Pair(true, false)
+                else -> Pair(false, false)
+            }
+        val (contextParamTypesChanged, contextParameterChanges) =
+            diffParameterLists(old.contextParameters, new.contextParameters)
+        val typeParametersChanged =
+            typeParametersDiffer(
+                old.typeParameterList,
+                new.typeParameterList,
+                options.shouldTrackNullability,
+            )
+        // DefaultPropertyItem.duplicate() nulls accessor references on duplicated inherited
+        // properties while retaining inheritedFromItem, so walk back to the declaring property.
+        val oldDeclaring = old.rootDeclaringItem() as PropertyItem
+        val newDeclaring = new.rootDeclaringItem() as PropertyItem
+        val oldGetter = old.getter ?: oldDeclaring.getter
+        val newGetter = new.getter ?: newDeclaring.getter
+        val oldSetter = old.setter ?: oldDeclaring.setter
+        val newSetter = new.setter ?: newDeclaring.setter
+        val oldBackingField = old.backingField ?: oldDeclaring.backingField
+        val newBackingField = new.backingField ?: newDeclaring.backingField
+
+        val mutabilityChanged = (oldSetter != null) != (newSetter != null)
+        val oldSetterVis = old.propertySetterVisibility ?: oldDeclaring.propertySetterVisibility
+        val newSetterVis = new.propertySetterVisibility ?: newDeclaring.propertySetterVisibility
+        val setterVisibilityChanged =
+            oldSetterVis != null && newSetterVis != null && oldSetterVis != newSetterVis
+
+        val getterChanges =
+            if (oldGetter != null && newGetter != null) {
+                diffMethod(oldGetter, newGetter, trackInheritance = false)
+            } else {
+                null
+            }
+        val setterChanges =
+            if (oldSetter != null && newSetter != null) {
+                diffMethod(oldSetter, newSetter, trackInheritance = false)
+            } else {
+                null
+            }
+        val backingFieldChanges =
+            if (oldBackingField != null && newBackingField != null) {
+                diffField(oldBackingField, newBackingField, trackInheritance = false)
+            } else {
+                null
+            }
+        val modifierChanges = diffModifiers(old.modifiers, new.modifiers)
+        val annotationChanges =
+            if (options.shouldTrackAnnotations) {
+                diffAnnotations(old.modifiers, new.modifiers)
+            } else {
+                EMPTY_ANNOTATION_CHANGES
+            }
+        val docChange = diffDocumentation(old, new)
+        val inheritanceChange =
+            if (options.shouldTrackInheritedMembers) computeInheritanceChange(old, new) else null
+        val changed =
+            typeChanged ||
+                nullabilityChanged ||
+                receiverTypeChanged ||
+                receiverNullabilityChanged ||
+                contextParamTypesChanged ||
+                contextParameterChanges.isNotEmpty() ||
+                typeParametersChanged ||
+                mutabilityChanged ||
+                setterVisibilityChanged ||
+                getterChanges != null ||
+                setterChanges != null ||
+                backingFieldChanges != null ||
+                !modifierChanges.isEmpty ||
+                !annotationChanges.isEmpty ||
+                docChange != null ||
+                inheritanceChange != null
+        if (!changed) return null
+        return SimpleApiPropertyChange(
+            typeChanged = typeChanged,
+            nullabilityChanged = nullabilityChanged,
+            receiverTypeChanged = receiverTypeChanged,
+            receiverNullabilityChanged = receiverNullabilityChanged,
+            contextParameterChanges = contextParameterChanges,
+            typeParametersChanged = typeParametersChanged,
+            mutabilityChanged = mutabilityChanged,
+            oldSetterVisibility = if (setterVisibilityChanged) oldSetterVis else null,
+            newSetterVisibility = if (setterVisibilityChanged) newSetterVis else null,
+            getterChanges = getterChanges,
+            setterChanges = setterChanges,
+            backingFieldChanges = backingFieldChanges,
+            modifierChanges = modifierChanges,
+            annotationChanges = annotationChanges,
+            docChange = docChange,
+            inheritanceChange = inheritanceChange,
+        )
+    }
+
     /** Computes declaration differences between matched fields [old] and [new]. */
-    private fun diffField(old: FieldItem, new: FieldItem): ApiFieldChange? {
+    private fun diffField(
+        old: FieldItem,
+        new: FieldItem,
+        trackInheritance: Boolean = true,
+    ): ApiFieldChange? {
         val typeChanged = old.type.toTypeString() != new.type.toTypeString()
         val nullabilityChanged =
             options.shouldTrackNullability &&
@@ -1079,7 +1270,11 @@ private class DiffEngine(
             }
         val docChange = diffDocumentation(old, new)
         val inheritanceChange =
-            if (options.shouldTrackInheritedMembers) computeInheritanceChange(old, new) else null
+            if (trackInheritance && options.shouldTrackInheritedMembers) {
+                computeInheritanceChange(old, new)
+            } else {
+                null
+            }
         val changed =
             typeChanged ||
                 nullabilityChanged ||
@@ -1106,9 +1301,15 @@ private class DiffEngine(
     private fun diffParameters(
         old: CallableItem,
         new: CallableItem,
+    ): Pair<Boolean, List<ApiParameterChange>> = diffParameterLists(old.parameters, new.parameters)
+
+    /**
+     * Computes parameter type changes and per-position diffs between [oldParams] and [newParams].
+     */
+    private fun diffParameterLists(
+        oldParams: List<ParameterItem>,
+        newParams: List<ParameterItem>,
     ): Pair<Boolean, List<ApiParameterChange>> {
-        val oldParams = old.parameters
-        val newParams = new.parameters
         if (oldParams.size != newParams.size) {
             return Pair(true, emptyList())
         }
@@ -1300,6 +1501,55 @@ private val CALLABLE_SIGNATURE_COMPARATOR: Comparator<ApiCallable> = Comparator 
 /** Canonical method ordering: ascending name, then [CALLABLE_SIGNATURE_COMPARATOR]. */
 private val METHOD_COMPARATOR: Comparator<ApiMethod> =
     compareBy<ApiMethod> { it.name }.then(CALLABLE_SIGNATURE_COMPARATOR)
+
+/**
+ * Canonical Kotlin property ordering: ascending name, non-extension properties before extension
+ * properties (ordered by erased receiver type, full receiver type, and receiver nullability), then
+ * context parameter erased types, full types, and nullability.
+ */
+private val PROPERTY_COMPARATOR: Comparator<ApiProperty> = Comparator { a, b ->
+    val nameCmp = a.name.compareTo(b.name)
+    if (nameCmp != 0) return@Comparator nameCmp
+
+    val aRec = a.receiver
+    val bRec = b.receiver
+    val receiverCmp =
+        when {
+            aRec == null && bRec == null -> 0
+            aRec == null -> -1
+            bRec == null -> 1
+            else -> {
+                val erasedCmp = aRec.toErasedTypeString().compareTo(bRec.toErasedTypeString())
+                if (erasedCmp != 0) {
+                    erasedCmp
+                } else {
+                    val fullCmp = aRec.toTypeString().compareTo(bRec.toTypeString())
+                    if (fullCmp != 0) fullCmp
+                    else aRec.nullability.name.compareTo(bRec.nullability.name)
+                }
+            }
+        }
+    if (receiverCmp != 0) return@Comparator receiverCmp
+
+    val ctxErasedCmp =
+        compareStringLists(
+            a.contextParameters.map { it.type.toErasedTypeString() },
+            b.contextParameters.map { it.type.toErasedTypeString() },
+        )
+    if (ctxErasedCmp != 0) return@Comparator ctxErasedCmp
+
+    val ctxFullCmp =
+        compareStringLists(
+            a.contextParameters.map { it.type.toTypeString() },
+            b.contextParameters.map { it.type.toTypeString() },
+        )
+    if (ctxFullCmp != 0) return@Comparator ctxFullCmp
+
+    compareStringLists(
+        a.contextParameters.map { it.type.nullability.name },
+        b.contextParameters.map { it.type.nullability.name },
+    )
+}
 
 /**
  * Returns `true` when [old] and [new] differ in top-level [TypeItem.nullability], or when their
@@ -1524,6 +1774,16 @@ private fun computeInheritanceChange(
                 newInheritedFrom = newFrom,
             )
         else -> null
+    }
+}
+
+/** Follows any [InheritableItem.inheritedFromItem] chain to the original declaring item. */
+private fun InheritableItem.rootDeclaringItem(): InheritableItem {
+    var current = this
+    while (true) {
+        val next = current.inheritedFromItem ?: return current
+        if (next === current) return current
+        current = next
     }
 }
 
@@ -1770,6 +2030,41 @@ private class SimpleApiMethodChange(
     override fun hasDefaultValueChanged(): Boolean = defaultValueChanged
 }
 
+/** Concrete [ApiPropertyChange] implementation produced by [CodebaseApiDifferProvider]. */
+private class SimpleApiPropertyChange(
+    private val typeChanged: Boolean,
+    private val nullabilityChanged: Boolean,
+    private val receiverTypeChanged: Boolean,
+    private val receiverNullabilityChanged: Boolean,
+    override val contextParameterChanges: List<ApiParameterChange>,
+    private val typeParametersChanged: Boolean,
+    private val mutabilityChanged: Boolean,
+    override val oldSetterVisibility: ApiVisibility?,
+    override val newSetterVisibility: ApiVisibility?,
+    override val getterChanges: ApiMethodChange?,
+    override val setterChanges: ApiMethodChange?,
+    override val backingFieldChanges: ApiFieldChange?,
+    override val modifierChanges: ApiModifierChanges,
+    override val annotationChanges: ApiAnnotationChanges,
+    override val docChange: ApiDocChange?,
+    override val inheritanceChange: ApiInheritanceChange?,
+) : ApiPropertyChange {
+    override fun hasTypeChanged(): Boolean = typeChanged
+
+    override fun hasNullabilityChanged(): Boolean = nullabilityChanged
+
+    override fun hasReceiverTypeChanged(): Boolean = receiverTypeChanged
+
+    override fun hasReceiverNullabilityChanged(): Boolean = receiverNullabilityChanged
+
+    override fun hasTypeParametersChanged(): Boolean = typeParametersChanged
+
+    override fun hasMutabilityChanged(): Boolean = mutabilityChanged
+
+    override fun hasSetterVisibilityChanged(): Boolean =
+        oldSetterVisibility != null || newSetterVisibility != null
+}
+
 /** Concrete [ApiFieldChange] implementation produced by [CodebaseApiDifferProvider]. */
 private class SimpleApiFieldChange(
     private val typeChanged: Boolean,
@@ -1801,9 +2096,9 @@ private class SimpleApiClassDiffStats(
     override val methodsRemoved: Int,
     override val methodsAdded: Int,
     override val methodsChanged: Int,
-    override val propertiesRemoved: Int = 0,
-    override val propertiesAdded: Int = 0,
-    override val propertiesChanged: Int = 0,
+    override val propertiesRemoved: Int,
+    override val propertiesAdded: Int,
+    override val propertiesChanged: Int,
     override val fieldsRemoved: Int,
     override val fieldsAdded: Int,
     override val fieldsChanged: Int,
@@ -1846,9 +2141,9 @@ private class SimpleApiDiffSummary(
     override val methodsRemoved: Int,
     override val methodsAdded: Int,
     override val methodsChanged: Int,
-    override val propertiesRemoved: Int = 0,
-    override val propertiesAdded: Int = 0,
-    override val propertiesChanged: Int = 0,
+    override val propertiesRemoved: Int,
+    override val propertiesAdded: Int,
+    override val propertiesChanged: Int,
     override val fieldsRemoved: Int,
     override val fieldsAdded: Int,
     override val fieldsChanged: Int,

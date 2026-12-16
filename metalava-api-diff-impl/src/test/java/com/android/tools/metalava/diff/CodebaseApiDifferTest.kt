@@ -29,6 +29,7 @@ import com.android.tools.metalava.api.diff.ApiInheritanceChangeKind
 import com.android.tools.metalava.api.diff.ApiMethodChange
 import com.android.tools.metalava.api.diff.ApiPackageChange
 import com.android.tools.metalava.api.diff.ApiPackageDiffStats
+import com.android.tools.metalava.api.diff.ApiPropertyChange
 import com.android.tools.metalava.api.diff.ApiTypeAliasChange
 import com.android.tools.metalava.api.model.ApiArrayType
 import com.android.tools.metalava.api.model.ApiClass
@@ -40,6 +41,7 @@ import com.android.tools.metalava.api.model.ApiMethod
 import com.android.tools.metalava.api.model.ApiModifier
 import com.android.tools.metalava.api.model.ApiNullability
 import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiProperty
 import com.android.tools.metalava.api.model.ApiTargetLanguage
 import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.api.model.ApiVisibility
@@ -55,12 +57,18 @@ import com.android.tools.metalava.model.ItemVisitor
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.PackageList
+import com.android.tools.metalava.model.PropertyItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.SkeletonClassItem
+import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.asApiTypeAlias
 import com.android.tools.metalava.model.doc.DocCommentOutputFormat
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.doc.DocContentOwner
 import com.android.tools.metalava.model.doc.DocContentPredicate
+import com.android.tools.metalava.model.item.DefaultCodebase
+import com.android.tools.metalava.model.item.DefaultItemFactory
 import com.google.common.truth.Truth.assertThat
 import java.io.PrintWriter
 import org.junit.Assert.assertThrows
@@ -3993,6 +4001,505 @@ class CodebaseApiDifferTest {
             .inOrder()
     }
 
+    @Test
+    fun `property diffing emits properties between methods and fields in canonical order`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Foo {
+                    ctor public Foo();
+                    method public void removedMethod();
+                    property public int removedProp;
+                    property public int typeChanged;
+                    property public String nullChanged;
+                    property public <T> int T.typeParamChanged;
+                    property public int modChanged;
+                    property @test.pkg.Tag("v1") public int annChanged;
+                    property public int docChanged;
+                    property public int String.ext;
+                    property public int Integer.ext;
+                    property public int ext;
+                    property public int ctx(context String);
+                    property public int ctx(context Integer);
+                    field public static final int REMOVED_FIELD = 1;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Foo {
+                    ctor public Foo();
+                    method public void addedMethod();
+                    property public int addedProp;
+                    property public long typeChanged;
+                    property public String? nullChanged;
+                    property public <T extends java.lang.CharSequence> int T.typeParamChanged;
+                    property public deprecated int modChanged;
+                    property @test.pkg.Tag("v2") public int annChanged;
+                    property public int docChanged;
+                    field public static final int ADDED_FIELD = 2;
+                  }
+                }
+            """
+        val oldCodebase =
+            DocumentedCodebase(
+                parse(oldApi, "old.txt") as Codebase,
+                mapOf("test.pkg.Foo#docChanged" to TestItemDocumentation("/** Old prop doc. */")),
+            )
+        val newCodebase =
+            DocumentedCodebase(
+                parse(newApi, "new.txt") as Codebase,
+                mapOf("test.pkg.Foo#docChanged" to TestItemDocumentation("/** New prop doc. */")),
+            )
+
+        val listener = RecordingListener()
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").setShouldTrackDocChanges(true).build(),
+            listener,
+        )
+
+        assertThat(listener.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Foo",
+                "remMethod:removedMethod",
+                "addMethod:addedMethod",
+                "remProp:ctx(java.lang.Integer)",
+                "remProp:ctx(java.lang.String)",
+                "remProp:ext",
+                "remProp:java.lang.Integer.ext",
+                "remProp:java.lang.String.ext",
+                "remProp:removedProp",
+                "addProp:addedProp",
+                "chgProp:annChanged",
+                "chgProp:docChanged",
+                "chgProp:modChanged",
+                "chgProp:nullChanged",
+                "chgProp:typeChanged",
+                "chgProp:T.typeParamChanged",
+                "remField:REMOVED_FIELD",
+                "addField:ADDED_FIELD",
+                "chgClassEnd:Foo",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+
+        assertThat(listener.propertyChanges.getValue("Foo.typeChanged").hasTypeChanged()).isTrue()
+        assertThat(listener.propertyChanges.getValue("Foo.typeChanged").hasNullabilityChanged())
+            .isFalse()
+        assertThat(listener.propertyChanges.getValue("Foo.nullChanged").hasTypeChanged()).isFalse()
+        assertThat(listener.propertyChanges.getValue("Foo.nullChanged").hasNullabilityChanged())
+            .isTrue()
+        assertThat(
+                listener.propertyChanges
+                    .getValue("Foo.T.typeParamChanged")
+                    .hasTypeParametersChanged()
+            )
+            .isTrue()
+        assertThat(
+                listener.propertyChanges.getValue("Foo.modChanged").modifierChanges.addedModifiers
+            )
+            .containsExactly(ApiModifier.DEPRECATED)
+        assertThat(listener.propertyChanges.getValue("Foo.annChanged").annotationChanges.changed)
+            .hasSize(1)
+        assertThat(
+                listener.propertyChanges
+                    .getValue("Foo.docChanged")
+                    .docChange
+                    ?.oldDocumentation
+                    ?.text
+            )
+            .isEqualTo("/** Old prop doc. */")
+        assertThat(
+                listener.propertyChanges
+                    .getValue("Foo.docChanged")
+                    .docChange
+                    ?.newDocumentation
+                    ?.text
+            )
+            .isEqualTo("/** New prop doc. */")
+
+        val stats = listener.classStats.getValue("Foo")
+        assertThat(stats.propertiesRemoved).isEqualTo(6)
+        assertThat(stats.propertiesAdded).isEqualTo(1)
+        assertThat(stats.propertiesChanged).isEqualTo(6)
+        assertThat(stats.totalMemberChanges)
+            .isEqualTo(
+                stats.constructorsRemoved +
+                    stats.constructorsAdded +
+                    stats.constructorsChanged +
+                    stats.methodsRemoved +
+                    stats.methodsAdded +
+                    stats.methodsChanged +
+                    stats.propertiesRemoved +
+                    stats.propertiesAdded +
+                    stats.propertiesChanged +
+                    stats.fieldsRemoved +
+                    stats.fieldsAdded +
+                    stats.fieldsChanged
+            )
+        val summary = listener.summary!!
+        assertThat(summary.propertiesRemoved).isEqualTo(6)
+        assertThat(summary.propertiesAdded).isEqualTo(1)
+        assertThat(summary.propertiesChanged).isEqualTo(6)
+
+        // Filtering to JAVA excludes Kotlin-only properties while keeping Java methods and fields.
+        val javaResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setRequiredTargetLanguage(ApiTargetLanguage.JAVA)
+                    .build(),
+            )
+        assertThat(javaResult.events)
+            .containsExactly(
+                "start:1.0->2.0",
+                "chgPkgStart:test.pkg",
+                "chgClassStart:Foo",
+                "remMethod:removedMethod",
+                "addMethod:addedMethod",
+                "remField:REMOVED_FIELD",
+                "addField:ADDED_FIELD",
+                "chgClassEnd:Foo",
+                "chgPkgEnd:test.pkg",
+                "end",
+            )
+            .inOrder()
+    }
+
+    @Test
+    fun `property diffing tracks extension receiver and context parameter changes`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Extensions {
+                    property public int String.extNull;
+                    property public int ctxNull(context String s);
+                    property public int ctxAnn(context @test.pkg.TagA String s);
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Extensions {
+                    property public int String?.extNull;
+                    property public int ctxNull(context String? s);
+                    property public int ctxAnn(context @test.pkg.TagB String s);
+                  }
+                }
+            """
+
+        val result = runDiff(oldApi, newApi)
+
+        assertThat(result.propertyChanges.keys)
+            .containsExactly(
+                "Extensions.java.lang.String.extNull",
+                "Extensions.ctxNull(java.lang.String)",
+                "Extensions.ctxAnn(java.lang.String)",
+            )
+
+        val extNull = result.propertyChanges.getValue("Extensions.java.lang.String.extNull")
+        assertThat(extNull.hasReceiverTypeChanged()).isFalse()
+        assertThat(extNull.hasReceiverNullabilityChanged()).isTrue()
+        assertThat(extNull.contextParameterChanges).isEmpty()
+
+        val ctxNull = result.propertyChanges.getValue("Extensions.ctxNull(java.lang.String)")
+        assertThat(ctxNull.hasReceiverTypeChanged()).isFalse()
+        assertThat(ctxNull.contextParameterChanges).hasSize(1)
+        assertThat(ctxNull.contextParameterChanges[0].index).isEqualTo(0)
+        assertThat(ctxNull.contextParameterChanges[0].hasNullabilityChanged()).isTrue()
+        assertThat(ctxNull.contextParameterChanges[0].hasTypeChanged()).isFalse()
+
+        val ctxAnn = result.propertyChanges.getValue("Extensions.ctxAnn(java.lang.String)")
+        assertThat(ctxAnn.contextParameterChanges).hasSize(1)
+        assertThat(
+                ctxAnn.contextParameterChanges[0].annotationChanges.removed.map { it.qualifiedName }
+            )
+            .containsExactly("test.pkg.TagA")
+        assertThat(
+                ctxAnn.contextParameterChanges[0].annotationChanges.added.map { it.qualifiedName }
+            )
+            .containsExactly("test.pkg.TagB")
+
+        val quietResult =
+            runDiff(
+                oldApi,
+                newApi,
+                ApiDiffOptions.builder("1.0", "2.0")
+                    .setShouldTrackNullability(false)
+                    .setShouldTrackAnnotations(false)
+                    .build(),
+            )
+        assertThat(quietResult.propertyChanges).isEmpty()
+    }
+
+    @Test
+    fun `property diffing tracks mutability setter visibility accessors backing field and inheritance`() {
+        val oldApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base {
+                    ctor public Base();
+                    method public int getInheritedVar();
+                    method public void setInheritedVar(int);
+                    property public int inheritedVar;
+                  }
+                  public class Sub extends test.pkg.Base {
+                    ctor public Sub();
+                    method public int getValToVar();
+                    property public int valToVar;
+                    method public int getSetterVis();
+                    method public void setSetterVis(int);
+                    property public int setterVis;
+                    method public int getPrivateSet();
+                    method public void setPrivateSet(int);
+                    property public int privateSet;
+                    method public int getGetterAnn();
+                    property public int getterAnn;
+                    method public int getBacked();
+                    field public int backedField;
+                    property public int backed;
+                    method public int getInheritedVar();
+                    method public void setInheritedVar(int);
+                    property public int inheritedVar;
+                  }
+                }
+            """
+        val newApi =
+            """
+                // Signature format: 5.0
+                package test.pkg {
+                  public class Base {
+                    ctor public Base();
+                    method public int getInheritedVar();
+                    method public void setInheritedVar(int);
+                    property public int inheritedVar;
+                  }
+                  public class Sub extends test.pkg.Base {
+                    ctor public Sub();
+                    method public int getValToVar();
+                    method public void setValToVar(int);
+                    property public int valToVar;
+                    method public int getSetterVis();
+                    method protected void setSetterVis(int);
+                    property public int setterVis;
+                    method public int getPrivateSet();
+                    property public int privateSet;
+                    method @test.pkg.GetterTag public int getGetterAnn();
+                    property public int getterAnn;
+                    method public int getBacked();
+                    field public deprecated int backedField;
+                    property public int backed;
+                  }
+                }
+            """
+        val oldCodebase = parse(oldApi, "old.txt") as Codebase
+        val newCodebase = parse(newApi, "new.txt") as Codebase
+
+        // Attach real getter/setter/backingField/setterVisibility via DefaultItemFactory so
+        // DefaultPropertyItem.duplicate() is exercised during inheritance matching.
+        linkProperty(
+            oldCodebase,
+            "test.pkg.Base",
+            "inheritedVar",
+            getterName = "getInheritedVar",
+            setterName = "setInheritedVar",
+            setterVisibility = VisibilityLevel.PUBLIC,
+        )
+        linkProperty(
+            newCodebase,
+            "test.pkg.Base",
+            "inheritedVar",
+            getterName = "getInheritedVar",
+            setterName = "setInheritedVar",
+            setterVisibility = VisibilityLevel.PUBLIC,
+        )
+        linkProperty(
+            oldCodebase,
+            "test.pkg.Sub",
+            "inheritedVar",
+            getterName = "getInheritedVar",
+            setterName = "setInheritedVar",
+            setterVisibility = VisibilityLevel.PUBLIC,
+        )
+        linkProperty(
+            oldCodebase,
+            "test.pkg.Sub",
+            "valToVar",
+            getterName = "getValToVar",
+            setterName = null,
+            setterVisibility = null,
+        )
+        linkProperty(
+            newCodebase,
+            "test.pkg.Sub",
+            "valToVar",
+            getterName = "getValToVar",
+            setterName = "setValToVar",
+            setterVisibility = VisibilityLevel.PUBLIC,
+        )
+        linkProperty(
+            oldCodebase,
+            "test.pkg.Sub",
+            "setterVis",
+            getterName = "getSetterVis",
+            setterName = "setSetterVis",
+            setterVisibility = VisibilityLevel.PUBLIC,
+        )
+        linkProperty(
+            newCodebase,
+            "test.pkg.Sub",
+            "setterVis",
+            getterName = "getSetterVis",
+            setterName = "setSetterVis",
+            setterVisibility = VisibilityLevel.PROTECTED,
+        )
+        linkProperty(
+            oldCodebase,
+            "test.pkg.Sub",
+            "privateSet",
+            getterName = "getPrivateSet",
+            setterName = "setPrivateSet",
+            setterVisibility = VisibilityLevel.PUBLIC,
+        )
+        linkProperty(
+            newCodebase,
+            "test.pkg.Sub",
+            "privateSet",
+            getterName = "getPrivateSet",
+            setterName = null,
+            setterVisibility = VisibilityLevel.PRIVATE,
+        )
+        linkProperty(
+            oldCodebase,
+            "test.pkg.Sub",
+            "getterAnn",
+            getterName = "getGetterAnn",
+        )
+        linkProperty(
+            newCodebase,
+            "test.pkg.Sub",
+            "getterAnn",
+            getterName = "getGetterAnn",
+        )
+        linkProperty(
+            oldCodebase,
+            "test.pkg.Sub",
+            "backed",
+            getterName = "getBacked",
+            backingFieldName = "backedField",
+        )
+        linkProperty(
+            newCodebase,
+            "test.pkg.Sub",
+            "backed",
+            getterName = "getBacked",
+            backingFieldName = "backedField",
+        )
+
+        val listener = RecordingListener()
+        ApiDiffer.diff(
+            oldCodebase,
+            newCodebase,
+            ApiDiffOptions.builder("1.0", "2.0").build(),
+            listener,
+        )
+
+        val valToVar = listener.propertyChanges.getValue("Sub.valToVar")
+        assertThat(valToVar.hasMutabilityChanged()).isTrue()
+        assertThat(valToVar.hasSetterVisibilityChanged()).isFalse()
+        assertThat(valToVar.oldSetterVisibility).isNull()
+        assertThat(valToVar.newSetterVisibility).isNull()
+        assertThat(valToVar.getterChanges).isNull()
+        assertThat(valToVar.setterChanges).isNull()
+
+        val setterVis = listener.propertyChanges.getValue("Sub.setterVis")
+        assertThat(setterVis.hasMutabilityChanged()).isFalse()
+        assertThat(setterVis.hasSetterVisibilityChanged()).isTrue()
+        assertThat(setterVis.oldSetterVisibility).isEqualTo(ApiVisibility.PUBLIC)
+        assertThat(setterVis.newSetterVisibility).isEqualTo(ApiVisibility.PROTECTED)
+        assertThat(setterVis.setterChanges).isNotNull()
+        assertThat(setterVis.setterChanges!!.modifierChanges.oldVisibility)
+            .isEqualTo(ApiVisibility.PUBLIC)
+        assertThat(setterVis.setterChanges!!.modifierChanges.newVisibility)
+            .isEqualTo(ApiVisibility.PROTECTED)
+        assertThat(setterVis.setterChanges!!.inheritanceChange).isNull()
+
+        val privateSet = listener.propertyChanges.getValue("Sub.privateSet")
+        assertThat(privateSet.hasMutabilityChanged()).isTrue()
+        assertThat(privateSet.hasSetterVisibilityChanged()).isTrue()
+        assertThat(privateSet.oldSetterVisibility).isEqualTo(ApiVisibility.PUBLIC)
+        assertThat(privateSet.newSetterVisibility).isEqualTo(ApiVisibility.PRIVATE)
+        assertThat(privateSet.setterChanges).isNull()
+
+        val getterAnn = listener.propertyChanges.getValue("Sub.getterAnn")
+        assertThat(getterAnn.getterChanges).isNotNull()
+        assertThat(getterAnn.getterChanges!!.annotationChanges.added.map { it.qualifiedName })
+            .containsExactly("test.pkg.GetterTag")
+        assertThat(getterAnn.getterChanges!!.inheritanceChange).isNull()
+
+        val backed = listener.propertyChanges.getValue("Sub.backed")
+        assertThat(backed.backingFieldChanges).isNotNull()
+        assertThat(backed.backingFieldChanges!!.modifierChanges.addedModifiers)
+            .containsExactly(ApiModifier.DEPRECATED)
+        assertThat(backed.backingFieldChanges!!.inheritanceChange).isNull()
+
+        // Inherited var duplicated by DefaultPropertyItem.duplicate() must NOT falsely report
+        // mutability change even though duplicate() nulls setter on the duplicate.
+        val inheritedVar = listener.propertyChanges.getValue("Sub.inheritedVar")
+        assertThat(inheritedVar.inheritanceChange?.kind)
+            .isEqualTo(ApiInheritanceChangeKind.LOCAL_TO_INHERITED)
+        assertThat(inheritedVar.inheritanceChange?.newInheritedFrom).isEqualTo("test.pkg.Base")
+        assertThat(inheritedVar.hasMutabilityChanged()).isFalse()
+        assertThat(inheritedVar.hasSetterVisibilityChanged()).isFalse()
+        assertThat(inheritedVar.getterChanges).isNull()
+        assertThat(inheritedVar.setterChanges).isNull()
+    }
+
+    private fun linkProperty(
+        codebase: Codebase,
+        className: String,
+        propertyName: String,
+        getterName: String? = null,
+        setterName: String? = null,
+        backingFieldName: String? = null,
+        setterVisibility: VisibilityLevel? = null,
+    ) {
+        val cls = codebase.findClass(className) as SkeletonClassItem
+        val existing = cls.properties.single { it.name == propertyName }
+        val getter = getterName?.let { name -> cls.methods.single { it.name == name } }
+        val setter = setterName?.let { name -> cls.methods.single { it.name == name } }
+        val backingField = backingFieldName?.let { name -> cls.fields.single { it.name == name } }
+        val factory = DefaultItemFactory(codebase as DefaultCodebase, SourceLanguage.KOTLIN)
+        val replacement =
+            factory.createPropertyItem(
+                modifiers = existing.modifiers,
+                name = existing.name,
+                containingClass = cls,
+                type = existing.type,
+                receiver = existing.receiver,
+                typeParameterList = existing.typeParameterList,
+                setterVisibility = setterVisibility,
+                contextParameterFactory = { emptyList() },
+                getter = getter,
+                setter = setter,
+                backingField = backingField,
+            )
+        cls.replaceOrAddProperty(replacement)
+    }
+
     private class RecordingListener : ApiDiffListener {
         val events = mutableListOf<String>()
         val packageChanges = mutableMapOf<String, ApiPackageChange>()
@@ -4002,6 +4509,7 @@ class CodebaseApiDifferTest {
         val typeAliasChanges = mutableMapOf<String, ApiTypeAliasChange>()
         val constructorChanges = mutableMapOf<String, ApiConstructorChange>()
         val methodChanges = mutableMapOf<String, ApiMethodChange>()
+        val propertyChanges = mutableMapOf<String, ApiPropertyChange>()
         val fieldChanges = mutableMapOf<String, ApiFieldChange>()
         var summary: ApiDiffSummary? = null
 
@@ -4104,6 +4612,24 @@ class CodebaseApiDifferTest {
             methodChanges["${newMethod.containingClass.fullName}.${newMethod.name}"] = changes
         }
 
+        override fun onRemovedProperty(oldProperty: ApiProperty) {
+            events.add("remProp:${propertyKey(oldProperty)}")
+        }
+
+        override fun onAddedProperty(newProperty: ApiProperty) {
+            events.add("addProp:${propertyKey(newProperty)}")
+        }
+
+        override fun onChangedProperty(
+            oldProperty: ApiProperty,
+            newProperty: ApiProperty,
+            changes: ApiPropertyChange,
+        ) {
+            val key = propertyKey(newProperty)
+            events.add("chgProp:$key")
+            propertyChanges["${newProperty.containingClass.fullName}.$key"] = changes
+        }
+
         override fun onRemovedField(oldField: ApiField) {
             events.add("remField:${oldField.name}")
         }
@@ -4145,6 +4671,19 @@ class CodebaseApiDifferTest {
 
         private fun paramSignature(ctor: ApiConstructor): String =
             ctor.parameters.joinToString(",") { it.type.toTypeString() }
+
+        private fun propertyKey(property: ApiProperty): String = buildString {
+            property.receiver?.let {
+                append(it.toTypeString())
+                append('.')
+            }
+            append(property.name)
+            if (property.contextParameters.isNotEmpty()) {
+                append('(')
+                append(property.contextParameters.joinToString(",") { it.type.toTypeString() })
+                append(')')
+            }
+        }
     }
 
     /**
@@ -4304,6 +4843,8 @@ class CodebaseApiDifferTest {
             delegate.constructors.map { DocumentedConstructorItem(it, codebase, docs) }
         private val wrappedMethods =
             delegate.methods.map { DocumentedMethodItem(it, codebase, docs, inheritedMethods) }
+        private val wrappedProperties =
+            delegate.properties.map { DocumentedPropertyItem(it, codebase, docs) }
         private val wrappedFields = delegate.fields.map { DocumentedFieldItem(it, codebase, docs) }
 
         override val documentation: ItemDocumentation? = docs[delegate.qualifiedName]
@@ -4320,6 +4861,9 @@ class CodebaseApiDifferTest {
 
         override val methods: List<MethodItem>
             get() = wrappedMethods
+
+        override val properties: List<PropertyItem>
+            get() = wrappedProperties
 
         override val fields: List<FieldItem>
             get() = wrappedFields
@@ -4352,6 +4896,20 @@ class CodebaseApiDifferTest {
 
         override val inheritedFrom: ClassItem? =
             if (memberKey in inheritedMethods) delegate.containingClass else delegate.inheritedFrom
+
+        override fun accept(visitor: ItemVisitor) {
+            visitor.visit(this)
+        }
+    }
+
+    /** Delegating [PropertyItem] overriding [codebase] and [documentation]. */
+    private class DocumentedPropertyItem(
+        private val delegate: PropertyItem,
+        override val codebase: Codebase,
+        docs: Map<String, TestItemDocumentation>,
+    ) : PropertyItem by delegate {
+        override val documentation: ItemDocumentation? =
+            docs["${delegate.containingClass.qualifiedName}#${delegate.name}"]
 
         override fun accept(visitor: ItemVisitor) {
             visitor.visit(this)
