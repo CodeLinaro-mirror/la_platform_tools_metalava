@@ -159,6 +159,7 @@ Available Issues                             |  Category                        
   InvalidPackage                             |  unknown                          |  error
   InvalidParamOrReturn                       |  unknown                          |  hidden
   InvalidSdkExtensionApi                     |  api_lint                         |  error
+  InvalidSignatureValue                      |  unknown                          |  error
   InvalidSources                             |  unknown                          |  error
   InvalidSyntax                              |  unknown                          |  error
   InvalidTagForm                             |  documentation                    |  warning_error_when_new

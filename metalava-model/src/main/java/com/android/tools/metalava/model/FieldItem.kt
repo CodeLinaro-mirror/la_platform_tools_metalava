@@ -64,6 +64,13 @@ interface FieldItem :
     override val constantValue: ConstantValue?
 
     /**
+     * Raw unparsed source text of this field's initializer when backed by a text value provider, or
+     * `null` when unavailable.
+     */
+    val rawConstantValueText: String?
+        get() = null
+
+    /**
      * An enum can contain both enum constants and fields; this property provides a way to
      * distinguish between them.
      */

@@ -94,6 +94,9 @@ internal class DefaultFieldItem(
     override val constantValue
         get() = constantValueProvider?.optionalValue?.let { it as ConstantValue }
 
+    override val rawConstantValueText: String?
+        get() = constantValueProvider?.rawValueText
+
     override val containingScope: ReferencableNameScope?
         get() =
             // Fallback to the containing class.

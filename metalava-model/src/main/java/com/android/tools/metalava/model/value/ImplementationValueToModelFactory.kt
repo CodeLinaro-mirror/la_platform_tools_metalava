@@ -48,6 +48,9 @@ class CachingValueProvider<I>(
     private val implementationValue: I,
     valueUseSite: ValueUseSite,
 ) : BaseCachingValueProvider(valueUseSite) {
+    override val rawValueText: String?
+        get() = implementationValue as? String
+
     override fun provideValue() =
         factory.implementationValueToModelValue(
             optionalTypeItem,
@@ -69,6 +72,8 @@ abstract class BaseCachingDeferredTypeValueProvider<I>(
     private val implementationValue: I,
     valueUseSite: ValueUseSite,
 ) : BaseCachingValueProvider(valueUseSite) {
+    override val rawValueText: String?
+        get() = implementationValue as? String
 
     /** Get the optional [TypeItem] for the [Value] to be created. */
     protected abstract fun optionalTypeItem(): TypeItem?

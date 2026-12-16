@@ -695,6 +695,13 @@ sealed interface AnnotationAttribute {
      */
     val value: Value
 
+    /**
+     * Raw unparsed source text backing this attribute when loaded lazily from text input, or `null`
+     * when unavailable.
+     */
+    val rawValueText: String?
+        get() = null
+
     /** Take a snapshot of this [AnnotationAttribute] suitable for use in [targetContext]. */
     fun snapshot(targetContext: AnnotationContext): AnnotationAttribute
 
@@ -746,6 +753,9 @@ private class LazyAnnotationAttribute(
 
     override val value: Value
         get() = valueProvider.value
+
+    override val rawValueText: String?
+        get() = valueProvider.rawValueText
 }
 
 /** Simple [AnnotationAttribute] that takes a [Value] directly. */

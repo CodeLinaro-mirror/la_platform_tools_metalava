@@ -524,6 +524,13 @@ interface MethodItem : CallableItem, InheritableItem, PossiblyPropertyRelated, A
     override val defaultValue: Value?
 
     /**
+     * Raw unparsed source text of this annotation method's default value when backed by a text
+     * value provider, or `null` when unavailable.
+     */
+    val rawDefaultValueText: String?
+        get() = null
+
+    /**
      * Whether this method is a getter/setter for an underlying Kotlin property (val/var).
      *
      * This should be the same as `property != null` but this may be called before [property] has

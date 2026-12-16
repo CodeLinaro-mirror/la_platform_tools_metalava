@@ -2,7 +2,7 @@
 
 # Metalava Issues
 
-This reference lists all 255 diagnostic issues registered in Metalava, grouped by category.
+This reference lists all 256 diagnostic issues registered in Metalava, grouped by category.
 
 ## Severity Levels & Configuration
 
@@ -297,6 +297,7 @@ Severities can be configured via CLI flags (`--error`, `--warning`, `--error-whe
 | [InvalidNullabilityAnnotationWarning](InvalidNullabilityAnnotationWarning.md) | `warning` | Nullability validator detected a non-fatal nullability annotation issue |
 | [InvalidPackage](InvalidPackage.md) | `error` | A source class's declared package could not be resolved |
 | [InvalidParamOrReturn](InvalidParamOrReturn.md) | `hidden` | `@param` or `@return` summary violates style rules |
+| [InvalidSignatureValue](InvalidSignatureValue.md) | `error` | A value expression in a signature file cannot be parsed |
 | [InvalidSources](InvalidSources.md) | `error` | A package or overview documentation file lies outside configured source roots |
 | [InvalidSyntax](InvalidSyntax.md) | `error` | A Java or Kotlin source file contains a syntax error |
 | [IoError](IoError.md) | `error` | An I/O error occurred while reading or writing files |

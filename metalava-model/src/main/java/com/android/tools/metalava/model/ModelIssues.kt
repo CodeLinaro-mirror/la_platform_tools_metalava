@@ -44,6 +44,17 @@ object ModelIssues : IssueSet() {
         )
 
     /**
+     * Reported when a lazy annotation attribute, annotation default, or constant field value in a
+     * signature file cannot be parsed.
+     */
+    val INVALID_SIGNATURE_VALUE by
+        issue(
+            Severity.ERROR,
+            summary = "A value expression in a signature file cannot be parsed",
+            suppression = SuppressionMode.BASELINE_AND_CLI,
+        )
+
+    /**
      * Reported when an unqualified type name cannot be resolved.
      *
      * TODO(b/394789173): Hide until AndroidX has disabled it.

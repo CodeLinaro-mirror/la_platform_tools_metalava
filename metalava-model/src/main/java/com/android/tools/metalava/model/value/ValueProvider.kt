@@ -38,6 +38,13 @@ import kotlin.jvm.optionals.getOrNull
 interface ValueProvider {
     /** Get the value, creating it if necessary. */
     val value: Value
+
+    /**
+     * Raw unparsed source text backing this provider when loaded from text input (for example, a
+     * signature file), or `null` when unavailable.
+     */
+    val rawValueText: String?
+        get() = null
 }
 
 /** Return a provider for this [Value]. */
@@ -52,13 +59,26 @@ private class FixedValueProvider(override val optionalValue: Value?) : CombinedV
 /** Like [ValueProvider] but allows a `null` [Value] to be returned. */
 interface OptionalValueProvider {
     val optionalValue: Value?
+
+    /**
+     * Raw unparsed source text backing this provider when loaded from text input (for example, a
+     * signature file), or `null` when unavailable.
+     */
+    val rawValueText: String?
+        get() = null
 }
 
 /** A special [RuntimeException] that indicates a problem with a [ValueProvider]. */
-class ValueProviderException(message: String) : RuntimeException(message)
+class ValueProviderException(
+    message: String,
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
 
 /** A combination of both [ValueProvider] and [OptionalValueProvider]. */
-interface CombinedValueProvider : ValueProvider, OptionalValueProvider
+interface CombinedValueProvider : ValueProvider, OptionalValueProvider {
+    override val rawValueText: String?
+        get() = null
+}
 
 /**
  * A [CombinedValueProvider] that provides support to subclasses for caching a [Value] that has been
