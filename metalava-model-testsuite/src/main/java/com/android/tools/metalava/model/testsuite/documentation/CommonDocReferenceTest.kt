@@ -31,13 +31,57 @@ import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.KnownJarFiles
+import com.android.tools.metalava.testing.TestFileCache
+import com.android.tools.metalava.testing.TestFileCacheRule
+import com.android.tools.metalava.testing.cacheIn
 import com.android.tools.metalava.testing.html
+import com.android.tools.metalava.testing.jarFromSources
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertTrue
+import org.junit.ClassRule
 import org.junit.Test
 
 /** Common tests for references from within documentation comments. */
 class CommonDocReferenceTest : BaseModelTest() {
+    companion object {
+        /** Create a [TestFileCache] whose lifespan encompasses all the tests in this class. */
+        @ClassRule @JvmField val testFileCacheRule = TestFileCacheRule()
+
+        /**
+         * Compiled classpath jar containing `@FlaggedApi`-annotated classes and methods, matching
+         * `.impl` jars (such as `framework.jar` or jarjar'd `framework-bluetooth.jar`) whose
+         * bytecode retains `@FlaggedApi` without the caller knowing their release history or flag
+         * configuration.
+         */
+        private val flaggedClassPathJar by lazy {
+            jarFromSources(
+                    "flagged-classpath.jar",
+                    java(
+                        """
+                            package other.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("other.pkg.flags.outer_flag")
+                            public class FlaggedOuter {
+                                public static final class Nested {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package other.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class PlainOuter {
+                                @FlaggedApi("other.jarjar.pkg.flags.method_flag")
+                                public void flaggedMethod(String arg) {}
+                            }
+                        """
+                    ),
+                    classPath = listOf(KnownJarFiles.stubAnnotationsTestFile),
+                )
+                .cacheIn(testFileCacheRule)
+        }
+    }
+
     /**
      * Create a [TestFixture] whose [BaseAnnotationManager] remaps [annotationNameMappings] in
      * [BaseAnnotationManager.normalizeInputName] so mapped doc-reference tests do not depend on
@@ -3225,6 +3269,168 @@ class CommonDocReferenceTest : BaseModelTest() {
                     MAIN_SRC/src/test/pkg/Test.java:26:13: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
                     MAIN_SRC/src/test/pkg/Test.java:27:16: error: Invalid @throws type 'Outer.HiddenIntDef': annotation class test.pkg.Outer.HiddenIntDef does not extend java.lang.Throwable [InvalidDocThrowsType]
                     MAIN_SRC/src/test/pkg/Test.java:28:31: warning: Class test.pkg.Outer.HiddenIntDef is hidden (ErrorWhenNew) [HiddenTypedefDocReference]
+                """
+            )
+        }
+    }
+
+    /**
+     * Verify documentation references to `@FlaggedApi`-annotated classpath items when `apiFlags` is
+     * `null` (no flag configuration).
+     */
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test classpath FlaggedApi references without apiFlags`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        @FlaggedApi("test.pkg.flags.source_flag")
+                        public class SourceFlagged {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import other.pkg.FlaggedOuter;
+                        import other.pkg.PlainOuter;
+                        public class Test {
+                            public void takeNested(FlaggedOuter.Nested nested) {}
+
+                            /**
+                             * {@link FlaggedOuter}
+                             * {@link FlaggedOuter.Nested}
+                             * {@link #takeNested(FlaggedOuter.Nested)}
+                             * {@link PlainOuter#flaggedMethod}
+                             * {@link SourceFlagged}
+                             */
+                            public void documented() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            KnownJarFiles.stubAnnotationsJar,
+                            flaggedClassPathJar.toFile(),
+                        ),
+                    apiFlags = null,
+                ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            // TODO(b/568477816): Classpath @FlaggedApi annotations should be ignored so links to
+            //  other.pkg.FlaggedOuter, other.pkg.FlaggedOuter.Nested, and
+            //  other.pkg.PlainOuter#flaggedMethod remain valid without HiddenDocReference.
+            testClass
+                .assertMethod("documented", emptyList())
+                .assertPrintedDocumentation(
+                    expectedOutput =
+                        """
+                            /**
+                             * ERROR[guarded by @FlaggedApi(other.pkg.flags.outer_flag): FlaggedOuter]
+                             * ERROR[guarded by @FlaggedApi(other.pkg.flags.outer_flag): FlaggedOuter.Nested]
+                             * ERROR[guarded by @FlaggedApi(other.pkg.flags.outer_flag): #takeNested(FlaggedOuter.Nested)]
+                             * ERROR[guarded by @FlaggedApi(other.jarjar.pkg.flags.method_flag): PlainOuter#flaggedMethod]
+                             * ERROR[guarded by @FlaggedApi(test.pkg.flags.source_flag): SourceFlagged]
+                             */
+                        """,
+                )
+
+            assertAndRemoveReportedIssues(
+                """
+                    MAIN_SRC/src/test/pkg/Test.java:8:15: warning: Class other.pkg.FlaggedOuter is guarded by @FlaggedApi(other.pkg.flags.outer_flag) (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:9:15: warning: Class other.pkg.FlaggedOuter.Nested is guarded by @FlaggedApi(other.pkg.flags.outer_flag) (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:10:15: warning: Class other.pkg.FlaggedOuter.Nested is guarded by @FlaggedApi(other.pkg.flags.outer_flag) (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:11:15: warning: Method other.pkg.PlainOuter.flaggedMethod(String) is guarded by @FlaggedApi(other.jarjar.pkg.flags.method_flag) (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:12:15: warning: Class test.pkg.SourceFlagged is guarded by @FlaggedApi(test.pkg.flags.source_flag) (ErrorWhenNew) [HiddenDocReference]
+                """
+            )
+        }
+    }
+
+    /**
+     * Verify documentation references to `@FlaggedApi`-annotated classpath items when `apiFlags`
+     * reverts unknown flags (such as in exportable builds).
+     */
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test classpath FlaggedApi references with reverting apiFlags`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        import android.annotation.FlaggedApi;
+                        @FlaggedApi("test.pkg.flags.source_flag")
+                        public class SourceFlagged {}
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        import other.pkg.FlaggedOuter;
+                        import other.pkg.PlainOuter;
+                        public class Test {
+                            public void takeNested(FlaggedOuter.Nested nested) {}
+
+                            /**
+                             * {@link FlaggedOuter}
+                             * {@link FlaggedOuter.Nested}
+                             * {@link #takeNested(FlaggedOuter.Nested)}
+                             * {@link PlainOuter#flaggedMethod}
+                             * {@link SourceFlagged}
+                             */
+                            public void documented() {}
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            KnownJarFiles.stubAnnotationsJar,
+                            flaggedClassPathJar.toFile(),
+                        ),
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag("test.pkg.flags.source_flag", ApiFlagAction.KEEP),
+                            )
+                        ),
+                ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            // TODO(b/568477816): Classpath @FlaggedApi annotations should not cause unknown flags
+            //  to revert and hide classpath items.
+            testClass
+                .assertMethod("documented", emptyList())
+                .assertPrintedDocumentation(
+                    expectedOutput =
+                        """
+                            /**
+                             * ERROR[hidden: FlaggedOuter]
+                             * ERROR[hidden: FlaggedOuter.Nested]
+                             * ERROR[hidden: #takeNested(FlaggedOuter.Nested)]
+                             * ERROR[hidden: PlainOuter#flaggedMethod]
+                             * ERROR[guarded by @FlaggedApi(test.pkg.flags.source_flag): SourceFlagged]
+                             */
+                        """,
+                )
+
+            assertAndRemoveReportedIssues(
+                """
+                    error: Cannot revert class other.pkg.FlaggedOuter (or any other API item) as no previously released API has been provided [NoPreviouslyReleasedApi]
+                    MAIN_SRC/src/test/pkg/Test.java:8:15: warning: Class other.pkg.FlaggedOuter is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:9:15: warning: Class other.pkg.FlaggedOuter.Nested is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:10:15: warning: Class other.pkg.FlaggedOuter.Nested is hidden (ErrorWhenNew) [HiddenDocReference]
+                    error: Cannot revert method other.pkg.PlainOuter.flaggedMethod(String) (or any other API item) as no previously released API has been provided [NoPreviouslyReleasedApi]
+                    MAIN_SRC/src/test/pkg/Test.java:11:15: warning: Method other.pkg.PlainOuter.flaggedMethod(String) is hidden (ErrorWhenNew) [HiddenDocReference]
+                    MAIN_SRC/src/test/pkg/Test.java:12:15: warning: Class test.pkg.SourceFlagged is guarded by @FlaggedApi(test.pkg.flags.source_flag) (ErrorWhenNew) [HiddenDocReference]
                 """
             )
         }

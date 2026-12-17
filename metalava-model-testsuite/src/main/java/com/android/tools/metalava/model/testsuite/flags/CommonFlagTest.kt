@@ -51,16 +51,61 @@ import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.SYS
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.publicSystemModuleRules
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.KnownJarFiles
+import com.android.tools.metalava.testing.TestFileCache
+import com.android.tools.metalava.testing.TestFileCacheRule
+import com.android.tools.metalava.testing.cacheIn
+import com.android.tools.metalava.testing.jarFromSources
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import org.junit.ClassRule
 import org.junit.Test
 
 @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
 class CommonFlagTest : BaseModelTest() {
+    companion object {
+        /** Create a [TestFileCache] whose lifespan encompasses all the tests in this class. */
+        @ClassRule @JvmField val testFileCacheRule = TestFileCacheRule()
+
+        /**
+         * Compiled classpath jar containing `@FlaggedApi`-annotated classes and methods, including
+         * a nested class inheriting an outer `@FlaggedApi` and a member with a different flag
+         * permanence than its enclosing class.
+         */
+        private val flaggedClassPathJar by lazy {
+            jarFromSources(
+                    "flagged-classpath-flags.jar",
+                    java(
+                        """
+                            package other.pkg;
+                            import android.annotation.FlaggedApi;
+                            @FlaggedApi("other.pkg.flags.reverted_outer")
+                            public class FlaggedBase {
+                                public static final class Nested {}
+
+                                @FlaggedApi("other.pkg.flags.kept_inner")
+                                public void mismatchedInner() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package other.pkg;
+                            import android.annotation.FlaggedApi;
+                            public class PlainBase {
+                                @FlaggedApi("other.pkg.flags.method_flag")
+                                public void flaggedMethod() {}
+                            }
+                        """
+                    ),
+                    classPath = listOf(KnownJarFiles.stubAnnotationsTestFile),
+                )
+                .cacheIn(testFileCacheRule)
+        }
+    }
 
     private fun runFlagsTest(
         apiFlags: ApiFlags?,
@@ -5041,6 +5086,172 @@ class CommonFlagTest : BaseModelTest() {
                     "c.LateRef.foo() re-abstracts restored concrete z.ZzzBase.foo() and must not remain elided when resolved after postProcessSnapshot()",
                 )
             }
+        }
+    }
+
+    /**
+     * Verify how `@FlaggedApi` annotations on classpath classes and methods affect `SelectedApi`
+     * visibility, revert state, flag state, flag-nesting validation, and subclass overrides.
+     */
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test classpath FlaggedApi with reverting apiFlags`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        import other.pkg.FlaggedBase;
+                        import other.pkg.PlainBase;
+                        public class Sub extends PlainBase {
+                            @Override
+                            public void flaggedMethod() {}
+
+                            public FlaggedBase.Nested getNested() {
+                                return null;
+                            }
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            KnownJarFiles.stubAnnotationsJar,
+                            flaggedClassPathJar.toFile(),
+                        ),
+                    apiFlags =
+                        ApiFlags(
+                            listOf(
+                                ApiFlag("other.pkg.flags.kept_inner", KEEP),
+                            )
+                        ),
+                ),
+        ) {
+            val subClass = codebase.assertClass("test.pkg.Sub")
+            val subMethod = subClass.assertMethod("flaggedMethod", emptyList())
+            val flaggedBase = codebase.resolveClass("other.pkg.FlaggedBase")!!
+            val nestedClass = codebase.resolveClass("other.pkg.FlaggedBase.Nested")!!
+            val mismatchedInner = flaggedBase.assertMethod("mismatchedInner", emptyList())
+            val plainBase = codebase.resolveClass("other.pkg.PlainBase")!!
+            val baseMethod = plainBase.assertMethod("flaggedMethod", emptyList())
+
+            // TODO(b/568477816): Classpath @FlaggedApi annotations should be ignored so classpath
+            //  items are not reverted/hidden, source overrides are not reverted, and
+            //  InvalidFlagNesting is not reported on classpath bytecode.
+            assertTrue(flaggedBase.selectedApi.revert, "flaggedBase.revert")
+            assertTrue(flaggedBase.selectedApi.itemApiVariants.isEmpty(), "flaggedBase.variants")
+            assertTrue(nestedClass.selectedApi.itemApiVariants.isEmpty(), "nestedClass.variants")
+            assertTrue(
+                mismatchedInner.selectedApi.itemApiVariants.isEmpty(),
+                "mismatchedInner.variants",
+            )
+            assertTrue(baseMethod.selectedApi.revert, "baseMethod.revert")
+            assertTrue(baseMethod.selectedApi.itemApiVariants.isEmpty(), "baseMethod.variants")
+            assertTrue(subMethod.selectedApi.revert, "subMethod.revert")
+            assertTrue(subMethod.selectedApi.itemApiVariants.isEmpty(), "subMethod.variants")
+
+            assertAndRemoveReportedIssues(
+                """
+                    error: Cannot revert class other.pkg.FlaggedBase (or any other API item) as no previously released API has been provided [NoPreviouslyReleasedApi]
+                    error: @FlaggedApi flag other.pkg.flags.reverted_outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
+                    error: @FlaggedApi flag other.pkg.flags.kept_inner is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
+                    error: Cannot revert method other.pkg.PlainBase.flaggedMethod() (or any other API item) as no previously released API has been provided [NoPreviouslyReleasedApi]
+                    MAIN_SRC/src/test/pkg/Sub.java:6: error: Cannot revert method test.pkg.Sub.flaggedMethod() (or any other API item) as no previously released API has been provided [NoPreviouslyReleasedApi]
+                """
+            )
+        }
+    }
+
+    /**
+     * Verify how `@FlaggedApi` annotations on classpath classes and methods affect `flagState` and
+     * `codeReferenceFlagState` when `apiFlags` is `null` (so `@FlaggedApi` uses `KEEP_ALL`).
+     */
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test classpath FlaggedApi without apiFlags`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        import other.pkg.FlaggedBase;
+                        import other.pkg.PlainBase;
+                        public class Sub extends PlainBase {
+                            @Override
+                            public void flaggedMethod() {}
+
+                            public FlaggedBase.Nested getNested() {
+                                return null;
+                            }
+                        }
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            KnownJarFiles.stubAnnotationsJar,
+                            flaggedClassPathJar.toFile(),
+                        ),
+                    apiFlags = null,
+                ),
+        ) {
+            val subClass = codebase.assertClass("test.pkg.Sub")
+            val subMethod = subClass.assertMethod("flaggedMethod", emptyList())
+            val flaggedBase = codebase.resolveClass("other.pkg.FlaggedBase")!!
+            val nestedClass = codebase.resolveClass("other.pkg.FlaggedBase.Nested")!!
+            val plainBase = codebase.resolveClass("other.pkg.PlainBase")!!
+            val baseMethod = plainBase.assertMethod("flaggedMethod", emptyList())
+            val referenceStrategy = codebase.apiSurfaces.referenceStrategy
+
+            // TODO(b/568477816): Classpath @FlaggedApi annotations should be ignored so flagState,
+            //  codeReferenceFlagState, and referenceStrategy treat classpath items as finalized and
+            //  do not propagate classpath flags onto source overrides.
+            assertEquals(
+                FlagState(
+                    addition = AdditionFlagState.Flagged(setOf("other.pkg.flags.reverted_outer")),
+                ),
+                flaggedBase.selectedApi.flagState,
+                "flaggedBase.flagState",
+            )
+            assertEquals(
+                FlagState(
+                    addition = AdditionFlagState.Flagged(setOf("other.pkg.flags.reverted_outer")),
+                ),
+                nestedClass.selectedApi.flagState,
+                "nestedClass.flagState",
+            )
+            assertEquals(
+                FlagState(
+                    addition = AdditionFlagState.Flagged(setOf("other.pkg.flags.method_flag")),
+                ),
+                baseMethod.selectedApi.flagState,
+                "baseMethod.flagState",
+            )
+            assertEquals(
+                FlagState(
+                    addition = AdditionFlagState.Flagged(setOf("other.pkg.flags.method_flag")),
+                ),
+                subMethod.selectedApi.flagState,
+                "subMethod.flagState",
+            )
+            assertEquals(
+                ReferenceCheckResult.UnguardedFlaggedApi(setOf("other.pkg.flags.reverted_outer")),
+                referenceStrategy.checkReference(
+                    subClass,
+                    nestedClass,
+                    ReferenceKind.DOCUMENTATION
+                ),
+                "doc reference to nestedClass",
+            )
+            assertEquals(
+                ReferenceCheckResult.UnguardedFlaggedApi(setOf("other.pkg.flags.method_flag")),
+                referenceStrategy.checkReference(subClass, baseMethod, ReferenceKind.CODE),
+                "code reference to baseMethod",
+            )
         }
     }
 }
