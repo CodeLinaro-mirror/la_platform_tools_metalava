@@ -45,7 +45,7 @@ package com.android.tools.metalava.api.docplugin {
   }
 
   public final class DocLookupContextKt {
-    method @KotlinOnly public static inline <reified T> T? bind(com.android.tools.metalava.api.docplugin.DocLookupContext, com.android.tools.metalava.api.model.ApiAnnotation annotation, com.android.tools.metalava.api.model.ApiItem target);
+    method @KotlinOnly public static inline <reified T> T? bind(receiver com.android.tools.metalava.api.docplugin.DocLookupContext, com.android.tools.metalava.api.model.ApiAnnotation annotation, com.android.tools.metalava.api.model.ApiItem target);
   }
 
   public interface DocOutputSink {

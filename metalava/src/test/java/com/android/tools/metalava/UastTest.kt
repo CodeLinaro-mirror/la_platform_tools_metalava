@@ -967,7 +967,7 @@ class UastTest : DriverTest() {
                   public interface NavGraphBuilder {
                   }
                   public final class NavGraphBuilderKt {
-                    method public static Void compose(test.pkg.NavGraphBuilder, optional kotlin.jvm.functions.Function1<test.pkg.AnimatedContentTransitionScope<test.pkg.NavBackStackEntry>,test.pkg.EnterTransition?>? enterTransition);
+                    method public static Void compose(receiver test.pkg.NavGraphBuilder, optional kotlin.jvm.functions.Function1<test.pkg.AnimatedContentTransitionScope<test.pkg.NavBackStackEntry>,test.pkg.EnterTransition?>? enterTransition);
                   }
                 }
                 """
@@ -1082,7 +1082,7 @@ class UastTest : DriverTest() {
                   public interface NavGraphBuilder {
                   }
                   public final class NavGraphBuilderKt {
-                    method public static Void after(test.pkg.NavGraphBuilder, optional kotlin.jvm.functions.Function1<test.pkg.AnimatedContentTransitionScope<test.pkg.NavBackStackEntry>,test.pkg.EnterTransition?>? enterTransition);
+                    method public static Void after(receiver test.pkg.NavGraphBuilder, optional kotlin.jvm.functions.Function1<test.pkg.AnimatedContentTransitionScope<test.pkg.NavBackStackEntry>,test.pkg.EnterTransition?>? enterTransition);
                     method @BytecodeOnly public static Void! after${'$'}default(test.pkg.NavGraphBuilder!, kotlin.jvm.functions.Function1!, int, Object!);
                     method @BytecodeOnly @Deprecated public static Void! before(test.pkg.NavGraphBuilder!, kotlin.jvm.functions.Function1!);
                     method @BytecodeOnly @Deprecated public static Void! before${'$'}default(test.pkg.NavGraphBuilder!, kotlin.jvm.functions.Function1!, int, Object!);
@@ -2015,7 +2015,7 @@ class UastTest : DriverTest() {
                     method public void test1(optional int a);
                   }
                   public final class TestClassKt {
-                    method public static inline void test2(pkg.TestClass, optional int a);
+                    method public static inline void test2(receiver pkg.TestClass, optional int a);
                   }
                 }
                 """

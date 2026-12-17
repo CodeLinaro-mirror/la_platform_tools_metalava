@@ -256,6 +256,7 @@ Usage: metalava help signature-file-formats
   * `4.0` - Introduced support for improved Kotlin tracking. This is `2.0` plus the following properties:
 
       + include-default-parameter-values = yes
+      + include-receiver-keyword = yes
       + kotlin-style-nulls = yes
 
   * `5.0` - This is the first version that has full support for properties in the signature header. As such it does not

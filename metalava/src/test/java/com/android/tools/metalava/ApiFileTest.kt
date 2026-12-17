@@ -403,9 +403,9 @@ class ApiFileTest : DriverTest() {
                     property public static int MY_CONST;
                   }
                   public final class KotlinKt {
-                    method public static inline operator String component1(String);
-                    method @InaccessibleFromKotlin public static inline int getRed(int);
-                    method @InaccessibleFromKotlin public static inline boolean isSrgb(long);
+                    method public static inline operator String component1(receiver String);
+                    method @InaccessibleFromKotlin public static inline int getRed(receiver int);
+                    method @InaccessibleFromKotlin public static inline boolean isSrgb(receiver long);
                     property public static inline boolean long.isSrgb;
                     property public static inline int int.red;
                   }
@@ -486,8 +486,8 @@ class ApiFileTest : DriverTest() {
                     method public final <T> T getSystemService(Class<T>!);
                   }
                   public final class TestKt {
-                    method @KotlinOnly public static inline <reified T> T! systemService1(test.pkg.Context);
-                    method public static inline String! systemService2(test.pkg.Context);
+                    method @KotlinOnly public static inline <reified T> T! systemService1(receiver test.pkg.Context);
+                    method public static inline String! systemService2(receiver test.pkg.Context);
                   }
                 }
                 """
@@ -560,7 +560,7 @@ class ApiFileTest : DriverTest() {
                   public final class TestKt {
                     method public static inline <T> T inlineNoReified(T t);
                     method @KotlinOnly public static inline <reified T> void inlineReified(T t);
-                    method @KotlinOnly public static inline <reified T> void inlineReifiedExtension(T, T t);
+                    method @KotlinOnly public static inline <reified T> void inlineReifiedExtension(receiver T, T t);
                     method @KotlinOnly public static inline <reified T> T[] inlineReifiedTakesAndReturnsArray(T[] t);
                     method @KotlinOnly public static inline <reified T> java.util.List<T> inlineReifiedTakesAndReturnsList(java.util.List<T> t);
                     method @KotlinOnly public static inline <reified T> T publicInlineReified(T t);
@@ -593,7 +593,7 @@ class ApiFileTest : DriverTest() {
                 package test.pkg {
                   public final class TestKt {
                     method public static suspend inline Object? hello(int foo, kotlin.coroutines.Continuation<? super kotlin.Unit>);
-                    method public static suspend Object? hello(String, optional int foo, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+                    method public static suspend Object? hello(receiver String, optional int foo, kotlin.coroutines.Continuation<? super kotlin.Unit>);
                     method public static suspend Object? helloTwoContinuations(kotlin.coroutines.Continuation<java.lang.Object> myContinuation, kotlin.coroutines.Continuation<? super kotlin.Unit>);
                   }
                 }
@@ -815,7 +815,7 @@ class ApiFileTest : DriverTest() {
                 // Signature format: 4.0
                 package test.pkg {
                   public final class TestKt {
-                    method @KotlinOnly @UiThread public static inline <reified Args extends test.pkg2.NavArgs> test.pkg2.NavArgsLazy<Args> navArgs(test.pkg2.Fragment);
+                    method @KotlinOnly @UiThread public static inline <reified Args extends test.pkg2.NavArgs> test.pkg2.NavArgsLazy<Args> navArgs(receiver test.pkg2.Fragment);
                   }
                 }
                 """,
@@ -1059,7 +1059,7 @@ class ApiFileTest : DriverTest() {
                 """
                 package test.pkg {
                   public final class TestKt {
-                    method public static suspend <T> Object? await(test.util.concurrent.MyFuture<T>, T t, kotlin.coroutines.Continuation<? super T>);
+                    method public static suspend <T> Object? await(receiver test.util.concurrent.MyFuture<T>, T t, kotlin.coroutines.Continuation<? super T>);
                   }
                 }
                 package test.util.concurrent {
@@ -1229,7 +1229,7 @@ class ApiFileTest : DriverTest() {
                     field public final S second;
                   }
                   public final class TestKt {
-                    method public static inline operator <F, S> F! component1(androidx.util.PlatformJavaPair<F,S>);
+                    method public static inline operator <F, S> F! component1(receiver androidx.util.PlatformJavaPair<F,S>);
                   }
                 }
                 """,
@@ -1439,12 +1439,12 @@ class ApiFileTest : DriverTest() {
                 // Signature format: 4.0
                 package androidx.content {
                   public final class TestKt {
-                    method public static void blahblahblah(String);
-                    method public static void blahblahblah(String, optional String firstArg);
-                    method public static void blahblahblah(String, optional String firstArg, optional int secondArg);
-                    method public static void blahblahblah(String, optional String firstArg, optional int secondArg, optional String thirdArg);
-                    method public static inline void edit(android.content.SharedPreferences, optional boolean commit, kotlin.jvm.functions.Function1<? super android.content.SharedPreferences.Editor,kotlin.Unit> action);
-                    method public static inline void edit(android.content.SharedPreferences, kotlin.jvm.functions.Function1<? super android.content.SharedPreferences.Editor,kotlin.Unit> action);
+                    method public static void blahblahblah(receiver String);
+                    method public static void blahblahblah(receiver String, optional String firstArg);
+                    method public static void blahblahblah(receiver String, optional String firstArg, optional int secondArg);
+                    method public static void blahblahblah(receiver String, optional String firstArg, optional int secondArg, optional String thirdArg);
+                    method public static inline void edit(receiver android.content.SharedPreferences, optional boolean commit, kotlin.jvm.functions.Function1<? super android.content.SharedPreferences.Editor,kotlin.Unit> action);
+                    method public static inline void edit(receiver android.content.SharedPreferences, kotlin.jvm.functions.Function1<? super android.content.SharedPreferences.Editor,kotlin.Unit> action);
                   }
                 }
                 """,
@@ -3246,7 +3246,7 @@ class ApiFileTest : DriverTest() {
                 """
                 package test.pkg {
                   public final class -Foo {
-                    method public static inline void printHelloWorld(String);
+                    method public static inline void printHelloWorld(receiver String);
                   }
                 }
                 """
@@ -4701,7 +4701,7 @@ class ApiFileTest : DriverTest() {
                   public final class Foo {
                     ctor public Foo();
                     ctor public Foo(optional String a, optional String b);
-                    method public android.graphics.Bitmap? drawToBitmap(android.view.View, optional android.graphics.Bitmap.Config config);
+                    method public android.graphics.Bitmap? drawToBitmap(receiver android.view.View, optional android.graphics.Bitmap.Config config);
                     method public void emptyLambda(optional kotlin.jvm.functions.Function0<kotlin.Unit> sizeOf);
                     method public void method1(optional int myInt, optional Integer? myInt2, optional int myByte, optional String str, java.lang.String... args);
                     method public void method2(int myInt, optional int myInt2);
@@ -6128,7 +6128,7 @@ class ApiFileTest : DriverTest() {
                     method public infix test.pkg.Path2 xor(test.pkg.Path2 path);
                   }
                   public final class Path2Kt {
-                    method public static test.pkg.Path2 copy(test.pkg.Path2);
+                    method public static test.pkg.Path2 copy(receiver test.pkg.Path2);
                   }
                   public final class TestKt {
                     method @BytecodeOnly @kotlin.PublishedApi internal static void internalYetPublished();
@@ -6182,8 +6182,8 @@ class ApiFileTest : DriverTest() {
                 // Signature format: 4.0
                 package test.pkg {
                   public final class Foo {
-                    method public static void bar(String);
-                    method public static void baz(String);
+                    method public static void bar(receiver String);
+                    method public static void baz(receiver String);
                     method @InaccessibleFromKotlin public static int getNonConstVal();
                     property public static int constVal;
                     property public static int nonConstVal;

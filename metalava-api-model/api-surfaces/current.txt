@@ -201,22 +201,22 @@ package com.android.tools.metalava.api.model {
   }
 
   public final class ApiModelExtensionsKt {
-    method @InaccessibleFromKotlin public static boolean isAbstract(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isAnnotationType(com.android.tools.metalava.api.model.ApiClass);
-    method @InaccessibleFromKotlin public static boolean isClass(com.android.tools.metalava.api.model.ApiClass);
-    method @InaccessibleFromKotlin public static boolean isConstructor(com.android.tools.metalava.api.model.ApiCallable);
-    method @InaccessibleFromKotlin public static boolean isDeprecated(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isEnum(com.android.tools.metalava.api.model.ApiClass);
-    method @InaccessibleFromKotlin public static boolean isFinal(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isInterface(com.android.tools.metalava.api.model.ApiClass);
-    method @InaccessibleFromKotlin public static boolean isInternal(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isPackagePrivate(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isPrivate(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isProtected(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isPublic(com.android.tools.metalava.api.model.ApiModifiers);
-    method @InaccessibleFromKotlin public static boolean isRecord(com.android.tools.metalava.api.model.ApiClass);
-    method @InaccessibleFromKotlin public static boolean isStatic(com.android.tools.metalava.api.model.ApiModifiers);
-    method public static boolean isString(com.android.tools.metalava.api.model.ApiType);
+    method @InaccessibleFromKotlin public static boolean isAbstract(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isAnnotationType(receiver com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isClass(receiver com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isConstructor(receiver com.android.tools.metalava.api.model.ApiCallable);
+    method @InaccessibleFromKotlin public static boolean isDeprecated(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isEnum(receiver com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isFinal(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isInterface(receiver com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isInternal(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isPackagePrivate(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isPrivate(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isProtected(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isPublic(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method @InaccessibleFromKotlin public static boolean isRecord(receiver com.android.tools.metalava.api.model.ApiClass);
+    method @InaccessibleFromKotlin public static boolean isStatic(receiver com.android.tools.metalava.api.model.ApiModifiers);
+    method public static boolean isString(receiver com.android.tools.metalava.api.model.ApiType);
     property public static boolean com.android.tools.metalava.api.model.ApiModifiers.isAbstract;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isAnnotationType;
     property public static boolean com.android.tools.metalava.api.model.ApiClass.isClass;

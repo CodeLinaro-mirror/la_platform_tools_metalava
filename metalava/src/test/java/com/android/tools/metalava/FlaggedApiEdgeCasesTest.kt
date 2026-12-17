@@ -6359,12 +6359,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     package test.pkg {
                       public class Base<T> {
                         ctor public Base();
-                        method @InaccessibleFromKotlin public int getExtProp(T?);
+                        method @InaccessibleFromKotlin public int getExtProp(receiver T?);
                         property public int T?.extProp;
                       }
                       public final class Sub extends test.pkg.Base<java.lang.String> {
                         ctor public Sub();
-                        method @InaccessibleFromKotlin public int getExtProp(String);
+                        method @InaccessibleFromKotlin public int getExtProp(receiver String);
                         property public int String.extProp;
                       }
                     }
@@ -6375,12 +6375,12 @@ class FlaggedApiEdgeCasesTest : DriverTest() {
                     package test.pkg {
                       public class Base<T> {
                         ctor public Base();
-                        method @InaccessibleFromKotlin public int getExtProp(T?);
+                        method @InaccessibleFromKotlin public int getExtProp(receiver T?);
                         property public int T?.extProp;
                       }
                       public final class Sub extends test.pkg.Base<java.lang.String> {
                         ctor public Sub();
-                        method @InaccessibleFromKotlin public int getExtProp(String);
+                        method @InaccessibleFromKotlin public int getExtProp(receiver String);
                         property public int String.extProp;
                       }
                     }

@@ -1292,11 +1292,11 @@ class FileFormatTest {
     }
 
     @Test
-    fun `Check include-receiver-keyword defaults to false and supports --format-defaults`() {
+    fun `Check include-receiver-keyword defaults to true and supports --format-defaults`() {
         assertFalse(FileFormat.V2[INCLUDE_RECEIVER_KEYWORD])
-        assertFalse(FileFormat.V4[INCLUDE_RECEIVER_KEYWORD])
-        assertFalse(FileFormat.V5[INCLUDE_RECEIVER_KEYWORD])
-        assertFalse(FileFormat.V6[INCLUDE_RECEIVER_KEYWORD])
+        assertTrue(FileFormat.V4[INCLUDE_RECEIVER_KEYWORD])
+        assertTrue(FileFormat.V5[INCLUDE_RECEIVER_KEYWORD])
+        assertTrue(FileFormat.V6[INCLUDE_RECEIVER_KEYWORD])
 
         val defaults = FileFormat.parseDefaults("include-receiver-keyword=yes")
         val format = FileFormat.V5.copy(formatDefaults = defaults)
