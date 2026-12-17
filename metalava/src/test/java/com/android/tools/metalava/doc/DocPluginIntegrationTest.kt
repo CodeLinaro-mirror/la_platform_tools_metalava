@@ -52,6 +52,7 @@ import com.android.tools.metalava.cli.common.ARG_ERROR_CATEGORY
 import com.android.tools.metalava.cli.common.ARG_HIDE
 import com.android.tools.metalava.cli.common.ARG_ISSUE_DOC_URL_TEMPLATE
 import com.android.tools.metalava.cli.common.ARG_WARNING
+import com.android.tools.metalava.columnSource
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.testing.RequiresCapabilities
@@ -3564,6 +3565,186 @@ class DocPluginIntegrationTest : DriverTest() {
                                 public void action() {}
                             }
                         """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `external plugin handling android provider Column defers built-in handler`() {
+        val issues =
+            object : ApiIssueSet() {
+                val TEST_MISSING_COLUMN by
+                    issue(
+                        defaultSeverity = ApiSeverity.ERROR,
+                        summary = "Unresolvable @Column reference in test plugin",
+                        category = ApiIssueCategory.DOCUMENTATION,
+                    )
+            }
+        val plugin =
+            object : AnnotationDocPlugin {
+                // Intentionally uses an arbitrary plugin id to verify built-in deferral is keyed
+                // by handled annotation name rather than a hardcoded plugin identifier.
+                override val id: String = "test.column"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("android.provider.Column")
+                override val issueProvider: ApiIssueProvider = issues
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            val value = annotation.attributeValue("value") ?: return
+                            val field = (value as? ApiFieldReferenceValue)?.resolve()
+                            if (field == null) {
+                                context.report(
+                                    issues.TEST_MISSING_COLUMN,
+                                    target,
+                                    "Plugin missing column for ${value.toValueString()}",
+                                )
+                                return
+                            }
+                            sink.append("Plugin column doc for ${field.name}.", DocPlacement.MAIN)
+                        }
+                    }
+            }
+
+        // TODO(b/598111271): Built-in handleColumn currently runs alongside external plugins that
+        //  handle android.provider.Column, producing duplicate documentation and [MissingColumn].
+        check(
+            includeAndroidJar = true,
+            docStubs = true,
+            checkCompilation = false,
+            docPlugins = listOf(plugin),
+            expectedIssues =
+                """
+                    src/test/pkg/ColumnTest.java:9: warning: Cannot find feature field for Cursor.NONEXISTENT required by field test.pkg.ColumnTest.BOGUS (may be hidden or removed) [MissingColumn]
+                    src/test/pkg/ColumnTest.java:9: error: Plugin missing column for Cursor.NONEXISTENT [TestMissingColumn]
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            import android.database.Cursor;
+                            import android.provider.Column;
+                            public class ColumnTest {
+                                @Column(Cursor.FIELD_TYPE_STRING)
+                                public static final String DATA = "_data";
+
+                                @Column(Cursor.NONEXISTENT)
+                                public static final String BOGUS = "bogus";
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package android.database;
+                            public interface Cursor {
+                                int FIELD_TYPE_STRING = 3;
+                            }
+                        """,
+                    ),
+                    columnSource,
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class ColumnTest {
+                            public ColumnTest() { throw new RuntimeException("Stub!"); }
+                            @android.provider.Column(Cursor.NONEXISTENT) public static final java.lang.String BOGUS = "bogus";
+                            /**
+                             * This constant represents a column name that can be used with a {@link android.content.ContentProvider} through a {@link android.content.ContentValues} or {@link android.database.Cursor} object. The values stored in this column are {@link android.database.Cursor#FIELD_TYPE_STRING Cursor#FIELD_TYPE_STRING} .
+                             * <br>
+                             * Plugin column doc for FIELD_TYPE_STRING.
+                             */
+                            @android.provider.Column(android.database.Cursor.FIELD_TYPE_STRING) public static final java.lang.String DATA = "_data";
+                            }
+                        """,
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `unrelated external plugin does not suppress built-in Column handler`() {
+        val plugin =
+            object : AnnotationDocPlugin {
+                override val id: String = "test.unrelated"
+                override val spiVersion: Int = DocPluginSpi.SPI_VERSION
+                override val supportedAnnotations: Set<String> = setOf("test.pkg.Other")
+
+                override fun createSession(context: DocPluginInitContext): AnnotationDocSession =
+                    object : AnnotationDocSession {
+                        override fun process(
+                            annotation: ApiAnnotation,
+                            target: ApiItem,
+                            context: DocLookupContext,
+                            sink: DocOutputSink,
+                        ) {
+                            sink.append("Unrelated plugin doc.", DocPlacement.MAIN)
+                        }
+                    }
+            }
+
+        check(
+            includeAndroidJar = true,
+            docStubs = true,
+            docPlugins = listOf(plugin),
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            /** @hide */
+                            public @interface Other {}
+                        """,
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            import android.database.Cursor;
+                            import android.provider.Column;
+                            public class ColumnTest {
+                                @Column(Cursor.FIELD_TYPE_STRING)
+                                public static final String DATA = "_data";
+
+                                @Other
+                                public void action() {}
+                            }
+                        """,
+                    ),
+                    java(
+                        """
+                            package android.database;
+                            public interface Cursor {
+                                int FIELD_TYPE_STRING = 3;
+                            }
+                        """,
+                    ),
+                    columnSource,
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class ColumnTest {
+                            public ColumnTest() { throw new RuntimeException("Stub!"); }
+                            /** Unrelated plugin doc. */
+                            public void action() { throw new RuntimeException("Stub!"); }
+                            /** This constant represents a column name that can be used with a {@link android.content.ContentProvider} through a {@link android.content.ContentValues} or {@link android.database.Cursor} object. The values stored in this column are {@link android.database.Cursor#FIELD_TYPE_STRING Cursor#FIELD_TYPE_STRING} . */
+                            @android.provider.Column(android.database.Cursor.FIELD_TYPE_STRING) public static final java.lang.String DATA = "_data";
+                            }
+                        """,
                     ),
                 ),
         )
