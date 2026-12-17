@@ -21,12 +21,12 @@ import com.android.tools.metalava.ARG_SHOW_ANNOTATION
 import com.android.tools.metalava.ARG_SHOW_UNANNOTATED
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.KnownApiSurface
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.cli.common.ARG_ERROR_CATEGORY
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.nonNullSource
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.restrictToSource
 import com.android.tools.metalava.suppressLintSource
 import com.android.tools.metalava.systemApiSource
@@ -497,7 +497,7 @@ class CompatibilityCheckTest : DriverTest() {
         // Adding final on a class is incompatible.
         check(
             // Make AddedFinalInstantiable an error, so it is reported as an issue.
-            extraArguments = errorIssues(Issues.ADDED_FINAL_UNINSTANTIABLE),
+            extraArguments = errorIssues(CompatibilityIssues.ADDED_FINAL_UNINSTANTIABLE),
             expectedIssues =
                 """
                 src/test/pkg/Java.java:2: error: Binary breaking change: Class test.pkg.Java added 'final' qualifier [AddedFinal]
@@ -549,7 +549,7 @@ class CompatibilityCheckTest : DriverTest() {
         // Adding final on a class is incompatible unless the class could not be extended.
         check(
             // Make AddedFinalInstantiable an error, so it is reported as an issue.
-            extraArguments = errorIssues(Issues.ADDED_FINAL_UNINSTANTIABLE),
+            extraArguments = errorIssues(CompatibilityIssues.ADDED_FINAL_UNINSTANTIABLE),
             expectedIssues =
                 """
                 src/test/pkg/Java.java:2: error: Class test.pkg.Java added 'final' qualifier but was previously uninstantiable and therefore could not be subclassed [AddedFinalUninstantiable]
@@ -600,7 +600,7 @@ class CompatibilityCheckTest : DriverTest() {
         // Adding final on a method is incompatible.
         check(
             // Make AddedFinalInstantiable an error, so it is reported as an issue.
-            extraArguments = errorIssues(Issues.ADDED_FINAL_UNINSTANTIABLE),
+            extraArguments = errorIssues(CompatibilityIssues.ADDED_FINAL_UNINSTANTIABLE),
             expectedIssues =
                 """
                 src/test/pkg/Java.java:4: error: Binary breaking change: Method test.pkg.Java.method has added 'final' qualifier [AddedFinal]
@@ -651,7 +651,7 @@ class CompatibilityCheckTest : DriverTest() {
         // extended.
         check(
             // Make AddedFinalInstantiable an error, so it is reported as an issue.
-            extraArguments = errorIssues(Issues.ADDED_FINAL_UNINSTANTIABLE),
+            extraArguments = errorIssues(CompatibilityIssues.ADDED_FINAL_UNINSTANTIABLE),
             expectedIssues =
                 """
                 src/test/pkg/Java.java:4: error: Method test.pkg.Java.method added 'final' qualifier but containing class test.pkg.Java was previously uninstantiable and therefore could not be subclassed [AddedFinalUninstantiable]
@@ -1683,6 +1683,7 @@ class CompatibilityCheckTest : DriverTest() {
     @Test
     fun `Test Kotlin extensions`() {
         check(
+            includeAndroidJar = true,
             format = FileFormat.V4,
             expectedIssues = "",
             checkCompatibilityApiReleased =
@@ -2430,7 +2431,6 @@ class CompatibilityCheckTest : DriverTest() {
     @Test
     fun `Moving removed api back to public api`() {
         check(
-            extraArguments = errorIssues(Issues.HIDING_API_METHOD_OVERRIDE),
             checkCompatibilityRemovedApiReleased =
                 """
                 package android.content {
@@ -2585,7 +2585,6 @@ class CompatibilityCheckTest : DriverTest() {
     @Test
     fun `Inherited deprecated protected @removed method`() {
         check(
-            extraArguments = errorIssues(Issues.HIDING_API_METHOD_OVERRIDE),
             checkCompatibilityApiReleased =
                 """
                 package android.icu.util {
@@ -2898,6 +2897,7 @@ class CompatibilityCheckTest : DriverTest() {
     @Test
     fun `Implementing undefined interface`() {
         check(
+            includeAndroidJar = true,
             checkCompatibilityApiReleased =
                 """
                 package org.apache.http.conn.scheme {
@@ -2925,7 +2925,6 @@ class CompatibilityCheckTest : DriverTest() {
     @Test
     fun `Inherited abstract method`() {
         check(
-            extraArguments = errorIssues(Issues.HIDING_API_METHOD_OVERRIDE),
             checkCompatibilityApiReleased =
                 """
                 package test.pkg {
@@ -3004,9 +3003,7 @@ class CompatibilityCheckTest : DriverTest() {
                 ),
             extraArguments =
                 hiddenIssues(
-                    Issues.REFERENCES_HIDDEN,
-                    Issues.UNAVAILABLE_SYMBOL,
-                    Issues.HIDDEN_TYPE_PARAMETER,
+                    ApiAnalysisIssues.REFERENCES_HIDDEN,
                 ),
         )
     }
@@ -3017,6 +3014,7 @@ class CompatibilityCheckTest : DriverTest() {
         // Makes sure we properly handle conflicting definitions of a java file in separate source
         // roots
         check(
+            includeAndroidJar = true,
             expectedIssues = "",
             checkCompatibilityApiReleased =
                 """
@@ -3080,6 +3078,7 @@ class CompatibilityCheckTest : DriverTest() {
     fun `Check parameterized return type nullability`() {
         // Regression test for 130567941
         check(
+            includeAndroidJar = true,
             expectedIssues = "",
             checkCompatibilityApiReleased =
                 """
@@ -3638,7 +3637,7 @@ class CompatibilityCheckTest : DriverTest() {
         check(
             extraArguments =
                 hiddenIssues(
-                    Issues.REMOVED_METHOD,
+                    CompatibilityIssues.REMOVED_METHOD,
                 ),
             signatureSource =
                 """
@@ -4049,6 +4048,11 @@ class CompatibilityCheckTest : DriverTest() {
     @Test
     fun `Expected API changes converting collections to Kotlin`() {
         check(
+            // Use android.jar so java.util.Collection lacks MethodParameters deterministically
+            // across JDK builds (some JDKs compile java.base with -parameters, changing the
+            // parameter names reported in ParameterNameChange messages).
+            includeAndroidJar = true,
+
             // The parameter names are different between java.util.Collection and
             // kotlin.collections.Collection
             // Methods not defined in kotlin.collections.Collection appear abstract as they are not
@@ -4432,6 +4436,35 @@ class CompatibilityCheckTest : DriverTest() {
         )
     }
 
+    @Test
+    fun `Test that newly inherited parent method with type parameter matches child method`() {
+        check(
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class Child {
+                        method public void foo(Integer t);
+                      }
+                      public class Parent<T> {
+                        method public void foo(T! t);
+                      }
+                    }
+                """,
+            signatureSource =
+                """
+                    // Signature format: 5.0
+                    package test.pkg {
+                      public final class Child extends test.pkg.Parent<java.lang.Integer> {
+                      }
+                      public class Parent<T> {
+                        method public void foo(T! t);
+                      }
+                    }
+                """
+        )
+    }
+
     @RequiresCapabilities(Capability.KOTLIN)
     @Test
     fun `Test removal of implicit no-args constructor is flagged`() {
@@ -4690,6 +4723,112 @@ class CompatibilityCheckTest : DriverTest() {
                    ctor public Child();
                  }
                }
+                """,
+        )
+    }
+
+    @Test
+    fun `Items moved to removed API via RemovedFromApi`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                        method public void removedMethod();
+                        field public static final int REMOVED_FIELD = 1;
+                      }
+                      public class RemovedBar {
+                        ctor public RemovedBar();
+                        method public void bar();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.RemovedFromApi;
+
+                            public class Foo {
+                                @RemovedFromApi
+                                public void removedMethod() {}
+
+                                @RemovedFromApi
+                                public static final int REMOVED_FIELD = 1;
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.RemovedFromApi;
+
+                            @RemovedFromApi
+                            public class RemovedBar {
+                                public void bar() {}
+                            }
+                        """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `Incompatible changes in items moved to removed API via RemovedFromApi`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompatibilityApiReleased =
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                        method public void changedMethod();
+                      }
+                      public class RemovedBar {
+                        ctor public RemovedBar();
+                        method public void bar();
+                        method public void deletedFromRemovedBar();
+                      }
+                    }
+                """,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.RemovedFromApi;
+
+                            public class Foo {
+                                @RemovedFromApi
+                                public final void changedMethod() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.RemovedFromApi;
+
+                            @RemovedFromApi
+                            public class RemovedBar {
+                                public void bar() {}
+                            }
+                        """
+                    ),
+                ),
+            expectedIssues =
+                """
+                    released-api.txt:10: error: Binary breaking change: Removed method test.pkg.RemovedBar.deletedFromRemovedBar() [RemovedMethod]
+                    src/test/pkg/Foo.java:7: error: Binary breaking change: Method test.pkg.Foo.changedMethod has added 'final' qualifier [AddedFinal]
                 """,
         )
     }

@@ -59,10 +59,10 @@ class CommonSamCompatibleTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", listOf("int", "boolean", "float"))
-            for (parameter in fooMethod.parameters()) {
-                assertThat(parameter.type().isSamCompatibleOrKotlinLambda(codebase)).isFalse()
+            for (parameter in fooMethod.parameters) {
+                assertThat(parameter.type.isSamCompatibleOrKotlinLambda(codebase)).isFalse()
             }
-            assertThat(fooMethod.returnType().isSamCompatibleOrKotlinLambda(codebase)).isFalse()
+            assertThat(fooMethod.returnType.isSamCompatibleOrKotlinLambda(codebase)).isFalse()
         }
     }
 
@@ -101,8 +101,8 @@ class CommonSamCompatibleTest : BaseModelTest() {
                             "kotlin.jvm.functions.Function2<? super java.lang.Integer,? super java.lang.String,java.lang.String>"
                         )
                     )
-            for (parameter in fooMethod.parameters()) {
-                assertThat(parameter.type().isSamCompatibleOrKotlinLambda(codebase)).isTrue()
+            for (parameter in fooMethod.parameters) {
+                assertThat(parameter.type.isSamCompatibleOrKotlinLambda(codebase)).isTrue()
             }
         }
     }
@@ -142,8 +142,8 @@ class CommonSamCompatibleTest : BaseModelTest() {
                             "kotlin.jvm.functions.Function3<? super java.lang.Integer,? super java.lang.String,? super kotlin.coroutines.Continuation<? super java.lang.String>,?>"
                         )
                     )
-            for (parameter in fooMethod.parameters()) {
-                assertThat(parameter.type().isSamCompatibleOrKotlinLambda(codebase)).isTrue()
+            for (parameter in fooMethod.parameters) {
+                assertThat(parameter.type.isSamCompatibleOrKotlinLambda(codebase)).isTrue()
             }
         }
     }
@@ -202,9 +202,9 @@ class CommonSamCompatibleTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", listOf("test.pkg.SamInterface"))
-                    .parameters()
+                    .parameters
                     .single()
-            assertThat(fooParameter.type().isSamCompatibleOrKotlinLambda(codebase)).isTrue()
+            assertThat(fooParameter.type.isSamCompatibleOrKotlinLambda(codebase)).isTrue()
         }
     }
 
@@ -250,9 +250,9 @@ class CommonSamCompatibleTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", listOf("test.pkg.SamInterface"))
-                    .parameters()
+                    .parameters
                     .single()
-            assertThat(fooParameter.type().isSamCompatibleOrKotlinLambda(codebase)).isFalse()
+            assertThat(fooParameter.type.isSamCompatibleOrKotlinLambda(codebase)).isFalse()
         }
     }
 
@@ -311,9 +311,9 @@ class CommonSamCompatibleTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", listOf("test.pkg.FunInterface"))
-                    .parameters()
+                    .parameters
                     .single()
-            assertThat(fooParameter.type().isSamCompatibleOrKotlinLambda(codebase)).isTrue()
+            assertThat(fooParameter.type.isSamCompatibleOrKotlinLambda(codebase)).isTrue()
         }
     }
 
@@ -345,9 +345,9 @@ class CommonSamCompatibleTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", listOf("T"))
-                    .parameters()
+                    .parameters
                     .single()
-            assertThat(fooParameter.type().isSamCompatibleOrKotlinLambda(codebase)).isTrue()
+            assertThat(fooParameter.type.isSamCompatibleOrKotlinLambda(codebase)).isTrue()
         }
     }
 
@@ -418,8 +418,8 @@ class CommonSamCompatibleTest : BaseModelTest() {
         ) {
             val fooMethod =
                 codebase.assertClass("test.pkg.Foo").assertMethod("foo", listOf("T1", "T2"))
-            for (parameter in fooMethod.parameters()) {
-                assertThat(parameter.type().isSamCompatibleOrKotlinLambda(codebase)).isFalse()
+            for (parameter in fooMethod.parameters) {
+                assertThat(parameter.type.isSamCompatibleOrKotlinLambda(codebase)).isFalse()
             }
         }
     }

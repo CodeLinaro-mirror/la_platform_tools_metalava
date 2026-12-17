@@ -16,8 +16,25 @@
 
 package com.android.tools.metalava.reporter
 
-/** Formats a [Report] for output. */
-open class DefaultReportFormatter protected constructor() : ReportFormatter {
+/**
+ * Formats a [Report] for output.
+ *
+ * When a documentation URL resolves for [Report.issue] (via [issueRegistry] or by substituting
+ * [ISSUE_PLACEHOLDER] in [issueDocUrlTemplate]), appends a single-line ` (see <url>)` suffix.
+ */
+open class DefaultReportFormatter
+protected constructor(
+    private val issueDocUrlTemplate: String? = null,
+    private val issueRegistry: IssueRegistry? = null,
+) : ReportFormatter {
+
+    init {
+        if (issueDocUrlTemplate != null) {
+            validateIssueDocUrlTemplateError(issueDocUrlTemplate)?.let { error ->
+                throw IllegalArgumentException(error)
+            }
+        }
+    }
 
     protected open fun beginImportantSection(builder: StringBuilder) {}
 
@@ -26,6 +43,30 @@ open class DefaultReportFormatter protected constructor() : ReportFormatter {
     protected open fun endSeverity(builder: StringBuilder) {}
 
     protected open fun endImportantSection(builder: StringBuilder) {}
+
+    /**
+     * Appends the trailing `[IssueName]` tag and optional documentation URL [docUrl] to [builder].
+     * Subclasses may override this hook to add terminal styling or hyperlinks.
+     */
+    protected open fun appendIssueReference(
+        builder: StringBuilder,
+        issue: Issues.Issue,
+        docUrl: String?,
+    ) {
+        builder.append(" [").append(issue.name).append("]")
+        if (docUrl != null) {
+            builder.append(" (see ").append(docUrl).append(")")
+        }
+    }
+
+    override fun resolveDocUrl(report: Report): String? {
+        val issue = report.issue ?: return null
+        return if (issueRegistry != null) {
+            issueRegistry.resolveDocUrl(issue, issueDocUrlTemplate)
+        } else {
+            issueDocUrlTemplate?.replace(ISSUE_PLACEHOLDER, issue.name)
+        }
+    }
 
     override fun format(report: Report) = buildString {
         val (severity, relativePath, line, message, id) = report
@@ -56,10 +97,51 @@ open class DefaultReportFormatter protected constructor() : ReportFormatter {
 
         append(message)
         append(severity.messageSuffix)
-        id?.let<Issues.Issue, Unit> { append(" [").append(it.name).append("]") }
+        id?.let<Issues.Issue, Unit> { issue ->
+            appendIssueReference(this, issue, resolveDocUrl(report))
+        }
     }
 
     companion object {
+        /** Placeholder replaced with [Issues.Issue.name] in an issue documentation URL template. */
+        const val ISSUE_PLACEHOLDER = "{issue}"
+
         val DEFAULT = DefaultReportFormatter()
+
+        /**
+         * Returns a [DefaultReportFormatter] using [issueDocUrlTemplate] and optional
+         * [issueRegistry], or [DEFAULT] when both are `null`.
+         */
+        fun forIssueDocUrlTemplate(
+            issueDocUrlTemplate: String?,
+            issueRegistry: IssueRegistry? = null,
+        ): ReportFormatter =
+            if (issueDocUrlTemplate == null && issueRegistry == null) {
+                DEFAULT
+            } else {
+                DefaultReportFormatter(issueDocUrlTemplate, issueRegistry)
+            }
+
+        /**
+         * Validates [template] for use as an issue documentation URL template, returning a
+         * human-readable error message or `null` if valid.
+         */
+        fun validateIssueDocUrlTemplateError(template: String): String? {
+            if (template.isBlank()) {
+                return "Issue documentation URL template must not be blank"
+            }
+            if (template.any { it.isWhitespace() }) {
+                return "Issue documentation URL template must not contain whitespace: '$template'"
+            }
+            if (!template.startsWith("http://") && !template.startsWith("https://")) {
+                return "Issue documentation URL template must start with 'http://' or 'https://': " +
+                    "'$template'"
+            }
+            if (ISSUE_PLACEHOLDER !in template) {
+                return "Issue documentation URL template must contain '$ISSUE_PLACEHOLDER': " +
+                    "'$template'"
+            }
+            return null
+        }
     }
 }

@@ -17,10 +17,10 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.base64gzip
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
 import com.android.tools.metalava.model.text.FileFormat
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import com.android.tools.metalava.testing.xml
@@ -728,6 +728,7 @@ class ShowAnnotationTest : DriverTest() {
                         method @BytecodeOnly @kotlin.PublishedApi internal void publishedMethod();
                       }
                       @BytecodeOnly @kotlin.PublishedApi internal final class PublishedClass {
+                        ctor public PublishedClass();
                         method public void method();
                       }
                     }
@@ -803,6 +804,7 @@ class ShowAnnotationTest : DriverTest() {
                         method @BytecodeOnly @kotlin.PublishedApi internal void publishedMethod();
                       }
                       @BytecodeOnly @kotlin.PublishedApi internal final class PublishedClass {
+                        ctor public PublishedClass();
                         method public void method();
                       }
                     }
@@ -839,6 +841,7 @@ class ShowAnnotationTest : DriverTest() {
                         method public void foo();
                       }
                       @BytecodeOnly @kotlin.PublishedApi internal final class PublishedClass implements test.pkg.PublicInterface {
+                        ctor public PublishedClass();
                         method public void foo();
                       }
                     }
@@ -899,7 +902,6 @@ class ShowAnnotationTest : DriverTest() {
         // and if a client refers to Class2.FIELD, that resolves to Class*1*.FIELD.
         // - Class3 is (very naturally) hidden even though the super class is visible.
         check(
-            extraArguments = errorIssues(Issues.HIDING_API_METHOD_OVERRIDE),
             format = FileFormat.V2,
             sourceFiles =
                 arrayOf(
@@ -1054,7 +1056,7 @@ class ShowAnnotationTest : DriverTest() {
                 ),
             extraArguments =
                 errorIssues(
-                    Issues.OVERLAPPING_API_SURFACES,
+                    ModelIssues.OVERLAPPING_API_SURFACES,
                 ),
             expectedIssues =
                 """

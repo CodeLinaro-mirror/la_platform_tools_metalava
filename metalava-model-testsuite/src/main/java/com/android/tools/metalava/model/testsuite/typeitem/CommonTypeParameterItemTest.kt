@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.testsuite.typeitem
 
 import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.StripJavaLangPrefix
+import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeStringConfiguration
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.SupportedInputFormats
@@ -30,7 +31,6 @@ import com.android.tools.metalava.testing.jarFromSources
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import com.google.common.truth.Truth.assertThat
-import com.google.common.truth.Truth.assertWithMessage
 import org.junit.ClassRule
 import org.junit.Test
 
@@ -118,7 +118,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val typeParameter = fooClass.typeParameterList.single()
-            val typeBounds = typeParameter.typeBounds()
+            val typeBounds = typeParameter.typeBounds
             assertThat(typeBounds.size).isEqualTo(1)
             val typeBound = typeBounds[0]
             assertThat(typeBound).isInstanceOf(ClassTypeItem::class.java)
@@ -154,7 +154,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val typeParameter = fooClass.typeParameterList.single()
-            val typeBounds = typeParameter.typeBounds()
+            val typeBounds = typeParameter.typeBounds
             assertThat(typeBounds.size).isEqualTo(2)
             val (first, second) = typeBounds
             assertThat(first).isInstanceOf(ClassTypeItem::class.java)
@@ -223,7 +223,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val clazz = codebase.assertClass("test.pkg.Foo")
             val classTypeParam = clazz.typeParameterList.single()
-            val classTypeParamBound = classTypeParam.typeBounds().single()
+            val classTypeParamBound = classTypeParam.typeBounds.single()
             assertThat(classTypeParamBound).isInstanceOf(ClassTypeItem::class.java)
             assertThat((classTypeParamBound as ClassTypeItem).qualifiedName)
                 .isEqualTo("test.pkg.Foo")
@@ -231,9 +231,9 @@ class CommonTypeParameterItemTest : BaseModelTest() {
             val classTypeParamBoundTypeArgument = classTypeParamBound.arguments.single()
             classTypeParamBoundTypeArgument.assertReferencesTypeParameter(classTypeParam)
 
-            val method = clazz.methods().single()
+            val method = clazz.methods.single()
             val methodTypeParam = method.typeParameterList.single()
-            val methodTypeParamBound = methodTypeParam.typeBounds().single()
+            val methodTypeParamBound = methodTypeParam.typeBounds.single()
             assertThat(methodTypeParamBound).isInstanceOf(ClassTypeItem::class.java)
             assertThat((methodTypeParamBound as ClassTypeItem).qualifiedName)
                 .isEqualTo("test.pkg.Foo")
@@ -275,11 +275,11 @@ class CommonTypeParameterItemTest : BaseModelTest() {
             val c = typeParams[2]
 
             // A extends C
-            val aBound = a.typeBounds().single()
+            val aBound = a.typeBounds.single()
             aBound.assertReferencesTypeParameter(c)
 
             // B extends A
-            val bBound = b.typeBounds().single()
+            val bBound = b.typeBounds.single()
             bBound.assertReferencesTypeParameter(a)
 
             // C
@@ -321,10 +321,10 @@ class CommonTypeParameterItemTest : BaseModelTest() {
             val clazzTypeParam = clazz.typeParameterList.single()
             assertThat(clazzTypeParam.toSource()).isEqualTo("T")
 
-            val method = clazz.methods().single()
+            val method = clazz.methods.single()
             val methodTypeParam = method.typeParameterList.single()
             assertThat(methodTypeParam.toSource()).isEqualTo("E extends T")
-            val methodTypeParamBound = methodTypeParam.typeBounds().single()
+            val methodTypeParamBound = methodTypeParam.typeBounds.single()
             methodTypeParamBound.assertReferencesTypeParameter(clazzTypeParam)
         }
     }
@@ -352,7 +352,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val clazz = codebase.assertClass("test.pkg.Foo")
             val typeParameter = clazz.typeParameterList.single()
-            assertThat(typeParameter.isReified()).isFalse()
+            assertThat(typeParameter.isReified).isFalse()
             // There's an expected space between "java.lang.Integer" and "java.lang.String"
             assertThat(typeParameter.toSource())
                 .isEqualTo("T extends java.util.Map<java.lang.Integer, java.lang.String>")
@@ -390,9 +390,9 @@ class CommonTypeParameterItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             val typeParam = method.typeParameterList.single()
-            assertThat(typeParam.isReified()).isTrue()
+            assertThat(typeParam.isReified).isTrue()
             assertThat(typeParam.toSource())
                 .isEqualTo("reified T extends java.util.List<java.lang.String>")
         }
@@ -422,15 +422,15 @@ class CommonTypeParameterItemTest : BaseModelTest() {
             val typeParameters = clazz.typeParameterList
 
             val typeParameterT = typeParameters[0]
-            assertThat(typeParameterT.isReified()).isFalse()
-            val boundsT = typeParameterT.typeBounds()
+            assertThat(typeParameterT.isReified).isFalse()
+            val boundsT = typeParameterT.typeBounds
             assertThat(boundsT).hasSize(1)
             assertThat(boundsT.single().isJavaLangObject()).isTrue()
             assertThat(typeParameterT.toSource()).isEqualTo("T")
 
             val typeParameterU = typeParameters[1]
-            assertThat(typeParameterU.isReified()).isFalse()
-            val boundsU = typeParameterU.typeBounds()
+            assertThat(typeParameterU.isReified).isFalse()
+            val boundsU = typeParameterU.typeBounds
             assertThat(boundsU).hasSize(2)
             assertThat(boundsU[0].isJavaLangObject()).isTrue()
             assertThat((boundsU[1] as ClassTypeItem).qualifiedName)
@@ -489,10 +489,10 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val method = codebase.assertClass("test.pkg.Foo").assertMethod("foo", emptyList())
             val typeParameter = method.typeParameterList.single()
-            val typeVariable = method.returnType()
+            val typeVariable = method.returnType
 
             typeVariable.assertReferencesTypeParameter(typeParameter)
-            assertThat(typeParameter.type()).isEqualTo(typeVariable)
+            assertThat(typeParameter.type).isEqualTo(typeVariable)
         }
     }
 
@@ -547,7 +547,7 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val typeParameter = fooClass.typeParameterList.single()
-            val annotation = typeParameter.modifiers.annotations().single()
+            val annotation = typeParameter.modifiers.annotations.single()
             assertThat(annotation.qualifiedName).isEqualTo("test.pkg.TypeParameterAnnotation")
         }
     }
@@ -581,8 +581,13 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val typeParameterItem = fooClass.typeParameterList.single()
-            assertThat(typeParameterItem.asErasedType())
-                .isEqualTo(classTypeItem("java.lang.Object"))
+            // Ignore nullability when comparing types because classTypeItem does not specify
+            // nullability, while asErasedType() may have model-specific nullability.
+            assertTypeComparison(
+                classTypeItem("java.lang.Object"),
+                typeParameterItem.asErasedType(),
+                TypeComparator.IGNORE_NULLABILITY,
+            )
         }
     }
 
@@ -615,8 +620,13 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val typeParameterItem = fooClass.typeParameterList.single()
-            assertThat(typeParameterItem.asErasedType())
-                .isEqualTo(classTypeItem("java.lang.Exception"))
+            // Ignore nullability when comparing types because classTypeItem does not specify
+            // nullability, while asErasedType() may have model-specific nullability.
+            assertTypeComparison(
+                classTypeItem("java.lang.Exception"),
+                typeParameterItem.asErasedType(),
+                TypeComparator.IGNORE_NULLABILITY,
+            )
         }
     }
 
@@ -671,8 +681,13 @@ class CommonTypeParameterItemTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val typeParameterItem = fooClass.typeParameterList.single()
-            assertThat(typeParameterItem.asErasedType())
-                .isEqualTo(classTypeItem("test.pkg.Generic"))
+            // Ignore nullability when comparing types because classTypeItem does not specify
+            // nullability, while asErasedType() may have model-specific nullability.
+            assertTypeComparison(
+                classTypeItem("test.pkg.Generic"),
+                typeParameterItem.asErasedType(),
+                TypeComparator.IGNORE_NULLABILITY,
+            )
         }
     }
 
@@ -709,9 +724,14 @@ class CommonTypeParameterItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val exceptionTypeItem = classTypeItem("java.lang.Exception")
             for (typeParameterItem in fooClass.typeParameterList) {
-                assertWithMessage("type parameter ${typeParameterItem.name()}")
-                    .that(typeParameterItem.asErasedType())
-                    .isEqualTo(exceptionTypeItem)
+                // Ignore nullability when comparing types because classTypeItem does not specify
+                // nullability, while asErasedType() may have model-specific nullability.
+                assertTypeComparison(
+                    exceptionTypeItem,
+                    typeParameterItem.asErasedType(),
+                    TypeComparator.IGNORE_NULLABILITY,
+                    message = "type parameter ${typeParameterItem.name}",
+                )
             }
         }
     }

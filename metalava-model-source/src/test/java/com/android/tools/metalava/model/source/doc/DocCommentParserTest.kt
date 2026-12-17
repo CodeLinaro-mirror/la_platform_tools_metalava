@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model.source.doc
 
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.source.javadoc.BarTagData
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.TextContainsAnyVisitor
@@ -37,7 +39,7 @@ class DocCommentParserTest : BaseDocCommentTest() {
         expectedIssues: String = "",
         checker: DocCommentContext.() -> Unit = {},
     ) {
-        val docComment = createTestDocComment(input, expectedIssues)
+        val (docComment, _) = createTestDocCommentAndContext(input, expectedIssues)
         if (expectedString != null) {
             assertEquals(expectedString.trimIndent(), docComment.toString())
         }
@@ -523,6 +525,8 @@ class DocCommentParserTest : BaseDocCommentTest() {
             expectedIssues =
                 """
                     10:5: Cannot use 'inheritDoc' as a block tag [InvalidTagForm]
+                    23:9: Could not resolve '#field' as there is no containing class [UnresolvedLink]
+                    24:9: Could not resolve '#Class()' as there is no containing class [UnresolvedLink]
                 """,
         )
     }
@@ -724,8 +728,8 @@ class DocCommentParserTest : BaseDocCommentTest() {
                 """,
         ) {
             val text = JavadocText("appended")
-            docComment.append(text)
-            checkPrintOutput(docComment, "/** appended */")
+            val updatedComment = docComment.append(text)
+            checkPrintOutput(updatedComment, "/** appended */")
         }
     }
 
@@ -746,9 +750,9 @@ class DocCommentParserTest : BaseDocCommentTest() {
                 """,
         ) {
             val text = JavadocText("appended")
-            docComment.append(text)
+            val updatedComment = docComment.append(text)
             checkPrintOutput(
-                docComment,
+                updatedComment,
                 """
                     /**
                      * existing.
@@ -776,14 +780,14 @@ class DocCommentParserTest : BaseDocCommentTest() {
                     /** */
                 """,
         ) {
-            docComment.append("some {@code text} to append")
+            val updatedComment = docComment.append("some {@code text} to append")
             checkPrintOutput(
-                docComment,
+                updatedComment,
                 """
                     /** some {@code text} to append */
                 """,
             )
-            docComment.assertStructure(
+            updatedComment.assertStructure(
                 """
                     text: 'some '
                     inlineTag: code
@@ -810,9 +814,9 @@ class DocCommentParserTest : BaseDocCommentTest() {
                     /** existing */
                 """,
         ) {
-            docComment.append("some {@code text} to append")
+            val updatedComment = docComment.append("some {@code text} to append")
             checkPrintOutput(
-                docComment,
+                updatedComment,
                 """
                     /**
                      * existing.
@@ -821,7 +825,7 @@ class DocCommentParserTest : BaseDocCommentTest() {
                      */
                 """,
             )
-            docComment.assertStructure(
+            updatedComment.assertStructure(
                 """
                     text: 'existing'
                     text: '.'
@@ -1025,5 +1029,147 @@ class DocCommentParserTest : BaseDocCommentTest() {
                 """
             )
         }
+    }
+
+    @Test
+    fun `Test @deprecated section lazily combines deprecatedSectionFlagState`() {
+        val text =
+            """
+                /**
+                 * Main {@link MainRef}.
+                 * @deprecated Use {@link DepRef}.
+                 * @if (flag(Flags.IF_FLAG)) {
+                 *     :@deprecated Also {@link IfDepRef}.
+                 * }
+                 * @see SeeRef
+                 */
+            """
+                .trimIndent()
+        val context =
+            createDocContext(
+                text = text,
+                flagActions = mapOf("Flags.IF_FLAG" to ApiFlagAction.KEEP),
+            )
+
+        // Parse the outer comment structure BEFORE setting `deprecatedFlagState`, matching how
+        // `SourceSelectedApi.initialize()` checks `hasBlockTagOfType("deprecated")` before marking
+        // the item deprecated.
+        val docComment = DocCommentParser.parseText(context, text, context.reporter)
+        assertTrue(docComment.hasBlockTagOfType("deprecated"))
+
+        val depFlag = FlagState.additionFlag("Flags.DEP_FLAG", ApiFlagAction.KEEP)
+        val ifFlag = FlagState.additionFlag("Flags.IF_FLAG", ApiFlagAction.KEEP)
+        context.deprecatedFlagState = depFlag
+
+        docComment.description
+        docComment.blockTagSections.forEach { it.description }
+        assertJavadocParserIssues("")
+
+        assertEquals(
+            listOf(
+                "resolved.MainRef" to FlagState.NONE,
+                "resolved.DepRef" to depFlag,
+                "resolved.IfDepRef" to (ifFlag combineWith depFlag),
+                "resolved.SeeRef" to FlagState.NONE,
+            ),
+            context.checkedReferences,
+        )
+    }
+
+    @Test
+    fun `Test Markdown reports UnsupportedDocTag for surface tags`() {
+        val raw =
+            """
+                /// Summary.
+                ///
+                /// ```
+                /// @hide
+                /// @removed
+                /// ```
+                ///
+                /// @hide
+                /// @removed
+                /// @doconly
+            """
+                .trimIndent()
+
+        val context = createDocContext(text = raw)
+        DocCommentParser.parseText(
+            context = context,
+            text = raw,
+            reporter = context.reporter,
+            format = DocCommentFormat.MARKDOWN,
+        )
+
+        assertJavadocParserIssues(
+            """
+                8:6: Use of '@hide' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                9:6: Use of '@removed' is not supported in Markdown documentation comments [UnsupportedDocTag]
+                10:6: Use of '@doconly' is no longer supported, use an <api-surfaces>/<doc-only> configured annotation [UnsupportedDocTag]
+            """
+        )
+    }
+
+    @Test
+    fun `Test Markdown format Stage 1 dispatch`() {
+        val emptyContext = createDocContext("")
+        val emptyComment =
+            DocCommentParser.parseText(
+                context = emptyContext,
+                text = "",
+                reporter = emptyContext.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+        assertFalse(emptyComment.requiresSourceComment())
+
+        val blankContext = createDocContext("   ")
+        val blankComment =
+            DocCommentParser.parseText(
+                context = blankContext,
+                text = "   ",
+                reporter = blankContext.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+        assertFalse(blankComment.requiresSourceComment())
+
+        val emptyMarkerContext = createDocContext("///")
+        val emptyMarkerComment =
+            DocCommentParser.parseText(
+                context = emptyMarkerContext,
+                text = "///",
+                reporter = emptyMarkerContext.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+        assertTrue(emptyMarkerComment.requiresSourceComment())
+
+        val raw =
+            """
+                /// Summary.
+                ///
+                /// ```java
+                /// @Override
+                /// void f() {}
+                /// ```
+                /// @param x the input
+                /// @doconly
+            """
+                .trimIndent()
+        val context = createDocContext(raw)
+        val docComment =
+            DocCommentParser.parseText(
+                context = context,
+                text = raw,
+                reporter = context.reporter,
+                format = DocCommentFormat.MARKDOWN,
+            )
+        assertTrue(docComment.hasBlockTagOfType("param"))
+        assertFalse(docComment.hasBlockTagOfType("Override"))
+
+        // Line 8 is `/// @doconly`: `@` is at 1-based column 5, `doconly` starts at column 6.
+        assertJavadocParserIssues(
+            """
+                8:6: Use of '@doconly' is no longer supported, use an <api-surfaces>/<doc-only> configured annotation [UnsupportedDocTag]
+            """
+        )
     }
 }

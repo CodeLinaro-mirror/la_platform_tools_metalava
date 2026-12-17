@@ -19,14 +19,12 @@ package com.android.tools.metalava.cli.flag
 import com.android.tools.metalava.ARG_CONFIG_FILE
 import com.android.tools.metalava.ApiFlagsCreator
 import com.android.tools.metalava.ConfigFileOptions
-import com.android.tools.metalava.cli.common.DefaultSignatureFileLoader
 import com.android.tools.metalava.cli.common.MetalavaSubCommand
 import com.android.tools.metalava.cli.common.cliError
 import com.android.tools.metalava.cli.common.existingFile
 import com.android.tools.metalava.flag.ApiFlagReportProducer
-import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.api.flags.ApiFlagAction
-import com.android.tools.metalava.model.text.SignatureFile
+import com.android.tools.metalava.model.text.ApiParseException
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
@@ -57,13 +55,13 @@ class FlagReportCommand :
         // Create flags.
         val apiFlags = ApiFlagsCreator.createFromConfig(apiFlagsConfig)!!
 
-        // Load the Codebase from the signature files.
-        val codebaseConfig = Codebase.Config.NOOP
-        val signatureFileLoader = DefaultSignatureFileLoader(codebaseConfig)
-        val signatureApi = signatureFileLoader.load(SignatureFile.fromFiles(apiFiles))
-
-        // Produce a report for how the supplied flags affect the Codebase.
-        val report = ApiFlagReportProducer.produceFlagReport(signatureApi, apiFlags)
+        // Stream signature files directly to produce a report without building a Codebase.
+        val report =
+            try {
+                ApiFlagReportProducer.produceFlagReport(apiFiles, apiFlags)
+            } catch (ex: ApiParseException) {
+                cliError("Unable to parse signature file: ${ex.message}")
+            }
 
         // Output the report file.
         val reportFile = flagReportOptions.flagReportFile

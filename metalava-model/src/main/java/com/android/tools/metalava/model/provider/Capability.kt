@@ -34,9 +34,6 @@ enum class Capability {
     /** Has access to documentation. */
     DOCUMENTATION,
 
-    /** Can load additional APIs from a jar file. */
-    LOAD_JAR,
-
     /** Can create a [ClassPathResolver]. */
     CLASS_PATH_RESOLVER,
 
@@ -63,4 +60,7 @@ enum class Capability {
 
     /** Can create [MultiplatformCodebase]s */
     MULTIPLATFORM,
+
+    /** Can parse sources without a source path (i.e. `--source-path ""`). */
+    EMPTY_SOURCE_PATH,
 }

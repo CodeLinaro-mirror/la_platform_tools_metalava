@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.source.doc
 
+import com.android.tools.metalava.model.source.javadoc.ExtractorResult
 import com.android.tools.metalava.model.source.javadoc.JavadocContent
 import com.android.tools.metalava.model.source.javadoc.JavadocParser
 import java.util.Optional
@@ -38,6 +39,19 @@ internal interface ContentSupplier {
         /** A null [ContentSupplier]. */
         val NULL: ContentSupplier = DefaultContentSupplier(null)
     }
+}
+
+/**
+ * Optional [ContentSupplier] capability for formats (such as Markdown) that must extract structured
+ * block-tag [TagData] (e.g. `@param <T>`, `@throws IOException`, `@see Foo`) before parsing the
+ * remaining description body.
+ */
+internal interface PreExtractedContentSupplier : ContentSupplier {
+    /**
+     * Extract [TagData] for [tagType] and parse any unconsumed remainder into an [ExtractorResult],
+     * or return `null` if the section is empty.
+     */
+    fun supplyExtractedContent(tagType: TagType<*>): ExtractorResult?
 }
 
 /** A simple [ContentSupplier] that encapsulates [content]. */
@@ -96,10 +110,7 @@ internal class LazyContentSupplier(
             text,
             startInclusive,
             trimmedEnd,
-            // Pass this as the reporter so that this can apply corrections to the
-            // line and char offset based on the [startInclusive] position within
-            // [text].
-            this,
+            container,
         )
     }
 
@@ -114,11 +125,6 @@ internal class LazyContentSupplier(
         append(">>")
     }
 
-    /** Get the line offset of [startInclusive] within [text]. */
-    override val lineOffsetFromContainer: Int
-        get() = text.lineOffsetFor(startInclusive)
-
-    /** Get the character offset of [startInclusive] within [text]. */
-    override val firstLineCharacterOffset: Int
-        get() = text.characterOffsetFor(startInclusive)
+    override val charOffsetFromContainer: Int
+        get() = startInclusive
 }

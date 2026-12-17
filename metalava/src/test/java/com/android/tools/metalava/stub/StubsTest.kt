@@ -213,6 +213,59 @@ class StubsTest : AbstractStubsTest() {
     }
 
     @Test
+    fun `Check throws list with public and package-private exception`() {
+        checkStubs(
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                    package test.pkg;
+
+                    @SuppressWarnings("RedundantThrows")
+                    public class Foo {
+                        @SuppressWarnings("ReferencesHidden")
+                        public void method() throws PublicException, PackagePrivateException {
+                        }
+
+                        public static class PublicException extends RuntimeException {
+                        }
+
+                        static class PackagePrivateException extends PublicException {
+                        }
+                    }
+                    """
+                    )
+                ),
+            api =
+                """
+                // Signature format: 5.0
+                // - style=java
+                package test.pkg {
+                  public class Foo {
+                    ctor public Foo();
+                    method public void method() throws test.pkg.Foo.PublicException;
+                  }
+                  public static class Foo.PublicException extends java.lang.RuntimeException {
+                    ctor public Foo.PublicException();
+                  }
+                }
+                """,
+            source =
+                """
+                package test.pkg;
+                @SuppressWarnings({"unchecked", "deprecation", "all"})
+                public class Foo {
+                public Foo() { throw new RuntimeException("Stub!"); }
+                public void method() throws test.pkg.Foo.PublicException { throw new RuntimeException("Stub!"); }
+                public static class PublicException extends java.lang.RuntimeException {
+                public PublicException() { throw new RuntimeException("Stub!"); }
+                }
+                }
+                """,
+        )
+    }
+
+    @Test
     fun `Test final instance fields`() {
         // Instance fields in a class must be initialized
         checkStubs(
@@ -630,6 +683,7 @@ class StubsTest : AbstractStubsTest() {
                       }
                       public static class Layouts.Toolbar extends test.pkg.Layouts.ViewGroup {
                         ctor public Layouts.Toolbar();
+                        method protected void onLayout(boolean, int, int, int, int);
                       }
                       public static class Layouts.View {
                         ctor public Layouts.View();
@@ -661,8 +715,6 @@ class StubsTest : AbstractStubsTest() {
                     }
                     }
                     """,
-            // Includes an extra override that is not present in the signature file.
-            checkTextStubEquivalence = false,
         )
     }
 
@@ -1119,6 +1171,7 @@ class StubsTest : AbstractStubsTest() {
     @Test
     fun `Compilable stubs are not generated when inheriting class exists in jar passed via classpath`() {
         check(
+            includeAndroidJar = true,
             format = FileFormat.V2,
             signatureSources =
                 arrayOf(
@@ -1153,6 +1206,42 @@ class StubsTest : AbstractStubsTest() {
                     }
                     }
                     """
+                    ),
+                ),
+        )
+    }
+
+    @Test
+    fun `Compilable stubs when inheriting class exists in jdk-home`() {
+        check(
+            format = FileFormat.V2,
+            signatureSources =
+                arrayOf(
+                    """
+                        // Signature format: 2.0
+                        package java.text {
+                          public abstract class Format implements java.lang.Cloneable java.io.Serializable {
+                            ctor protected Format();
+                          }
+                          public static class Format.Field extends java.text.AttributedCharacterIterator.Attribute {
+                            ctor protected Format.Field(String);
+                          }
+                        }
+                    """,
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package java.text;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class Format implements java.lang.Cloneable, java.io.Serializable {
+                            protected Format() { throw new RuntimeException("Stub!"); }
+                            public static class Field extends java.text.AttributedCharacterIterator.Attribute {
+                            protected Field(java.lang.String arg1) { super(""); throw new RuntimeException("Stub!"); }
+                            }
+                            }
+                        """
                     ),
                 ),
         )

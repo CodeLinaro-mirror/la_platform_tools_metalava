@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import com.android.tools.metalava.model.parser.LineMap
 import com.android.tools.metalava.model.source.doc.BaseDocCommentTest
+import com.android.tools.metalava.model.source.doc.TestDocumentationIssueReporter
 import kotlin.test.assertEquals
 import org.junit.Test
 
@@ -37,20 +39,24 @@ class JavadocLexerTest : BaseDocCommentTest() {
         expectedIssues: String = "",
         includePosition: Boolean = false,
     ) {
-        val lexer = JavadocLexer(text, startInclusive, endExclusive, reporter)
-        val tokens = lexer.tokenize()
-        val actual =
-            tokens.joinToString("\n") { token ->
-                val escaped =
-                    token.text.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
-                if (includePosition) {
-                    "${token.type} '$escaped' (${token.line}:${token.charPositionInLine}, ${token.startOffset}..${token.endOffset})"
-                } else {
-                    "${token.type} '$escaped'"
-                }
-            }
+        val lineMap = LineMap.create(text)
+        val lexer =
+            JavadocLexer(
+                text,
+                startInclusive,
+                endExclusive,
+                TestDocumentationIssueReporter(reporter, lineMap),
+            )
+        val tokenStream = lexer.tokenize()
+        val tokens = buildList {
+            do {
+                val token = tokenStream.consume()
+                add(token)
+            } while (token.type != JavadocTokenType.EOF)
+        }
+        val actual = tokens.joinToString("\n") { it.format(text, includePosition) }
         assertEquals(expectedTokens.trimIndent(), actual)
-        reporter.assertJavadocParserIssues(expectedIssues)
+        assertJavadocParserIssues(expectedIssues)
     }
 
     @Test
@@ -545,11 +551,11 @@ class JavadocLexerTest : BaseDocCommentTest() {
             includePosition = true,
             expectedTokens =
                 """
-                    TEXT_CONTENT 'line1' (1:0, 0..5)
-                    NEWLINE '\n *' (1:5, 5..8)
-                    SPACE ' ' (2:2, 8..9)
-                    TEXT_CONTENT 'line2' (2:3, 9..14)
-                    EOF '' (2:8, 14..14)
+                    TEXT_CONTENT 'line1' (0..5)
+                    NEWLINE '\n *' (5..8)
+                    SPACE ' ' (8..9)
+                    TEXT_CONTENT 'line2' (9..14)
+                    EOF '' (14..14)
                 """,
         )
     }
@@ -718,6 +724,180 @@ class JavadocLexerTest : BaseDocCommentTest() {
             expectedTokens =
                 """
                     INLINE_TAG_START '{@'
+                    EOF ''
+                """,
+        )
+    }
+
+    @Test
+    fun `Test expr mode - string literal`() {
+        checkTokenize(
+            """{@if (surface("module-lib")) { body }}""",
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'surface'
+                    PAREN_OPEN '('
+                    STRING_LITERAL '"module-lib"'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    SPACE ' '
+                    TEXT_CONTENT 'body'
+                    SPACE ' '
+                    BRACE_CLOSE '}'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
+
+    @Test
+    fun `Test expr mode - string literal with escapes`() {
+        checkTokenize(
+            """{@if (surface("a\"b\\c")) { body }}""",
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'surface'
+                    PAREN_OPEN '('
+                    STRING_LITERAL '"a\"b\\c"'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    SPACE ' '
+                    TEXT_CONTENT 'body'
+                    SPACE ' '
+                    BRACE_CLOSE '}'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
+
+    @Test
+    fun `Test expr mode - unclosed string literal before newline`() {
+        checkTokenize(
+            "{@if (surface(\"public\n * )) { body }}",
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'surface'
+                    PAREN_OPEN '('
+                    STRING_LITERAL '"public'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    SPACE ' '
+                    TEXT_CONTENT 'body'
+                    SPACE ' '
+                    BRACE_CLOSE '}'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
+
+    @Test
+    fun `Test expr mode - unclosed string literal at EOF`() {
+        checkTokenize(
+            """{@if (surface("public""",
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'surface'
+                    PAREN_OPEN '('
+                    STRING_LITERAL '"public'
+                    EOF ''
+                """,
+        )
+    }
+
+    @Test
+    fun `Test expr mode - double ampersand and lone ampersand`() {
+        checkTokenize(
+            "{@if (flag(A) && flag(B) & flag(C)) { body }}",
+            expectedIssues =
+                """
+                    1:26: unexpected '&' in expression [InvalidJavadoc]
+                """,
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    DOUBLE_AMPERSAND '&&'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'B'
+                    PAREN_CLOSE ')'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'C'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    SPACE ' '
+                    TEXT_CONTENT 'body'
+                    SPACE ' '
+                    BRACE_CLOSE '}'
+                    BRACE_CLOSE '}'
+                    EOF ''
+                """,
+        )
+    }
+
+    @Test
+    fun `Test expr mode - single ampersand at subrange boundary`() {
+        val text = "{@if (flag(A) && flag(B))}"
+        checkTokenize(
+            text,
+            startInclusive = 0,
+            endExclusive = text.indexOf('&') + 1,
+            expectedIssues =
+                """
+                    1:15: unexpected '&' in expression [InvalidJavadoc]
+                """,
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    EOF ''
+                """,
+        )
+    }
+
+    @Test
+    fun `Test expr mode - exclamation`() {
+        checkTokenize(
+            "{@if (!flag(A)) { body }}",
+            expectedTokens =
+                """
+                    INLINE_IF_TAG_START '{@if'
+                    PAREN_OPEN '('
+                    EXCLAMATION '!'
+                    IDENTIFIER 'flag'
+                    PAREN_OPEN '('
+                    IDENTIFIER 'A'
+                    PAREN_CLOSE ')'
+                    PAREN_CLOSE ')'
+                    BRACE_OPEN '{'
+                    SPACE ' '
+                    TEXT_CONTENT 'body'
+                    SPACE ' '
+                    BRACE_CLOSE '}'
+                    BRACE_CLOSE '}'
                     EOF ''
                 """,
         )

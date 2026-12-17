@@ -16,34 +16,29 @@
 
 package com.android.tools.metalava.model.testsuite.surface
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.api.SelectedApi
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
+import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.HIDE
+import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.REMOVED_FROM_API
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.SYSTEM_API
 import com.android.tools.metalava.model.testing.surfaces.TestableApiSurfaces.publicSystemModuleRules
 import com.android.tools.metalava.model.testsuite.ModelSuiteRunner
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import org.junit.runners.Parameterized
 
 /**
  * Tests verifying [SelectedApi.elidableApiVariants] for method overrides across different hierarchy
- * relationships and API surfaces, parameterized by [AdditionalOverrides] to test with and without
- * `addAdditionalOverrides`.
+ * relationships and API surfaces, parameterized by [AdditionalOverrides] to test all
+ * `addAdditionalOverrides` modes.
  */
 class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelectedApiTest() {
 
-    /** Parameter indicating whether additional overrides should be considered. */
+    /** Parameter indicating which additional overrides mode should be used. */
     @Parameterized.Parameter(1) lateinit var addAdditionalOverrides: AdditionalOverrides
 
-    /**
-     * Values for the `addAdditionalOverrides` parameter.
-     *
-     * @property value the boolean value corresponding to this parameter choice.
-     */
-    enum class AdditionalOverrides(val value: Boolean) {
-        WITH(value = true),
-        WITHOUT(value = false),
-    }
+    override fun additionalOverridesForTest(): AdditionalOverrides = addAdditionalOverrides
 
     companion object : BaseCompanion() {
         /** List of tests before computing the cross product with [AdditionalOverrides]. */
@@ -59,6 +54,11 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                 public class Parent {
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 public class Child extends Parent {
                                     @Override
                                     public void foo() {}
@@ -85,7 +85,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
                                    elidable - ApiVariantSet[public(C)]
                         """,
                 )
@@ -103,6 +102,11 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                 public class SystemParent {
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 public class PublicChild extends SystemParent {
                                     @Override
                                     public void foo() {}
@@ -130,7 +134,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.PublicChild.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[system(C)]
                                    elidable - ApiVariantSet[system(C)]
                         """,
                 )
@@ -147,6 +150,11 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                 public class PublicParent {
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 $SYSTEM_API
                                 public class SystemChild extends PublicParent {
                                     @Override
@@ -174,7 +182,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[system(C)]
                                 method test.pkg.SystemChild.foo()
                                        self - ApiVariantSet[system(C)]
-                                superMethod - ApiVariantSet[public(C)]
                                    elidable - ApiVariantSet[public(C),system(C)]
                         """,
                 )
@@ -191,6 +198,11 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                 public class ConcreteParent {
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 public abstract class AbstractChild extends ConcreteParent {
                                     @Override
                                     public abstract void foo();
@@ -217,7 +229,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.AbstractChild.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
                         """,
                 )
             }
@@ -233,10 +244,20 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                 public class PublicGrandParent {
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 class InaccessibleParent extends PublicGrandParent {
                                     @Override
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 public class PublicChild extends InaccessibleParent {
                                     @Override
                                     public void foo() {}
@@ -263,14 +284,12 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[]
                                 method test.pkg.InaccessibleParent.foo()
                                        self - ApiVariantSet[]
-                                superMethod - ApiVariantSet[public(C)]
                               class test.pkg.PublicChild
                                      self - ApiVariantSet[public(C)]
                                 constructor test.pkg.PublicChild()
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.PublicChild.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
                                    elidable - ApiVariantSet[public(C)]
                         """,
                 )
@@ -287,6 +306,11 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                 public class Parent {
                                     public Object foo() { return null; }
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 public class Child extends Parent {
                                     @Override
                                     public String foo() { return null; }
@@ -313,7 +337,57 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "hidden method with specialized return type",
+                surfaceRules = publicSystemModuleRules,
+                expectedIssues =
+                    """
+                        MAIN_SRC/src/test/pkg/Child.java: hidden: Attempting to hide method test.pkg.Child.method(int,String) which overrides method test.pkg.Parent.method(int,String) which is already part of the API [HidingApiMethodOverride]
+                    """,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public class Parent {
+                                    protected Object method(int p1, String p2) { return null; }
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class Child extends Parent {
+                                    $HIDE
+                                    @Override
+                                    public String method(int q1, String q2) { return null; }
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "public",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.pkg.Parent
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Parent()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.method(int,String)
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.Child
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Child()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.method(int,String)
+                                       self - ApiVariantSet[public(C)]
                         """,
                 )
             }
@@ -329,9 +403,19 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                 public interface InterfaceA {
                                     default void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 public interface InterfaceB {
                                     void foo();
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 public class Child implements InterfaceA, InterfaceB {
                                     @Override
                                     public void foo() {}
@@ -342,7 +426,7 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
             ) {
                 additionalOverridesTest(
                     surface = "public",
-                    expectedWithoutAdditionalOverrides =
+                    expected =
                         """
                             package test.pkg
                                    self - ApiVariantSet[public(C)]
@@ -360,10 +444,8 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
-                                   elidable - ApiVariantSet[public(C)]
                         """,
-                    expectedWithAdditionalOverrides =
+                    expectedLegacyNo =
                         """
                             package test.pkg
                                    self - ApiVariantSet[public(C)]
@@ -381,7 +463,7 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
                         """,
                 )
             }
@@ -400,6 +482,11 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                      */
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 public class Child extends Parent {
                                     @Override
                                     public void foo() {}
@@ -426,7 +513,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
                         """,
                 )
             }
@@ -447,6 +533,11 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                      */
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 @Deprecated
                                 public class Child extends Parent {
                                     @Override
@@ -474,7 +565,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
                         """,
                 )
             }
@@ -494,6 +584,11 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                      */
                                     public void foo() {}
                                 }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
                                 @Deprecated
                                 public class Child extends Parent {
                                     @Override
@@ -521,7 +616,852 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
                                        self - ApiVariantSet[public(C)]
                                 method test.pkg.Child.foo()
                                        self - ApiVariantSet[public(C)]
-                                superMethod - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "final class single default interface method",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public interface DefaultParent {
+                                    default void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public final class FinalChild implements DefaultParent {
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                val elided =
+                    """
+                        package test.pkg
+                               self - ApiVariantSet[public(C)]
+                          class test.pkg.DefaultParent
+                                 self - ApiVariantSet[public(C)]
+                            method test.pkg.DefaultParent.foo()
+                                   self - ApiVariantSet[public(C)]
+                          class test.pkg.FinalChild
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.FinalChild()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.FinalChild.foo()
+                                   self - ApiVariantSet[public(C)]
+                               elidable - ApiVariantSet[public(C)]
+                    """
+                val retained =
+                    """
+                        package test.pkg
+                               self - ApiVariantSet[public(C)]
+                          class test.pkg.DefaultParent
+                                 self - ApiVariantSet[public(C)]
+                            method test.pkg.DefaultParent.foo()
+                                   self - ApiVariantSet[public(C)]
+                          class test.pkg.FinalChild
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.FinalChild()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.FinalChild.foo()
+                                   self - ApiVariantSet[public(C)]
+                    """
+                additionalOverridesTest(
+                    surface = "public",
+                    expected = elided,
+                    expectedLegacyYes = retained,
+                )
+            }
+
+            buildTests(
+                name = "object toString on class implementing interface",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public interface Named {
+                                    String toString();
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class NamedImpl implements Named {
+                                    @Override
+                                    public String toString() { return ""; }
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                val elided =
+                    """
+                        package test.pkg
+                               self - ApiVariantSet[public(C)]
+                          class test.pkg.Named
+                                 self - ApiVariantSet[public(C)]
+                            method test.pkg.Named.toString()
+                                   self - ApiVariantSet[public(C)]
+                          class test.pkg.NamedImpl
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.NamedImpl()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.NamedImpl.toString()
+                                   self - ApiVariantSet[public(C)]
+                               elidable - ApiVariantSet[public(C)]
+                    """
+                val retained =
+                    """
+                        package test.pkg
+                               self - ApiVariantSet[public(C)]
+                          class test.pkg.Named
+                                 self - ApiVariantSet[public(C)]
+                            method test.pkg.Named.toString()
+                                   self - ApiVariantSet[public(C)]
+                          class test.pkg.NamedImpl
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.NamedImpl()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.NamedImpl.toString()
+                                   self - ApiVariantSet[public(C)]
+                    """
+                additionalOverridesTest(
+                    surface = "public",
+                    expected = elided,
+                    expectedLegacyYes = retained,
+                )
+            }
+
+            buildTests(
+                name = "cross-surface abstract superclass re-abstracting Object method",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public abstract class SystemBase {
+                                    @Override
+                                    public abstract String toString();
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicChild extends SystemBase {
+                                    @Override
+                                    public String toString() { return ""; }
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                additionalOverridesTest(
+                    surface = "system",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemBase.toString()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.PublicChild
+                                     self - ApiVariantSet[public(C)]
+                                  content - ApiVariantSet[system(C)]
+                               superClass - ApiVariantSet[system(C)]
+                                constructor test.pkg.PublicChild()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.PublicChild.toString()
+                                       self - ApiVariantSet[public(C)]
+                                 superClass - ApiVariantSet[system(C)]
+                                   elidable - ApiVariantSet[public(C)]
+                        """,
+                    expectedLegacyYes =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemBase.toString()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.PublicChild
+                                     self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
+                                constructor test.pkg.PublicChild()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.PublicChild.toString()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                    expectedLegacyNo =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemBase.toString()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.PublicChild
+                                     self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
+                                constructor test.pkg.PublicChild()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.PublicChild.toString()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C),system(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "cross-surface removed class extending system abstract superclass",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public abstract class SystemBase {
+                                    @Override
+                                    public abstract String toString();
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $REMOVED_FROM_API
+                                public class RemovedChild extends SystemBase {
+                                    @Override
+                                    public String toString() { return ""; }
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                additionalOverridesTest(
+                    surface = "system",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(R),system(CR)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemBase.toString()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.RemovedChild
+                                     self - ApiVariantSet[public(R)]
+                                  content - ApiVariantSet[system(R)]
+                               superClass - ApiVariantSet[system(R)]
+                                constructor test.pkg.RemovedChild()
+                                       self - ApiVariantSet[public(R)]
+                                method test.pkg.RemovedChild.toString()
+                                       self - ApiVariantSet[public(R)]
+                                 superClass - ApiVariantSet[system(R)]
+                                   elidable - ApiVariantSet[public(CR)]
+                        """,
+                    expectedLegacyYes =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(R),system(CR)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemBase.toString()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.RemovedChild
+                                     self - ApiVariantSet[public(R)]
+                               superClass - ApiVariantSet[system(R)]
+                                constructor test.pkg.RemovedChild()
+                                       self - ApiVariantSet[public(R)]
+                                method test.pkg.RemovedChild.toString()
+                                       self - ApiVariantSet[public(R)]
+                        """,
+                    expectedLegacyNo =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(R),system(CR)]
+                              class test.pkg.SystemBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemBase()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemBase.toString()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.RemovedChild
+                                     self - ApiVariantSet[public(R)]
+                               superClass - ApiVariantSet[system(R)]
+                                constructor test.pkg.RemovedChild()
+                                       self - ApiVariantSet[public(R)]
+                                method test.pkg.RemovedChild.toString()
+                                       self - ApiVariantSet[public(R)]
+                                   elidable - ApiVariantSet[public(CR),system(CR)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "elided override in deprecated intermediate superclass",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public class Base {
+                                    public Base() {}
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                @Deprecated
+                                public class DeprecatedMid extends Base {
+                                    public DeprecatedMid() {}
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class Sub extends DeprecatedMid {
+                                    public Sub() {}
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                @Deprecated
+                                $SYSTEM_API
+                                public abstract class DeprecatedSystemMid {
+                                    public DeprecatedSystemMid() {}
+                                    @Override
+                                    public int hashCode() { return 0; }
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class PublicSub extends DeprecatedSystemMid {
+                                    public PublicSub() {}
+                                    @Override
+                                    public int hashCode() { return 1; }
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class ExplicitlyDeprecatedMethodMid extends Base {
+                                    public ExplicitlyDeprecatedMethodMid() {}
+                                    @Deprecated
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class UndeprecatingSub extends ExplicitlyDeprecatedMethodMid {
+                                    public UndeprecatingSub() {}
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                val expectedLegacy =
+                    """
+                        package test.pkg
+                               self - ApiVariantSet[public(C),system(C)]
+                          class test.pkg.Base
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.Base()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.Base.foo()
+                                   self - ApiVariantSet[public(C)]
+                          class test.pkg.DeprecatedMid
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.DeprecatedMid()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.DeprecatedMid.foo()
+                                   self - ApiVariantSet[public(C)]
+                               elidable - ApiVariantSet[public(C),system(C)]
+                          class test.pkg.Sub
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.Sub()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.Sub.foo()
+                                   self - ApiVariantSet[public(C)]
+                               elidable - ApiVariantSet[public(C),system(C)]
+                          class test.pkg.DeprecatedSystemMid
+                                 self - ApiVariantSet[system(C)]
+                            constructor test.pkg.DeprecatedSystemMid()
+                                   self - ApiVariantSet[system(C)]
+                            method test.pkg.DeprecatedSystemMid.hashCode()
+                                   self - ApiVariantSet[system(C)]
+                               elidable - ApiVariantSet[public(C),system(C)]
+                          class test.pkg.PublicSub
+                                 self - ApiVariantSet[public(C)]
+                           superClass - ApiVariantSet[system(C)]
+                            constructor test.pkg.PublicSub()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.PublicSub.hashCode()
+                                   self - ApiVariantSet[public(C)]
+                               elidable - ApiVariantSet[public(C),system(C)]
+                          class test.pkg.ExplicitlyDeprecatedMethodMid
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.ExplicitlyDeprecatedMethodMid()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.ExplicitlyDeprecatedMethodMid.foo()
+                                   self - ApiVariantSet[public(C)]
+                          class test.pkg.UndeprecatingSub
+                                 self - ApiVariantSet[public(C)]
+                            constructor test.pkg.UndeprecatingSub()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.UndeprecatingSub.foo()
+                                   self - ApiVariantSet[public(C)]
+                               elidable - ApiVariantSet[public(C),system(C)]
+                    """
+                additionalOverridesTest(
+                    surface = "system",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.Base
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Base()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Base.foo()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.DeprecatedMid
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.DeprecatedMid()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.DeprecatedMid.foo()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.Sub
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Sub()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Sub.foo()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.DeprecatedSystemMid
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.DeprecatedSystemMid()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.DeprecatedSystemMid.hashCode()
+                                       self - ApiVariantSet[system(C)]
+                                   elidable - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.PublicSub
+                                     self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
+                                constructor test.pkg.PublicSub()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.PublicSub.hashCode()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.ExplicitlyDeprecatedMethodMid
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.ExplicitlyDeprecatedMethodMid()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.ExplicitlyDeprecatedMethodMid.foo()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.UndeprecatingSub
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.UndeprecatingSub()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.UndeprecatingSub.foo()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                    expectedLegacyYes = expectedLegacy,
+                    expectedLegacyNo = expectedLegacy,
+                )
+            }
+
+            buildTests(
+                name = "base-surface emitted deprecated override remains visible in wider surface",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemGrandParent {
+                                    public SystemGrandParent() {}
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                @Deprecated
+                                public class PublicMid extends SystemGrandParent {
+                                    public PublicMid() {}
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemSub extends PublicMid {
+                                    public SystemSub() {}
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                val expectedLegacy =
+                    """
+                        package test.pkg
+                               self - ApiVariantSet[public(C),system(C)]
+                          class test.pkg.SystemGrandParent
+                                 self - ApiVariantSet[system(C)]
+                            constructor test.pkg.SystemGrandParent()
+                                   self - ApiVariantSet[system(C)]
+                            method test.pkg.SystemGrandParent.foo()
+                                   self - ApiVariantSet[system(C)]
+                          class test.pkg.PublicMid
+                                 self - ApiVariantSet[public(C)]
+                           superClass - ApiVariantSet[system(C)]
+                            constructor test.pkg.PublicMid()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.PublicMid.foo()
+                                   self - ApiVariantSet[public(C)]
+                               elidable - ApiVariantSet[system(C)]
+                          class test.pkg.SystemSub
+                                 self - ApiVariantSet[system(C)]
+                            constructor test.pkg.SystemSub()
+                                   self - ApiVariantSet[system(C)]
+                            method test.pkg.SystemSub.foo()
+                                   self - ApiVariantSet[system(C)]
+                               elidable - ApiVariantSet[system(C)]
+                    """
+                additionalOverridesTest(
+                    surface = "system",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.SystemGrandParent
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemGrandParent()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemGrandParent.foo()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.PublicMid
+                                     self - ApiVariantSet[public(C)]
+                               superClass - ApiVariantSet[system(C)]
+                                constructor test.pkg.PublicMid()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.PublicMid.foo()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[system(C)]
+                              class test.pkg.SystemSub
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemSub()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemSub.foo()
+                                       self - ApiVariantSet[system(C)]
+                        """,
+                    expectedLegacyYes = expectedLegacy,
+                    expectedLegacyNo = expectedLegacy,
+                )
+            }
+
+            buildTests(
+                name = "cross-surface re-abstraction delta is only populated under minimal",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public interface PublicAbstractItf {
+                                    void foo();
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                $SYSTEM_API
+                                public class SystemConcreteBase implements PublicAbstractItf {
+                                    public SystemConcreteBase() {}
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public abstract class PublicAbstractSub extends SystemConcreteBase {
+                                    public PublicAbstractSub() {}
+                                    @Override
+                                    public abstract void foo();
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                val expectedLegacy =
+                    """
+                        package test.pkg
+                               self - ApiVariantSet[public(C),system(C)]
+                          class test.pkg.PublicAbstractItf
+                                 self - ApiVariantSet[public(C)]
+                            method test.pkg.PublicAbstractItf.foo()
+                                   self - ApiVariantSet[public(C)]
+                          class test.pkg.SystemConcreteBase
+                                 self - ApiVariantSet[system(C)]
+                            constructor test.pkg.SystemConcreteBase()
+                                   self - ApiVariantSet[system(C)]
+                            method test.pkg.SystemConcreteBase.foo()
+                                   self - ApiVariantSet[system(C)]
+                          class test.pkg.PublicAbstractSub
+                                 self - ApiVariantSet[public(C)]
+                           superClass - ApiVariantSet[system(C)]
+                            constructor test.pkg.PublicAbstractSub()
+                                   self - ApiVariantSet[public(C)]
+                            method test.pkg.PublicAbstractSub.foo()
+                                   self - ApiVariantSet[public(C)]
+                               elidable - ApiVariantSet[public(C)]
+                    """
+                additionalOverridesTest(
+                    surface = "system",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C),system(C)]
+                              class test.pkg.PublicAbstractItf
+                                     self - ApiVariantSet[public(C)]
+                                method test.pkg.PublicAbstractItf.foo()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.SystemConcreteBase
+                                     self - ApiVariantSet[system(C)]
+                                constructor test.pkg.SystemConcreteBase()
+                                       self - ApiVariantSet[system(C)]
+                                method test.pkg.SystemConcreteBase.foo()
+                                       self - ApiVariantSet[system(C)]
+                              class test.pkg.PublicAbstractSub
+                                     self - ApiVariantSet[public(C)]
+                                  content - ApiVariantSet[system(C)]
+                               superClass - ApiVariantSet[system(C)]
+                                constructor test.pkg.PublicAbstractSub()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.PublicAbstractSub.foo()
+                                       self - ApiVariantSet[public(C)]
+                                 superClass - ApiVariantSet[system(C)]
+                                   elidable - ApiVariantSet[public(C)]
+                        """,
+                    expectedLegacyYes = expectedLegacy,
+                    expectedLegacyNo = expectedLegacy,
+                )
+            }
+
+            buildTests(
+                name = "javadoc deprecated override of non-deprecated method",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public class Parent {
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class Child extends Parent {
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public void foo() {}
+
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public String toString() { return ""; }
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "public",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.pkg.Parent
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Parent()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.foo()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.Child
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Child()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.foo()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.toString()
+                                       self - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "javadoc deprecated override of deprecated method",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public class Parent {
+                                    @Deprecated
+                                    public void annotationDeprecated() {}
+
+                                    /** @deprecated Use something else. */
+                                    public void javadocDeprecated() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                public class Child extends Parent {
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public void annotationDeprecated() {}
+
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public void javadocDeprecated() {}
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "public",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.pkg.Parent
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Parent()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.annotationDeprecated()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.javadocDeprecated()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.Child
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Child()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.annotationDeprecated()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
+                                method test.pkg.Child.javadocDeprecated()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
+                        """,
+                )
+            }
+
+            buildTests(
+                name = "javadoc deprecated override in javadoc deprecated class",
+                surfaceRules = publicSystemModuleRules,
+                sources =
+                    listOf(
+                        java(
+                            """
+                                package test.pkg;
+                                public class Parent {
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package test.pkg;
+                                /** @deprecated Use something else. */
+                                public class Child extends Parent {
+                                    /** @deprecated Use something else. */
+                                    @Override
+                                    public void foo() {}
+                                }
+                            """
+                        ),
+                    ),
+            ) {
+                surfaceTest(
+                    surface = "public",
+                    expected =
+                        """
+                            package test.pkg
+                                   self - ApiVariantSet[public(C)]
+                              class test.pkg.Parent
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Parent()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Parent.foo()
+                                       self - ApiVariantSet[public(C)]
+                              class test.pkg.Child
+                                     self - ApiVariantSet[public(C)]
+                                constructor test.pkg.Child()
+                                       self - ApiVariantSet[public(C)]
+                                method test.pkg.Child.foo()
+                                       self - ApiVariantSet[public(C)]
+                                   elidable - ApiVariantSet[public(C)]
                         """,
                 )
             }
@@ -543,12 +1483,12 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
          * Filter out any test parameter combinations that are not valid for a specific
          * [additionalOverrides] or [CodebaseCreatorConfig].
          * - Tests created via [BaseCommonParameterizedSelectedApiTest.Builder.surfaceTest] have
-         *   `testParams.addAdditionalOverrides == null` and run under both
-         *   [AdditionalOverrides.WITH] and [AdditionalOverrides.WITHOUT].
+         *   `testParams.addAdditionalOverrides == null` and run under all [AdditionalOverrides]
+         *   values.
          * - Tests created via
          *   [BaseCommonParameterizedSelectedApiTest.Builder.additionalOverridesTest] have
-         *   `testParams.addAdditionalOverrides` set to a specific boolean value and only run under
-         *   the matching [AdditionalOverrides] setting.
+         *   `testParams.addAdditionalOverrides` set to a specific [AdditionalOverrides] value and
+         *   only run under the matching setting.
          */
         @JvmStatic
         @ParameterFilter
@@ -559,6 +1499,6 @@ class CommonParameterizedSelectedApiElidingTest : BaseCommonParameterizedSelecte
         ) =
             BaseCommonParameterizedSelectedApiTest.parameterFilter(config, testParams) &&
                 (testParams.addAdditionalOverrides == null ||
-                    testParams.addAdditionalOverrides == additionalOverrides.value)
+                    testParams.addAdditionalOverrides == additionalOverrides)
     }
 }

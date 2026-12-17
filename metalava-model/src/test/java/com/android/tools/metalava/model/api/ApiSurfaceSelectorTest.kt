@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.api
 
+import com.android.tools.metalava.model.ANDROID_HIDE
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.testing.api.assertState
 import org.junit.Assert.*
@@ -73,7 +74,7 @@ class ApiSurfaceSelectorTest {
                     "base" to
                         listOf(
                             SurfaceSelectionRule.createAnnotationRule(
-                                "android.annotation.Hide",
+                                ANDROID_HIDE,
                                 effect = SurfaceSelectionRule.Effect.HIDE
                             ),
                         ),
@@ -103,7 +104,7 @@ class ApiSurfaceSelectorTest {
                     "main" to
                         listOf(
                             SurfaceSelectionRule.createAnnotationRule(
-                                "android.annotation.Hide",
+                                ANDROID_HIDE,
                                 effect = SurfaceSelectionRule.Effect.HIDE
                             ),
                             SurfaceSelectionRule.createAnnotationRule(
@@ -161,7 +162,7 @@ class ApiSurfaceSelectorTest {
                         listOf(
                             SurfaceSelectionRule.unannotated,
                             SurfaceSelectionRule.createAnnotationRule(
-                                "android.annotation.Hide",
+                                ANDROID_HIDE,
                                 effect = SurfaceSelectionRule.Effect.HIDE
                             ),
                             SurfaceSelectionRule.createAnnotationRule(
@@ -199,7 +200,7 @@ class ApiSurfaceSelectorTest {
                         listOf(
                             SurfaceSelectionRule.unannotated,
                             SurfaceSelectionRule.createAnnotationRule(
-                                "android.annotation.Hide",
+                                ANDROID_HIDE,
                                 effect = SurfaceSelectionRule.Effect.HIDE
                             ),
                         ),
@@ -305,7 +306,7 @@ class ApiSurfaceSelectorTest {
                     listOf(
                         SurfaceSelectionRule.unannotated,
                         SurfaceSelectionRule.createAnnotationRule(
-                            "android.annotation.Hide",
+                            ANDROID_HIDE,
                             effect = SurfaceSelectionRule.Effect.HIDE
                         ),
                     ),

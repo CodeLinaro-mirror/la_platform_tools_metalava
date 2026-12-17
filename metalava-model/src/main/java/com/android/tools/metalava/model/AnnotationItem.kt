@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiAnnotation
 import com.android.tools.metalava.model.annotation.AnnotationClass
 import com.android.tools.metalava.model.annotation.AnnotationDefaults
 import com.android.tools.metalava.model.annotation.binding.AnnotationBindingFactory
@@ -68,7 +69,7 @@ enum class AnnotationPurpose {
     TYPE,
 }
 
-sealed interface AnnotationItem {
+sealed interface AnnotationItem : ApiAnnotation {
     val annotationContext: AnnotationContext
 
     /**
@@ -80,7 +81,7 @@ sealed interface AnnotationItem {
     val fileLocation: FileLocation
 
     /** Fully qualified name of the annotation */
-    val qualifiedName: String
+    override val qualifiedName: String
 
     /**
      * The original name in the sources before normalizing the name.
@@ -98,8 +99,9 @@ sealed interface AnnotationItem {
     /**
      * The [ApiFlag] referenced by this [AnnotationItem].
      *
-     * This will be `null` if no [ApiFlags] have been provided or this [AnnotationItem]'s type is
-     * not [ANDROID_FLAGGED_API]. Otherwise, it will be an instance of [ApiFlag].
+     * This will be `null` if this [AnnotationItem]'s type is not [ANDROID_FLAGGED_API]. If no
+     * [ApiFlags] have been provided, this will be [ApiFlag.KEEP_ALL]; otherwise, it will be an
+     * instance of [ApiFlag] from [ApiFlags].
      */
     val apiFlag: ApiFlag?
 
@@ -211,6 +213,15 @@ sealed interface AnnotationItem {
     /** Returns the given named attribute if specified */
     fun findAttribute(name: String) = attributes.firstOrNull { it.name == name }
 
+    override val explicitAttributes: Map<String, Value>
+        get() = attributes.associate { it.name to it.value }
+
+    override fun attributeValue(name: String): Value? =
+        findAttribute(name)?.value
+            ?: annotationContext.defaultsForAnnotationClass(originalName)[name]
+
+    override fun explicitAttributeValue(name: String): Value? = findAttribute(name)?.value
+
     /** Find the class declaration for the given annotation */
     fun resolve(): ClassItem?
 
@@ -301,14 +312,15 @@ sealed interface AnnotationItem {
         fun unshortenAnnotation(annotationClassName: String): String {
             return when {
                 annotationClassName == "Deprecated" -> "java.lang.Deprecated"
-                // The first 4 annotations are in the android.annotation. package, not
+                // The first 5 annotations are in the android.annotation. package, not
                 // androidx.annotation
                 // Nullability annotations are written as @NonNull and @Nullable in API text files,
                 // and these should be linked to android.annotation package when generating stubs.
                 annotationClassName == "SystemService" ||
                     annotationClassName == "TargetApi" ||
                     annotationClassName == "SuppressLint" ||
-                    annotationClassName == "FlaggedApi" ->
+                    annotationClassName == "FlaggedApi" ||
+                    annotationClassName == "SdkExtensionApi" ->
                     "$ANDROID_ANNOTATION_PREFIX$annotationClassName"
                 // If the first character of the name is lower-case, then assume it's a package
                 // name, so no need to shorten it.
@@ -471,8 +483,24 @@ interface AnnotationContext : ClassResolver, ValueContext {
      * subclasses to provide defaults without resolving a [ClassItem] as that can have side effects
      * which cause problems if done during [Codebase] construction.
      */
-    fun defaultsForAnnotationClass(qualifiedName: String) =
-        resolveClass(qualifiedName)?.annotationClass?.defaults ?: AnnotationDefaults.EMPTY
+    fun defaultsForAnnotationClass(qualifiedName: String): AnnotationDefaults {
+        val classItem = resolveClass(qualifiedName)
+        return if (classItem?.isAnnotationType == true) {
+            classItem.annotationClass.defaults
+        } else {
+            AnnotationDefaults.EMPTY
+        }
+    }
+
+    /**
+     * Called when an [AnnotationItem] referencing [originalName] is created in this
+     * [AnnotationContext].
+     *
+     * Allows implementations (such as text codebases) to record that [originalName] is used as an
+     * annotation type so that any fabricated stub class is created with
+     * [ClassKind.ANNOTATION_TYPE].
+     */
+    fun annotationClassReferenced(originalName: String) {}
 
     /** Get an [AnnotationBindingFactory] for [kClass] with [defaults]. */
     fun <T : Any> bindingFactoryFor(
@@ -509,6 +537,10 @@ internal abstract class BaseAnnotationItem(
     /** Fully qualified name of the annotation (after name mapping) */
     override val qualifiedName: String,
 ) : AnnotationItem {
+
+    init {
+        annotationContext.annotationClassReferenced(originalName)
+    }
 
     override val targets
         get() = info.targets
@@ -663,6 +695,13 @@ sealed interface AnnotationAttribute {
      */
     val value: Value
 
+    /**
+     * Raw unparsed source text backing this attribute when loaded lazily from text input, or `null`
+     * when unavailable.
+     */
+    val rawValueText: String?
+        get() = null
+
     /** Take a snapshot of this [AnnotationAttribute] suitable for use in [targetContext]. */
     fun snapshot(targetContext: AnnotationContext): AnnotationAttribute
 
@@ -714,6 +753,9 @@ private class LazyAnnotationAttribute(
 
     override val value: Value
         get() = valueProvider.value
+
+    override val rawValueText: String?
+        get() = valueProvider.rawValueText
 }
 
 /** Simple [AnnotationAttribute] that takes a [Value] directly. */

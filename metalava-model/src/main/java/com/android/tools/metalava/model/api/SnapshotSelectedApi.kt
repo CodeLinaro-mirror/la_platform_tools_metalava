@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.api.surface.ApiVariant
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
 
@@ -33,8 +34,6 @@ internal class SnapshotSelectedApi : SelectedApi() {
 
     override var superClassApiVariants = ApiVariantSet.EMPTY
 
-    override var superMethodApiVariants = ApiVariantSet.EMPTY
-
     override var elidableApiVariants = ApiVariantSet.EMPTY
 
     override val revert: Boolean
@@ -42,6 +41,49 @@ internal class SnapshotSelectedApi : SelectedApi() {
 
     override val revertItem: SelectableItem?
         get() = null
+
+    /** Effective `@FlaggedApi` [FlagState] copied from the snapshotted item. */
+    override var flagState: FlagState = FlagState.NONE
+        private set
+
+    /** Additional `@deprecated` [FlagState] copied from the snapshotted item. */
+    override var deprecatedFlagState: FlagState = FlagState.NONE
+        private set
+
+    /** Effective code-signature [FlagState] copied from the snapshotted item. */
+    override var codeReferenceFlagState: FlagState = FlagState.NONE
+        private set
+
+    /** Whether the snapshotted item has a removed annotation. */
+    private var hasRemovedAnnotation: Boolean = false
+
+    override fun hasRemovedAnnotation(): Boolean = hasRemovedAnnotation
+
+    /** Whether the snapshotted item was part of the previously released API. */
+    private var wasPreviouslyReleased: Boolean = false
+
+    override fun wasPreviouslyReleased(): Boolean = wasPreviouslyReleased
+
+    /** Whether the snapshotted item was deprecated in the previously released API. */
+    private var wasPreviouslyDeprecated: Boolean = false
+
+    override fun wasPreviouslyDeprecated(): Boolean = wasPreviouslyDeprecated
+
+    /**
+     * Whether any `@FlaggedApi` annotation directly on the snapshotted item should be ignored when
+     * recomputing flag states on duplicates.
+     */
+    override var ignoreOwnFlaggedApi: Boolean = false
+        private set
+
+    /**
+     * Mark this snapshotted item as having been part of the previously released API, recording
+     * whether it was deprecated in that release.
+     */
+    fun markWasPreviouslyReleased(wasPreviouslyDeprecated: Boolean = false) {
+        wasPreviouslyReleased = true
+        this.wasPreviouslyDeprecated = wasPreviouslyDeprecated
+    }
 
     override fun initialize() {}
 
@@ -53,7 +95,57 @@ internal class SnapshotSelectedApi : SelectedApi() {
         itemApiVariants = original.itemApiVariants
         contentApiVariants = original.contentApiVariants
         superClassApiVariants = original.superClassApiVariants
-        superMethodApiVariants = original.superMethodApiVariants
         elidableApiVariants = original.elidableApiVariants
+        flagState = original.flagState
+        deprecatedFlagState = original.deprecatedFlagState
+        codeReferenceFlagState = original.codeReferenceFlagState
+        hasRemovedAnnotation = original.hasRemovedAnnotation()
+        wasPreviouslyReleased = original.wasPreviouslyReleased()
+        wasPreviouslyDeprecated = original.wasPreviouslyDeprecated()
+        ignoreOwnFlaggedApi = original.ignoreOwnFlaggedApi
+    }
+
+    override fun copyForDuplicate(item: SelectableItem, original: SelectableItem) {
+        val originalSelectedApi = original.selectedApi
+        itemApiVariants = originalSelectedApi.itemApiVariants
+        hasRemovedAnnotation = originalSelectedApi.hasRemovedAnnotation()
+        wasPreviouslyReleased = originalSelectedApi.wasPreviouslyReleased()
+        wasPreviouslyDeprecated = originalSelectedApi.wasPreviouslyDeprecated()
+        ignoreOwnFlaggedApi = originalSelectedApi.ignoreOwnFlaggedApi
+        flagState = computeFlagState(item, directAnnotationSource = original)
+        deprecatedFlagState = computeDeprecatedFlagState(item, directAnnotationSource = original)
+        codeReferenceFlagState =
+            computeCodeReferenceFlagState(item, directAnnotationSource = original)
+    }
+
+    /**
+     * Preserve previously released status ([wasPreviouslyReleased] and [wasPreviouslyDeprecated])
+     * from [original] when snapshotting a reverted source item via its signature-loaded
+     * [revertedItem].
+     *
+     * Because [revertedItem] always comes from the previously released API (including duplicated
+     * elided ancestor overrides whose [original] was not emitted directly in the previous signature
+     * file), [wasPreviouslyReleased] is unconditionally `true`.
+     */
+    internal fun preserveRevertedSourceItemState(
+        original: SelectedApi,
+        revertedItem: SelectableItem,
+    ) {
+        wasPreviouslyReleased = true
+        wasPreviouslyDeprecated =
+            original.wasPreviouslyDeprecated() || revertedItem.effectivelyDeprecated
+    }
+
+    /**
+     * Preserve post-reversion class metadata ([contentApiVariants], [wasPreviouslyReleased], and
+     * [wasPreviouslyDeprecated]) from [original] when snapshotting a reverted source class via its
+     * signature-loaded [revertedItem].
+     */
+    internal fun preserveRevertedSourceClassState(
+        original: SelectedApi,
+        revertedItem: SelectableItem,
+    ) {
+        contentApiVariants = original.contentApiVariants
+        preserveRevertedSourceItemState(original, revertedItem)
     }
 }

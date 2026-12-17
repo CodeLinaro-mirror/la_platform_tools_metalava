@@ -16,7 +16,7 @@
 
 package com.android.tools.metalava
 
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 
@@ -29,7 +29,7 @@ class OverlappingApiSurfacesTest : DriverTest() {
             apiSurface = apiSurface,
             extraArguments =
                 errorIssues(
-                    Issues.OVERLAPPING_API_SURFACES,
+                    ModelIssues.OVERLAPPING_API_SURFACES,
                 ),
             expectedIssues = expectedIssues,
             sourceFiles =

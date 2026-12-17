@@ -16,8 +16,9 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.CoreNoOpCliktCommand
 import com.github.ajalt.clikt.core.context
+import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
@@ -53,9 +54,10 @@ open class EarlyOptions : MetalavaOptionGroup() {
         option(
                 help =
                     """
-            Set the verbosity of the output.$HARD_NEWLINE
-                $ARG_QUIET - Only include vital output.$HARD_NEWLINE
-                $ARG_VERBOSE - Include extra diagnostic output.$HARD_NEWLINE
+            Set the verbosity of the output.
+
+            * $ARG_QUIET - Only include vital output.
+            * $ARG_VERBOSE - Include extra diagnostic output.
             """
                         .trimIndent()
             )
@@ -89,9 +91,13 @@ open class EarlyOptions : MetalavaOptionGroup() {
     }
 
     /** A command used to parse [EarlyOptions]. */
-    private class EarlyOptionCommand : CliktCommand(treatUnknownOptionsAsArgs = true) {
+    private class EarlyOptionCommand : CoreNoOpCliktCommand() {
+        override val treatUnknownOptionsAsArgs: Boolean = true
+
         init {
             context {
+                configureJvmEnvironment(expandArgFiles = true)
+
                 // Ignore help options.
                 helpOptionNames = emptySet()
             }
@@ -104,7 +110,5 @@ open class EarlyOptions : MetalavaOptionGroup() {
         @Suppress("unused") private val ignored by argument().multiple()
 
         val earlyOptions by EarlyOptions()
-
-        override fun run() {}
     }
 }

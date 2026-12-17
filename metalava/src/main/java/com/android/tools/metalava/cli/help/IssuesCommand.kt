@@ -17,38 +17,45 @@
 package com.android.tools.metalava.cli.help
 
 import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
+import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.Terminal
 import com.android.tools.metalava.cli.common.TerminalColor
+import com.android.tools.metalava.cli.common.TerminalStyle
+import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
+import com.android.tools.metalava.cli.common.formatSeverityLabel
+import com.android.tools.metalava.cli.common.formatTable
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.terminal
-import com.android.tools.metalava.reporter.Issues
-import com.github.ajalt.clikt.core.CliktCommand
+import com.android.tools.metalava.reporter.IssueRegistry
+import com.android.tools.metalava.reporter.Issues.Issue
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.Localization
+import java.util.Locale
 
-private const val NON_BREAKING_SPACE = "\u00A0"
+/**
+ * Command providing help for all issues registered in [issueRegistry].
+ *
+ * @param issueRegistry the [IssueRegistry] whose issues are exposed as help subcommands.
+ */
+class IssuesCommand(
+    private val issueRegistry: IssueRegistry = IssueRegistry.default,
+) : CoreCliktCommand() {
 
-class IssuesCommand :
-    CliktCommand(
-        help = "Provides help related to issues and issue reporting",
-        invokeWithoutSubcommand = true,
-    ) {
+    override val invokeWithoutSubcommand: Boolean = true
+
+    override fun help(context: Context): String =
+        "Provides help related to issues and issue reporting"
 
     init {
         context {
-            localization =
-                object : Localization {
-                    override fun commandsTitle(): String {
-                        val dataColumnHeaders = formatDataColumns("Category", "Default Severity")
-                        return """
-Available Issues                             $dataColumnHeaders
----------------------------------------------+---------------------------------------+--------------------
-                            """
-                            .trimIndent()
-                    }
+            filterOptionTypoSuggestions()
 
+            localization =
+                object : MetalavaLocalization() {
                     override fun commandMetavar(): String {
                         return "<issue>?"
                     }
@@ -70,75 +77,64 @@ Available Issues                             $dataColumnHeaders
                     }
                 }
 
-            helpFormatter = IssueTableFormatter(this@IssuesCommand::terminal, localization)
+            helpFormatter = { context ->
+                IssueTableFormatter(
+                    issues = issueRegistry.all,
+                    terminalSupplier = this@IssuesCommand::terminal,
+                    localization = context.localization,
+                )
+            }
 
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()
         }
-        subcommands(Issues.all.sortedBy { it.name }.map { IssueCommand(it) })
+        subcommands(issueRegistry.all.map { IssueCommand(it, issueRegistry) })
     }
 
     override fun run() {
         if (currentContext.invokedSubcommand == null) {
-            stdout.println(getFormattedHelp())
+            stdout.println(getFormattedHelp().orEmpty())
         }
     }
 }
 
-private class IssueTableFormatter(terminalSupplier: () -> Terminal, localization: Localization) :
-    MetalavaHelpFormatter(terminalSupplier = terminalSupplier, localization = localization) {
+private class IssueTableFormatter(
+    private val issues: List<Issue>,
+    terminalSupplier: () -> Terminal,
+    localization: Localization,
+) : MetalavaHelpFormatter(terminalSupplier = terminalSupplier, localization = localization) {
 
-    override fun formatHelp(
+    override fun formatHelpOutput(
         prolog: String,
         epilog: String,
         parameters: List<HelpFormatter.ParameterHelp>,
-        programName: String
+        programName: String,
     ): String {
-        // Replace any non-breaking spaces with normal spaces, so it prints and
-        // tests correctly. Colorize the table and the different severities to make
-        // it easier to read.
-        val help = super.formatHelp(prolog, epilog, parameters, programName)
-
+        val formattedProgramName = terminal.colorize(programName, TerminalColor.BLUE)
+        val accentStyle = TerminalStyle(foreground = TerminalColor.YELLOW)
+        val rows =
+            issues.map { issue ->
+                listOf(
+                    "  ${terminal.bold(issue.name)}",
+                    issue.category.name.lowercase(Locale.US),
+                    formatSeverityLabel(issue.defaultLevel, terminal),
+                )
+            }
         return buildString {
-            var inTable = false
-            for (line in help.lines()) {
-                if (!inTable) {
-                    if (line.startsWith("----")) {
-                        inTable = true
-                    }
-                    append(line)
-                } else {
-                    append(
-                        line
-                            .replace(NON_BREAKING_SPACE, " ")
-                            .colorize(" | ", TerminalColor.YELLOW)
-                            .colorize(" error", TerminalColor.RED)
-                            .colorize(" warning", TerminalColor.MAGENTA)
-                            .colorize(" lint", TerminalColor.BLUE)
-                            .colorize(" info", TerminalColor.GREEN)
+            addUsage(parameters, formattedProgramName)
+            addProlog(prolog)
+            if (rows.isNotEmpty()) {
+                append("\n\n")
+                append(
+                    formatTable(
+                        headers = listOf("Available Issues", "Category", "Default Severity"),
+                        rows = rows,
+                        terminal = terminal,
+                        headerStyle = accentStyle,
+                        borderStyle = accentStyle,
                     )
-                }
-                append("\n")
+                )
             }
         }
-    }
-
-    private fun String.colorize(substring: String, color: TerminalColor) =
-        replace(substring, terminal.colorize(substring, color))
-}
-
-/**
- * Format the data columns.
- *
- * @param useNonBreakingSpace if true then this will replace normal spaces with non-breaking spaces
- *   to prevent them from being collapsed.
- */
-internal fun formatDataColumns(
-    category: String,
-    severity: String,
-    useNonBreakingSpace: Boolean = false
-): String {
-    return "|  %-35s  |   %s".format(category, severity).let {
-        if (useNonBreakingSpace) it.replace(" ", NON_BREAKING_SPACE) else it
     }
 }

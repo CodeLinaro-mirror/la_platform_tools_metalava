@@ -22,11 +22,26 @@ import com.android.tools.metalava.model.PackageItem
 import com.android.tools.metalava.model.ReferencableItem
 import com.android.tools.metalava.model.SourceFile
 import com.android.tools.metalava.model.imports.ImportResolver
+import com.android.tools.metalava.model.parser.LineMap
 import com.android.tools.metalava.model.scope.NameClassification
 import com.android.tools.metalava.model.scope.ReferencableNameScope
 
 /** Base class for model implementations of [SourceFile]. */
 abstract class AbstractSourceFile() : SourceFile {
+    /** Backing field for [lineMap]. */
+    private lateinit var _lineMap: LineMap
+
+    final override val lineMap: LineMap
+        get() {
+            if (!::_lineMap.isInitialized) {
+                _lineMap = computeLineMap()
+            }
+            return _lineMap
+        }
+
+    /** Compute the [LineMap] for this. */
+    abstract fun computeLineMap(): LineMap
+
     /** Backing field for [containingPackage]. */
     private lateinit var _containingPackage: PackageItem
 
@@ -96,9 +111,11 @@ abstract class AbstractSourceFile() : SourceFile {
         // name and resolving it. That is necessary because the nested classes may not be created
         // properly during snapshotting.
         // TODO(b/474319264): Check nested classes instead.
-        nameClassification.findClass { codebase.resolveClass("${qualifiedName()}.$memberName") }
+        nameClassification.findClass { codebase.resolveClass("${qualifiedName}.$memberName") }
             ?: nameClassification.findField { findField(memberName) }
-            ?: nameClassification.findCallableSet { findCallableSet(memberName) }
+            ?: nameClassification.findCallableSet {
+                findCallableSet(memberName, includeConstructors = false)
+            }
 
     override val containingScope: ReferencableNameScope?
         get() =
@@ -117,7 +134,7 @@ abstract class AbstractSourceFile() : SourceFile {
         }
 
         // First, check for other top level classes in the same file.
-        return nameClassification.findClass { classes().find { it.simpleName() == simpleName } }
+        return nameClassification.findClass { classes().find { it.simpleName == simpleName } }
             // Then check for named imports first.
             ?: importedItem(simpleName, onDemand = false, nameClassification)
             // Then check the containing package.

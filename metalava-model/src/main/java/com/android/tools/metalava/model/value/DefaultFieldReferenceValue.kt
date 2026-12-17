@@ -169,7 +169,7 @@ internal class LazyFieldReferenceValue(
 
     private fun retrieveConstantValue(): ConstantValue? {
         val fieldItem = resolve() ?: return null
-        if (fieldItem.isEnumConstant()) return null
+        if (fieldItem.isEnumConstant) return null
 
         // The actual constant value of a field reference is affected by the type of where it is
         // used, just as it would if the field reference was replaced by its constant value. So,

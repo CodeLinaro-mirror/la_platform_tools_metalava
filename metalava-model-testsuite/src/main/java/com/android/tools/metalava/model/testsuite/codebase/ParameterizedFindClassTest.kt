@@ -150,15 +150,15 @@ class ParameterizedFindClassTest : BaseModelTest() {
                 """
             ),
         ) {
-            val fooMethod = codebase.assertClass("test.pkg.Foo").methods().single()
+            val fooMethod = codebase.assertClass("test.pkg.Foo").methods.single()
 
             // Force loading of the Object classes by resolving the return type which is
             // java.lang.Object.
-            fooMethod.returnType().forceResolveClasses(codebase)
+            fooMethod.returnType.forceResolveClasses(codebase)
 
             // Force loading of the Throwable classes by resolving the parameter's type which is
             // java.lang.Object.
-            fooMethod.parameters().single().type().forceResolveClasses(codebase)
+            fooMethod.parameters.single().type.forceResolveClasses(codebase)
 
             val className = params.className
             val foundClass = codebase.findClass(className)

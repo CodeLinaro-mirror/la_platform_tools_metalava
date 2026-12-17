@@ -22,8 +22,10 @@ import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeModifiers
 import com.android.tools.metalava.model.TypeNullability
+import com.android.tools.metalava.model.WildcardTypeItem
 import com.android.tools.metalava.model.testing.arrayTypeItem
 import com.android.tools.metalava.model.testing.classTypeItem
+import com.android.tools.metalava.model.testing.lambdaTypeItem
 import com.android.tools.metalava.model.testing.primitiveTypeForKind
 import com.android.tools.metalava.model.testing.stringType
 import com.android.tools.metalava.model.testing.testTypeString
@@ -116,7 +118,12 @@ class ParameterizedTypeComparatorTest {
          * and Kotlin-style nullability markers, or `"null"` if [type] is null.
          */
         private fun typeString(type: TypeItem?): String =
-            type?.testTypeString(annotations = true, kotlinStyleNulls = true) ?: "null"
+            if (type == null) "null"
+            else
+                buildString {
+                    append(type.testTypeString(annotations = true, kotlinStyleNulls = true))
+                    if (type !is WildcardTypeItem && type.isValueClassType) append(" (value-class)")
+                }
 
         private val testCases = buildList {
             // Primitives
@@ -761,6 +768,133 @@ class ParameterizedTypeComparatorTest {
                     typeVarTWithBounds,
                     objectType,
                     expectedIdenticalResult = false,
+                )
+            )
+
+            // Lambdas
+            val integerClassType = classTypeItem("java.lang.Integer")
+            val lambdaStringToInt =
+                lambdaTypeItem(
+                    parameterTypes = listOf(string),
+                    returnType = intType,
+                )
+            val lambdaStringToInt2 =
+                lambdaTypeItem(
+                    parameterTypes = listOf(string),
+                    returnType = intType,
+                )
+            val lambdaStringToIntWithWildcard =
+                lambdaTypeItem(
+                    parameterTypes = listOf(string),
+                    returnType = intType,
+                    arguments = listOf(wildcardSuperString, integerClassType),
+                )
+            val nullableLambdaStringToInt = lambdaStringToInt.substitute(TypeNullability.NULLABLE)
+            val function1StringToInt =
+                classTypeItem(
+                    "kotlin.jvm.functions.Function1",
+                    arguments = listOf(string, integerClassType),
+                )
+
+            add(
+                TestCase(
+                    lambdaStringToInt,
+                    lambdaStringToInt2,
+                    expectedIdenticalResult = true,
+                )
+            )
+            add(
+                TestCase(
+                    lambdaStringToInt,
+                    function1StringToInt,
+                    expectedIdenticalResult = false,
+                    expectedStrictResult = true,
+                )
+            )
+            add(
+                TestCase(
+                    lambdaStringToIntWithWildcard,
+                    function1StringToInt,
+                    expectedIdenticalResult = false,
+                    expectedFlattenedWildcardsResult = true,
+                    expectedErasedResult = true,
+                )
+            )
+            add(
+                TestCase(
+                    nullableLambdaStringToInt,
+                    function1StringToInt,
+                    expectedIdenticalResult = false,
+                    expectedIgnoreNullabilityResult = true,
+                    expectedErasedResult = true,
+                )
+            )
+            add(
+                TestCase(
+                    lambdaStringToInt,
+                    string,
+                    expectedIdenticalResult = false,
+                )
+            )
+            add(
+                TestCase(
+                    lambdaStringToInt,
+                    intType,
+                    expectedIdenticalResult = false,
+                )
+            )
+
+            // Value class types (isValueClassType = true vs false)
+            val valueClassIntType =
+                primitiveTypeForKind(PrimitiveTypeItem.Primitive.INT, isValueClassType = true)
+            val valueClassString = stringType(isValueClassType = true)
+            val valueClassIntArray = arrayTypeItem(intType, isValueClassType = true)
+            val valueClassTypeVarT = variableTypeItem(typeParameterT, isValueClassType = true)
+            val valueClassLambdaStringToInt =
+                lambdaTypeItem(
+                    parameterTypes = listOf(string),
+                    returnType = intType,
+                    isValueClassType = true,
+                )
+
+            add(
+                TestCase(
+                    intType,
+                    valueClassIntType,
+                    expectedIdenticalResult = false,
+                    expectedStrictResult = true,
+                )
+            )
+            add(
+                TestCase(
+                    string,
+                    valueClassString,
+                    expectedIdenticalResult = false,
+                    expectedStrictResult = true,
+                )
+            )
+            add(
+                TestCase(
+                    intArray,
+                    valueClassIntArray,
+                    expectedIdenticalResult = false,
+                    expectedStrictResult = true,
+                )
+            )
+            add(
+                TestCase(
+                    typeVarT,
+                    valueClassTypeVarT,
+                    expectedIdenticalResult = false,
+                    expectedStrictResult = true,
+                )
+            )
+            add(
+                TestCase(
+                    lambdaStringToInt,
+                    valueClassLambdaStringToInt,
+                    expectedIdenticalResult = false,
+                    expectedStrictResult = true,
                 )
             )
         }

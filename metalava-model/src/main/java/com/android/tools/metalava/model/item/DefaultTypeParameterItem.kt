@@ -28,56 +28,43 @@ import com.android.tools.metalava.model.VariableTypeItem
 /** A [TypeParameterItem] implementation suitable for use by multiple models. */
 internal class DefaultTypeParameterItem(
     modifiers: BaseModifierList,
-    private val name: String,
-    private val isReified: Boolean,
+    override val name: String,
+    override val isReified: Boolean,
 ) : SkeletonTypeParameterItem {
 
     override val modifiers: ModifierList = modifiers.toImmutable()
 
-    override fun name() = name
-
     /** Must only be used by [type] to cache its result. */
     private lateinit var variableTypeItem: VariableTypeItem
 
-    override fun type(): VariableTypeItem {
-        if (!::variableTypeItem.isInitialized) {
-            variableTypeItem =
-                TypeItem.createVariableType(TypeModifiers.emptyUndefinedModifiers, this)
+    override val type: VariableTypeItem
+        get() {
+            if (!::variableTypeItem.isInitialized) {
+                variableTypeItem =
+                    TypeItem.createVariableType(TypeModifiers.emptyUndefinedModifiers, this)
+            }
+            return variableTypeItem
         }
-        return variableTypeItem
-    }
 
     override lateinit var bounds: List<BoundsTypeItem>
 
-    override fun typeBounds(): List<BoundsTypeItem> = bounds
+    override val typeBounds: List<BoundsTypeItem>
+        get() = bounds
 
     override fun asErasedType() =
         // The first type bound is the erased type as defined in
         // https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.6.
-        typeBounds().first().asErasedType()
-
-    override fun isReified(): Boolean = isReified
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is TypeParameterItem) return false
-
-        return name() == other.name()
-    }
-
-    override fun hashCode(): Int {
-        return name().hashCode()
-    }
+        typeBounds.first().asErasedType()
 
     override fun toString(): String =
-        if (typeBounds().isEmpty() && !isReified()) name()
+        if (typeBounds.isEmpty() && !isReified) name
         else
             buildString {
-                if (isReified()) append("reified ")
-                append(name())
-                if (typeBounds().isNotEmpty()) {
+                if (isReified) append("reified ")
+                append(name)
+                if (typeBounds.isNotEmpty()) {
                     append(" extends ")
-                    typeBounds().joinTo(this, " & ")
+                    typeBounds.joinTo(this, " & ")
                 }
             }
 }

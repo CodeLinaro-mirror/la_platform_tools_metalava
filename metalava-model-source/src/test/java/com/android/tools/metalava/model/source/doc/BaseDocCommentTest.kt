@@ -17,43 +17,90 @@
 package com.android.tools.metalava.model.source.doc
 
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassTypeItem
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.JAVA_LANG_THROWABLE
 import com.android.tools.metalava.model.ReferencableItem
+import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TypeParameterScope
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
+import com.android.tools.metalava.model.api.surface.ReferenceCheckResult
+import com.android.tools.metalava.model.parser.LineMap
 import com.android.tools.metalava.model.scope.NameClassification
 import com.android.tools.metalava.model.source.javadoc.ExprContext
 import com.android.tools.metalava.model.source.javadoc.TestTagTypes
 import com.android.tools.metalava.model.value.Value
+import com.android.tools.metalava.reporter.FileLocation
 import com.android.tools.metalava.reporter.Issues.Issue
+import com.android.tools.metalava.reporter.LocationSpecificReporter
+import com.android.tools.metalava.reporter.RecordingReporter
+import com.android.tools.metalava.reporter.Reportable
+import com.android.tools.metalava.reporter.Reporter
+import java.nio.file.Path
 import kotlin.test.assertEquals
 import org.junit.Before
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 
 abstract class BaseDocCommentTest {
-    internal val reporter = CollatingDocumentationIssueReporter()
-    internal val context = TestDocCommentContext(reporter)
+    internal val reporter =
+        RecordingReporter(
+            includeSeverity = false,
+            sortIssues = true,
+        )
+
+    /** Verify that the reported issues matches [expectedIssues]. */
+    internal fun assertJavadocParserIssues(expectedIssues: String) {
+        assertEquals(
+            expectedIssues.trimIndent(),
+            reporter.removeIssues(),
+            message = "javadoc parser issues"
+        )
+    }
+
+    /**
+     * Create a [TestDocCommentContext] using [reporter], the optional [flagToEnabledStatus] or
+     * [flagActions] maps, and the optional [includedSurfaces] set of surface names.
+     */
+    internal fun createDocContext(
+        text: String,
+        flagToEnabledStatus: Map<String, Boolean> = emptyMap(),
+        includedSurfaces: Set<String> = emptySet(),
+        flagActions: Map<String, ApiFlagAction> = emptyMap(),
+    ): TestDocCommentContext =
+        TestDocCommentContext(
+            TestDocumentationIssueReporter(reporter, LineMap.create(text)),
+            flagToEnabledStatus,
+            includedSurfaces,
+            flagActions,
+        )
 
     /**
      * Create a [DocComment] from [input] for testing, verifying that [expectedIssues] were found.
      */
-    internal fun createTestDocComment(
+    internal fun createTestDocCommentAndContext(
         input: String,
         expectedIssues: String = "",
-    ): DocComment {
-        var docComment =
+        flagToEnabledStatus: Map<String, Boolean> = emptyMap(),
+        includedSurfaces: Set<String> = emptySet(),
+        flagActions: Map<String, ApiFlagAction> = emptyMap(),
+    ): Pair<DocComment, TestDocCommentContext> {
+        val text = input.trimIndent()
+        val context = createDocContext(text, flagToEnabledStatus, includedSurfaces, flagActions)
+        val docComment =
             DocCommentParser.parseText(
                 context,
-                input.trimIndent(),
-                reporter,
+                text,
+                context.reporter,
             )
 
         // Parse all the descriptions
         docComment.description
         docComment.blockTagSections.forEach { it.description }
 
-        reporter.assertJavadocParserIssues(expectedIssues)
-        return docComment
+        assertJavadocParserIssues(expectedIssues)
+        return docComment to context
     }
 
     /**
@@ -65,63 +112,63 @@ abstract class BaseDocCommentTest {
         expectedPrintOutput: String,
         message: String? = null,
     ) {
-        var actualPrintOutput = docComment.asJavadocCommentString().trim()
+        val actualPrintOutput = docComment.asJavadocCommentString().trim()
         assertEquals(expectedPrintOutput.trimIndent(), actualPrintOutput, message)
     }
 
     @Before
+    @Suppress("UNUSED_EXPRESSION")
     fun initializeTestTagTypes() {
         // Make sure that the test tag types are registered.
         TestTagTypes
     }
 }
 
-/**
- * A [DocumentationIssueReporter] that collates any issues reported and returns them from
- * [toString].
- */
-internal class CollatingDocumentationIssueReporter : DocumentationIssueReporter {
-    private val list = mutableListOf<Report>()
-
-    private data class Report(
-        val line: Int,
-        val charPosition: Int,
-        val issue: Issue,
-        val message: String,
-    )
-
-    override fun report(issue: Issue, message: String, lineOffset: Int, charOffset: Int) {
-        list.add(Report(lineOffset + 1, charOffset + 1, issue, message))
-    }
-
-    override fun toString(): String {
-        list.sortWith(reportComparator)
-        return list.joinToString("\n") { report ->
-            "${report.line}:${report.charPosition}: ${report.message} [${report.issue.name}]"
-        }
-    }
-
-    /** Verify that the reported issues matches [expectedIssues]. */
-    fun assertJavadocParserIssues(expectedIssues: String) {
-        assertEquals(expectedIssues.trimIndent(), toString(), message = "javadoc parser issues")
-    }
-
-    companion object {
-        private val reportComparator =
-            compareBy<Report>(
-                { it.line },
-                { it.charPosition },
-                { it.issue?.name },
-                { it.message },
-            )
+/** A [DocumentationIssueReporter] that delegates any issues reported to [reporter]. */
+internal class TestDocumentationIssueReporter(
+    private val reporter: Reporter,
+    private val lineMap: LineMap,
+) : DocumentationIssueReporter {
+    override fun report(issue: Issue, message: String, charOffset: Int) {
+        val lineNumber = lineMap.lineNumber(charOffset)
+        val charPosition = lineMap.characterPosition(charOffset)
+        val reportable: Reportable? = null
+        val fileLocation = FileLocation.createLocation(Path.of(""), lineNumber, charPosition)
+        reporter.report(issue, reportable, message, fileLocation)
     }
 }
 
 /** A test [DocCommentContext] that provides basic implementations. */
-internal class TestDocCommentContext(reporter: DocumentationIssueReporter) : DocCommentContext {
+internal class TestDocCommentContext(
+    val reporter: DocumentationIssueReporter,
 
-    /** A map from flage name to enabled status. */
-    var flags: Map<String, Boolean> = emptyMap()
+    /** A map from flag name to enabled status. */
+    val flagToEnabledStatus: Map<String, Boolean> = emptyMap(),
+
+    /** The set of surface names included in the current API surface. */
+    val includedSurfaces: Set<String> = emptySet(),
+
+    /** Optional map from flag name to [ApiFlagAction]. */
+    val flagActions: Map<String, ApiFlagAction> = emptyMap(),
+
+    /** Heading level offset for JEP 467 Markdown headings (1 for class/package, 3 for members). */
+    override val headingLevelOffset: Int = 1,
+
+    /** Optional map from qualified reference name to [ReferenceCheckResult.Invalid]. */
+    val invalidReferences: Map<String, ReferenceCheckResult.Invalid> = emptyMap(),
+) : DocCommentContext {
+
+    /**
+     * Pairs of `(qualifiedReferenceName, conditionFlagState)` observed by [checkReference] in call
+     * order.
+     */
+    val checkedReferences = mutableListOf<Pair<String, FlagState>>()
+
+    /** Mutable `@deprecated` section [FlagState] for testing lazy evaluation. */
+    var deprecatedFlagState: FlagState = FlagState.NONE
+
+    override val deprecatedSectionFlagState: FlagState
+        get() = deprecatedFlagState
 
     /** Qualify [sourceReference], if needed. */
     private fun qualifySourceReference(sourceReference: String): String =
@@ -138,10 +185,24 @@ internal class TestDocCommentContext(reporter: DocumentationIssueReporter) : Doc
                     on { constantValue } doReturn Value.createLiteralValue(null, sourceReference)
                 }
             }
-            NameClassification.TYPE,
+            NameClassification.TYPE -> {
+                val qualifiedName = qualifySourceReference(sourceReference)
+                val throwableSuperType =
+                    mock<ClassTypeItem>(stubOnly = true) {
+                        on { this.qualifiedName } doReturn JAVA_LANG_THROWABLE
+                    }
+                mock<ClassItem>(stubOnly = true) {
+                    on { this.qualifiedName } doReturn qualifiedName
+                    on { isClass } doReturn true
+                    on { superClassType } doReturn throwableSuperType
+                }
+            }
+            NameClassification.CLASS,
             NameClassification.AMBIGUOUS -> {
                 val qualifiedName = qualifySourceReference(sourceReference)
-                mock<ClassItem>(stubOnly = true) { on { qualifiedName() } doReturn qualifiedName }
+                mock<ClassItem>(stubOnly = true) {
+                    on { this.qualifiedName } doReturn qualifiedName
+                }
             }
             else ->
                 error(
@@ -149,8 +210,34 @@ internal class TestDocCommentContext(reporter: DocumentationIssueReporter) : Doc
                 )
         }
 
+    /**
+     * Implements [DocCommentContext.checkReference], recording each call in [checkedReferences].
+     */
+    override fun checkReference(
+        referencedItem: SelectableItem,
+        reporter: LocationSpecificReporter,
+        conditionFlagState: FlagState,
+        isDirectClassReference: Boolean,
+    ): ReferenceCheckResult {
+        val name = (referencedItem as? ClassItem)?.qualifiedName ?: referencedItem.toString()
+        checkedReferences += name to conditionFlagState
+        return invalidReferences[name] ?: ReferenceCheckResult.Valid
+    }
+
     /** Implements [ExprContext.isFlagEnabled]. */
-    override fun isFlagEnabled(flagName: String) = flags[flagName] ?: false
+    override fun isFlagEnabled(flagName: String) =
+        flagActions[flagName]?.let { !it.revert } ?: flagToEnabledStatus[flagName] ?: false
+
+    /** Implements [ExprContext.includesSurface]. */
+    override fun includesSurface(surfaceName: String) = surfaceName in includedSurfaces
+
+    /** Implements [ExprContext.additionFlagState]. */
+    override fun additionFlagState(flagName: String): FlagState {
+        val action =
+            flagActions[flagName]
+                ?: if (isFlagEnabled(flagName)) ApiFlagAction.KEEP else ApiFlagAction.REVERT
+        return FlagState.additionFlag(flagName, action)
+    }
 
     override fun ordinalInParamsList(name: String) = 0
 

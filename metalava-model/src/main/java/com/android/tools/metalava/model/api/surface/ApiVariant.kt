@@ -40,6 +40,27 @@ class ApiVariant(
      */
     internal val bitMask: Int = 1 shl allVariants.size.also { allVariants.add(this) }
 
+    /**
+     * Compute a bitmask representing the reference API for this [ApiVariant].
+     *
+     * For a [ApiVariantType.CORE] variant, the reference API includes the core variants of
+     * [surface] and all surfaces it extends/includes.
+     *
+     * For a non-core variant ([ApiVariantType.REMOVED] or [ApiVariantType.DOC_ONLY]), the reference
+     * API includes both the core variants and the matching [type] variants of [surface] and all
+     * surfaces it extends/includes.
+     */
+    internal fun referenceMask(): Int {
+        var mask = 0
+        for (includedSurface in surface.includedSurfaces) {
+            mask = mask or includedSurface.variantFor(ApiVariantType.CORE).bitMask
+            if (type != ApiVariantType.CORE) {
+                mask = mask or includedSurface.variantFor(type).bitMask
+            }
+        }
+        return mask
+    }
+
     override fun toString(): String {
         return "${surface.name}(${type.name})"
     }
@@ -176,10 +197,16 @@ value class ApiVariantSet(internal val bits: Int) {
         val EMPTY = ApiVariantSet(0)
 
         /**
+         * An [ApiVariantSet] that includes all possible [ApiVariantType.REMOVED] variants that
+         * could fit in an [Int].
+         */
+        val ALL_REMOVED = ApiVariantSet(createAllVariantSet(ApiVariantType.REMOVED))
+
+        /**
          * A mask that includes all possible variants that are not [ApiVariantType.REMOVED] that
          * could fit in an [Int].
          */
-        private val allNotRemovedMask = createAllVariantSet(ApiVariantType.REMOVED).inv()
+        private val allNotRemovedMask = ALL_REMOVED.bits.inv()
 
         /**
          * Create an [ApiVariantSet.bits] value that contains all possible [ApiVariant]s of type

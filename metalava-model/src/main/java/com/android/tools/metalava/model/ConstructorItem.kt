@@ -16,13 +16,16 @@
 
 package com.android.tools.metalava.model
 
-interface ConstructorItem : CallableItem {
+import com.android.tools.metalava.api.model.ApiConstructor
+
+interface ConstructorItem : CallableItem, ApiConstructor {
 
     /** Override to specialize return type. */
-    override fun returnType(): ClassTypeItem
+    override val returnType: ClassTypeItem
 
     /** Override to specialize return type. */
-    override fun type() = returnType()
+    override val type: ClassTypeItem
+        get() = returnType
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -30,10 +33,11 @@ interface ConstructorItem : CallableItem {
 
     @Deprecated(
         message =
-            "There is no point in calling this method on ConstructorItem as it always returns true",
+            "There is no point in accessing this property on ConstructorItem as it always returns true",
         ReplaceWith("")
     )
-    override fun isConstructor(): Boolean = true
+    override val isConstructor: Boolean
+        get() = true
 
     /** Returns the internal name of the class, as seen in bytecode */
     override fun internalName(): String = "<init>"
@@ -42,7 +46,7 @@ interface ConstructorItem : CallableItem {
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = containingClass().findCorrespondingItemIn(codebase)?.findConstructor(this)
+    ) = containingClass.findCorrespondingItemIn(codebase)?.findConstructor(this)
 
     /**
      * True if this is the primary constructor in Kotlin, or the canonical constructor of a Java
@@ -52,7 +56,7 @@ interface ConstructorItem : CallableItem {
 
     /** True if this is the canonical constructor of a Java record class. */
     val isCanonicalRecordComponentConstructor: Boolean
-        get() = isPrimary && containingClass().classKind == ClassKind.RECORD
+        get() = isPrimary && containingClass.classKind == ClassKind.RECORD
 
     override val isRecordComponentRelated: Boolean
         get() = isCanonicalRecordComponentConstructor
@@ -64,5 +68,6 @@ interface ConstructorItem : CallableItem {
      * True if this is a [ConstructorItem] that was created implicitly by the compiler and so does
      * not have any corresponding source code.
      */
-    fun isImplicitConstructor(): Boolean = false
+    val isImplicitConstructor: Boolean
+        get() = false
 }

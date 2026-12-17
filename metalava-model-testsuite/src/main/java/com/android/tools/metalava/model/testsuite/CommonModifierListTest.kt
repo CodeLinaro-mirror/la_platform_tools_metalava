@@ -136,6 +136,186 @@ class CommonModifierListTest : BaseModelTest() {
     }
 
     @Test
+    fun `test equivalentTo() with implied final and deprecated on method`() {
+        runCodebaseTest(
+            inputSet(
+                signature(
+                    """
+                        // Signature format: 2.0
+                        package test.pkg {
+                          public class Base {
+                            method public void foo();
+                          }
+                          @Deprecated public final class DeprecatedFinalSub extends test.pkg.Base {
+                            method @Deprecated public final void foo();
+                          }
+                          @Deprecated public class DeprecatedOuter {
+                          }
+                          public final class DeprecatedOuter.ImplicitlyDeprecatedFinalSub extends test.pkg.Base {
+                            method @Deprecated public final void foo();
+                          }
+                          @Deprecated public class DeprecatedSub extends test.pkg.Base {
+                            method @Deprecated public void foo();
+                          }
+                          public final class FinalSub extends test.pkg.Base {
+                            method public final void foo();
+                          }
+                        }
+                    """
+                ),
+            ),
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Base {
+                            public void foo() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public final class FinalSub extends Base {
+                            @Override
+                            public final void foo() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @Deprecated
+                        public class DeprecatedSub extends Base {
+                            @Deprecated
+                            @Override
+                            public void foo() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @Deprecated
+                        public final class DeprecatedFinalSub extends Base {
+                            @Deprecated
+                            @Override
+                            public final void foo() {}
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        @Deprecated
+                        public class DeprecatedOuter {
+                            public final class ImplicitlyDeprecatedFinalSub extends Base {
+                                @Deprecated
+                                @Override
+                                public final void foo() {}
+                            }
+                        }
+                    """
+                ),
+            ),
+        ) {
+            val baseFoo = codebase.assertClass("test.pkg.Base").assertMethod("foo", emptyList())
+            val finalSubFoo =
+                codebase.assertClass("test.pkg.FinalSub").assertMethod("foo", emptyList())
+            val deprecatedSubFoo =
+                codebase.assertClass("test.pkg.DeprecatedSub").assertMethod("foo", emptyList())
+            val deprecatedFinalSub = codebase.assertClass("test.pkg.DeprecatedFinalSub")
+            val deprecatedFinalSubFoo = deprecatedFinalSub.assertMethod("foo", emptyList())
+            val implicitlyDeprecatedFinalSubFoo =
+                codebase
+                    .assertClass("test.pkg.DeprecatedOuter.ImplicitlyDeprecatedFinalSub")
+                    .assertMethod("foo", emptyList())
+
+            val plainPublic = createImmutableModifiers(VisibilityLevel.PUBLIC)
+            val finalPublic =
+                createMutableModifiers(VisibilityLevel.PUBLIC)
+                    .apply { setFinal(true) }
+                    .toImmutable()
+            val deprecatedPublic =
+                createMutableModifiers(VisibilityLevel.PUBLIC)
+                    .apply { setDeprecated(true) }
+                    .toImmutable()
+            val deprecatedFinalPublic =
+                createMutableModifiers(VisibilityLevel.PUBLIC)
+                    .apply {
+                        setFinal(true)
+                        setDeprecated(true)
+                    }
+                    .toImmutable()
+            val deprecatedFinalSyncPublic =
+                createMutableModifiers(VisibilityLevel.PUBLIC)
+                    .apply {
+                        setFinal(true)
+                        setDeprecated(true)
+                        setSynchronized(true)
+                    }
+                    .toImmutable()
+            val deprecatedFinalProtected =
+                createMutableModifiers(VisibilityLevel.PROTECTED)
+                    .apply {
+                        setFinal(true)
+                        setDeprecated(true)
+                    }
+                    .toImmutable()
+
+            // Single implied flags are equivalent to plainPublic only when implied by the class.
+            assertTrue(finalPublic.equivalentTo(finalSubFoo, plainPublic))
+            assertFalse(deprecatedPublic.equivalentTo(finalSubFoo, plainPublic))
+            assertFalse(deprecatedFinalPublic.equivalentTo(finalSubFoo, plainPublic))
+
+            assertTrue(deprecatedPublic.equivalentTo(deprecatedSubFoo, plainPublic))
+            assertFalse(finalPublic.equivalentTo(deprecatedSubFoo, plainPublic))
+            assertFalse(deprecatedFinalPublic.equivalentTo(deprecatedSubFoo, plainPublic))
+
+            // Neither implied on a plain class or with null / non-method owner.
+            assertFalse(finalPublic.equivalentTo(baseFoo, plainPublic))
+            assertFalse(deprecatedPublic.equivalentTo(baseFoo, plainPublic))
+            assertFalse(deprecatedFinalPublic.equivalentTo(baseFoo, plainPublic))
+            assertFalse(deprecatedFinalPublic.equivalentTo(owner = null, plainPublic))
+            assertFalse(deprecatedFinalPublic.equivalentTo(deprecatedFinalSub, plainPublic))
+
+            // Asymmetry: implied flags only match when set on `this`, not on `other`.
+            assertFalse(plainPublic.equivalentTo(deprecatedFinalSubFoo, finalPublic))
+            assertFalse(plainPublic.equivalentTo(deprecatedFinalSubFoo, deprecatedPublic))
+            assertFalse(plainPublic.equivalentTo(deprecatedFinalSubFoo, deprecatedFinalPublic))
+            assertFalse(finalPublic.equivalentTo(deprecatedFinalSubFoo, deprecatedPublic))
+            assertFalse(deprecatedPublic.equivalentTo(deprecatedFinalSubFoo, finalPublic))
+
+            // An additional significant difference (visibility) prevents equivalence.
+            assertFalse(deprecatedFinalProtected.equivalentTo(deprecatedFinalSubFoo, plainPublic))
+
+            // Single implied flags on a @Deprecated final class.
+            assertTrue(finalPublic.equivalentTo(deprecatedFinalSubFoo, plainPublic))
+            assertTrue(deprecatedPublic.equivalentTo(deprecatedFinalSubFoo, plainPublic))
+
+            // Combined final + @Deprecated implied by containing class (direct and via enclosing
+            // deprecated class), with and without insignificant modifiers.
+            assertTrue(deprecatedFinalPublic.equivalentTo(deprecatedFinalSubFoo, plainPublic))
+            assertTrue(
+                deprecatedFinalPublic.equivalentTo(implicitlyDeprecatedFinalSubFoo, plainPublic)
+            )
+            assertTrue(deprecatedFinalSyncPublic.equivalentTo(deprecatedFinalSubFoo, plainPublic))
+
+            if (inputFormat == InputFormat.SIGNATURE) {
+                // Verify parsed signature models retain both modifiers on the method itself.
+                assertTrue(deprecatedFinalSubFoo.modifiers.isFinal)
+                assertTrue(deprecatedFinalSubFoo.modifiers.isDeprecated)
+                assertTrue(
+                    deprecatedFinalSubFoo.modifiers.equivalentTo(
+                        deprecatedFinalSubFoo,
+                        baseFoo.modifiers,
+                    )
+                )
+            }
+        }
+    }
+
+    @Test
     fun `test makeEquivalentTo for significant modifier`() {
         fun runTest(base: Boolean, other: Boolean) {
             val baseModifiers = createMutableModifiers(VisibilityLevel.PUBLIC)
@@ -147,7 +327,7 @@ class CommonModifierListTest : BaseModelTest() {
             assertTrue(baseModifiers.equivalentTo(owner = null, otherModifiers))
             // Final is significant to equivalence, so after makeEquivalentTo the value should be
             // switched to the value from other.
-            assertEquals(baseModifiers.isFinal(), other)
+            assertEquals(baseModifiers.isFinal, other)
         }
 
         runTest(base = true, other = true)
@@ -168,7 +348,7 @@ class CommonModifierListTest : BaseModelTest() {
             // be unchanged from the original base.
             baseModifiers.makeEquivalentTo(otherModifiers.toImmutable())
             assertTrue(baseModifiers.equivalentTo(owner = null, otherModifiers))
-            assertEquals(baseModifiers.isActual(), base)
+            assertEquals(baseModifiers.isActual, base)
         }
 
         runTest(base = true, other = true)
@@ -186,6 +366,6 @@ class CommonModifierListTest : BaseModelTest() {
         assertTrue(baseModifiers.equivalentTo(owner = null, otherModifiers))
         // Visibility is significant to equivalence, so after makeEquivalentTo the value should be
         // changed to the visibility from other.
-        assertEquals(baseModifiers.getVisibilityLevel(), VisibilityLevel.PROTECTED)
+        assertEquals(baseModifiers.visibilityLevel, VisibilityLevel.PROTECTED)
     }
 }

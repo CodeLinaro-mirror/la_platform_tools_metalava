@@ -79,11 +79,11 @@ CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
 
 # --------------------- start of metalava changes ------------------------
 if [ $darwin == "true" ]; then
-    plat="darwin"
+    plat="darwin-arm64"
 else
-    plat="linux"
+    plat="linux-x86"
 fi
-export JAVA_HOME="$APP_HOME/../../prebuilts/jdk/jdk21/$plat-x86"
+export JAVA_HOME="$APP_HOME/../../prebuilts/jdk/jdk25/$plat"
 # --------------------- end of metalava changes ------------------------
 
 # Determine the Java command to use to start the JVM.

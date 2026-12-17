@@ -19,6 +19,8 @@ package com.android.tools.metalava.model.testsuite.documentation
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.doc.DocContent
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.snapshot.CodebaseSnapshotTaker
+import com.android.tools.metalava.model.snapshot.NonFilteringDelegatingVisitor
 import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
@@ -79,7 +81,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "/** Doc */", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(
                 expectedOutput = "/** Method Doc */",
                 message = "method"
@@ -142,7 +144,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "/** Doc */", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(
                 expectedOutput = "/** Method Doc */",
                 message = "method"
@@ -182,7 +184,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(expectedOutput = "", message = "method")
         }
     }
@@ -219,7 +221,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "/** Doc */", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(
                 expectedOutput = "/** Method Doc */",
                 message = "method"
@@ -266,7 +268,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = "", message = "class")
 
-            val testMethod = testClass.methods().last()
+            val testMethod = testClass.methods.last()
             testMethod.assertPrintedDocumentation(expectedOutput = "", message = "method")
         }
     }
@@ -654,7 +656,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     """,
             )
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -814,7 +816,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     """,
             )
 
-            val testField = testClass.fields().single()
+            val testField = testClass.fields.single()
             testField.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -827,7 +829,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     """,
             )
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -925,7 +927,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                     """,
             )
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput =
                     """
@@ -1032,7 +1034,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             val documentation = testMethod.requiredDocumentation
 
             assertDocContentToString(
@@ -1133,7 +1135,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             val methodDocumentation = testMethod.requiredDocumentation
 
             testMethod.assertPrintedDocumentation(expectedOutput = "", message = "before mutation")
@@ -1290,7 +1292,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             val documentation = testMethod.requiredDocumentation
 
             testMethod.assertPrintedDocumentation(
@@ -1331,7 +1333,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             val documentation = testMethod.requiredDocumentation
 
             testMethod.assertPrintedDocumentation(
@@ -1607,9 +1609,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                 """
                     package test.pkg;
 
-                    import android.annotation.SuppressLint;
-
-                    @SuppressLint("UnflaggedApi")
+                    @SuppressWarnings("UnflaggedApi")
                     /** Some comment. */
                     public class Test {}
                 """
@@ -1632,9 +1632,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
                 """
                     package test.pkg;
 
-                    import android.annotation.SuppressLint;
-
-                    @SuppressLint("UnflaggedApi")
+                    @SuppressWarnings("UnflaggedApi")
                     // Inline comment
                     /** Some comment. */
                     /* Block comment. */
@@ -1695,7 +1693,7 @@ class CommonItemDocumentationTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val testMethod = testClass.methods().single()
+            val testMethod = testClass.methods.single()
             testMethod.assertPrintedDocumentation(
                 expectedOutput = "",
             )
@@ -1764,12 +1762,12 @@ class CommonItemDocumentationTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val fields = testClass.fields()
+            val fields = testClass.fields
             val writer = StringWriter()
             PrintWriter(writer).use { out ->
                 for (field in fields) {
                     field.documentation?.print(out)
-                    out.println("Field ${field.name()}:")
+                    out.println("Field ${field.name}:")
                     out.println()
                 }
             }
@@ -1799,6 +1797,171 @@ class CommonItemDocumentationTest : BaseModelTest() {
                 """
                     .trimIndent(),
                 writer.toString().trim()
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test documenting multiple variable declaration with multiple comments`() {
+        runSourceCodebaseTest(
+            java(
+                """
+                    package test.pkg;
+
+                    public class Test {
+                        /** Ignored earlier doc. */
+                        /** Closest doc. */
+                        public static final int A1 = 1, A2 = 2;
+
+                        // Preceding line comment.
+                        /** Doc after line comment. */
+                        public static final int B1 = 1, B2 = 2;
+
+                        /** Traditional doc. */
+                        /// Shadowing triple-slash comment.
+                        public static final int C1 = 1, C2 = 2;
+
+                        /// Preceding triple-slash comment.
+                        /** Traditional doc wins. */
+                        public static final int D1 = 1, D2 = 2;
+                    }
+                """
+            ),
+        ) {
+            val testClass = codebase.assertClass("test.pkg.Test")
+            testClass
+                .assertField("A1")
+                .assertPrintedDocumentation(expectedOutput = "/** Closest doc. */")
+            testClass
+                .assertField("A2")
+                .assertPrintedDocumentation(expectedOutput = "/** Closest doc. */")
+            testClass
+                .assertField("B1")
+                .assertPrintedDocumentation(expectedOutput = "/** Doc after line comment. */")
+            testClass
+                .assertField("B2")
+                .assertPrintedDocumentation(expectedOutput = "/** Doc after line comment. */")
+            testClass.assertField("C1").assertPrintedDocumentation(expectedOutput = "")
+            testClass.assertField("C2").assertPrintedDocumentation(expectedOutput = "")
+            testClass
+                .assertField("D1")
+                .assertPrintedDocumentation(expectedOutput = "/** Traditional doc wins. */")
+            testClass
+                .assertField("D2")
+                .assertPrintedDocumentation(expectedOutput = "/** Traditional doc wins. */")
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test mutating duplicated ItemDocumentation`() {
+        runSourceCodebaseTest(
+            java(
+                """
+                    package test.pkg;
+
+                    public class Base {
+                        /** Summary line. */
+                        public void method() {}
+                    }
+
+                    public class Sub extends Base {}
+                """
+            ),
+        ) {
+            val baseClass = codebase.assertClass("test.pkg.Base")
+            val baseMethod = baseClass.assertMethod("method", emptyList())
+            val subClass = codebase.assertClass("test.pkg.Sub")
+
+            val duplicatedMethod = baseMethod.duplicate(subClass)
+
+            duplicatedMethod.requiredDocumentation.mainDescriptionOwner.append(
+                "Appended to duplicate."
+            )
+            duplicatedMethod.requiredDocumentation.addUniqueBlockTagSectionWithSimpleText(
+                "unique",
+                "1"
+            )
+
+            duplicatedMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * Summary line.
+                         * <br>
+                         * Appended to duplicate.
+                         * @unique 1
+                         */
+                    """,
+                message = "duplicated method",
+            )
+
+            baseMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /** Summary line. */
+                    """,
+                message = "base method",
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test mutating snapshotted ItemDocumentation`() {
+        runSourceCodebaseTest(
+            java(
+                """
+                    package test.pkg;
+
+                    public class Test {
+                        /** Summary line. */
+                        public void method() {}
+                    }
+                """
+            ),
+        ) {
+            val originalMethod =
+                codebase.assertClass("test.pkg.Test").assertMethod("method", emptyList())
+
+            val snapshotCodebase =
+                CodebaseSnapshotTaker.takeSnapshot(
+                    codebase,
+                    definitionVisitorFactory = ::NonFilteringDelegatingVisitor,
+                    referenceVisitorFactory = ::NonFilteringDelegatingVisitor,
+                    includeDocumentation = true,
+                )
+            val snapshotMethod =
+                snapshotCodebase.assertClass("test.pkg.Test").assertMethod("method", emptyList())
+
+            snapshotMethod.requiredDocumentation.mainDescriptionOwner.append(
+                "Appended to snapshot."
+            )
+            snapshotMethod.requiredDocumentation.addUniqueBlockTagSectionWithSimpleText(
+                "unique",
+                "1"
+            )
+
+            snapshotMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /**
+                         * Summary line.
+                         * <br>
+                         * Appended to snapshot.
+                         * @unique 1
+                         */
+                    """,
+                message = "snapshot method",
+            )
+
+            originalMethod.assertPrintedDocumentation(
+                expectedOutput =
+                    """
+                        /** Summary line. */
+                    """,
+                message = "original method",
             )
         }
     }

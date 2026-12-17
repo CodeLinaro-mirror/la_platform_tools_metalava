@@ -16,7 +16,9 @@
 
 package com.android.tools.metalava.model.text
 
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.StripJavaLangPrefix
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.KOTLIN_NAME_TYPE_ORDER
@@ -27,10 +29,18 @@ import com.android.tools.metalava.model.text.CustomizableProperty.Companion.OVER
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.STRIP_JAVA_LANG_PREFIX
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.STYLE
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.SURFACE
+import java.io.FilterReader
 import java.io.LineNumberReader
 import java.io.StringReader
+import java.net.URLClassLoader
 import java.nio.file.Path
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -38,7 +48,6 @@ import org.junit.Test
 val DEFAULTABLE_PROPERTY_NAMES =
     listOf(
         "add-additional-overrides",
-        "flagged-api-inheritance",
         "java-record-classes",
         "java-sealed-classes",
         "normalize-abstract-modifier",
@@ -116,6 +125,50 @@ class FileFormatTest {
             expectedFormat = FileFormat.V2,
             expectedNextLine = "",
         )
+    }
+
+    @Test
+    fun `Check format parsing handles short reads from chunked reader`() {
+        fun chunkedReader(
+            text: String,
+            maxCharsPerRead: Int,
+            onRead: () -> Unit = {},
+        ): LineNumberReader =
+            object :
+                LineNumberReader(
+                    object : FilterReader(StringReader(text)) {
+                        override fun read(cbuf: CharArray, off: Int, len: Int): Int =
+                            super.read(cbuf, off, minOf(len, maxCharsPerRead))
+
+                        // Prevent BufferedReader.read(char[], int, int) from draining internally
+                        // so FileFormat.parseHeader actually receives short reads.
+                        override fun ready(): Boolean = false
+                    }
+                ) {
+                override fun read(cbuf: CharArray, off: Int, len: Int): Int {
+                    onRead()
+                    return super.read(cbuf, off, len)
+                }
+            }
+
+        var v2Reads = 0
+        val v2Reader =
+            chunkedReader("// Signature format: 2.0\npackage test.pkg {\n", 2) { v2Reads++ }
+        assertEquals(FileFormat.V2, FileFormat.parseHeader(Path.of("api.txt"), v2Reader))
+        assertEquals("package test.pkg {", v2Reader.readLine())
+        assertEquals(true, v2Reads > 1)
+
+        var legacyReads = 0
+        val legacyReader = chunkedReader("package p {\n", 1) { legacyReads++ }
+        assertEquals(
+            FileFormat.V2,
+            FileFormat.parseHeader(Path.of("api.txt"), legacyReader, FileFormat.V2),
+        )
+        assertEquals("package p {", legacyReader.readLine())
+        assertEquals(true, legacyReads > 1)
+
+        val emptyReader = chunkedReader("", 1)
+        assertNull(FileFormat.parseHeader(Path.of("api.txt"), emptyReader))
     }
 
     @Test
@@ -823,8 +876,7 @@ class FileFormatTest {
 
         assertEquals(
             """
-                add-additional-overrides=no
-                flagged-api-inheritance=none
+                add-additional-overrides=minimal
                 include-default-parameter-values=no
                 include-type-use-annotations=no
                 java-record-classes=no
@@ -840,6 +892,399 @@ class FileFormatTest {
             """
                 .trimIndent(),
             properties.trim()
+        )
+    }
+
+    @Test
+    fun `Check Version defaults match companion constants and concurrent header parsing`() {
+        assertSame(FileFormat.V2, FileFormat.Version.V2.defaults)
+        assertSame(FileFormat.V4, FileFormat.Version.V4.defaults)
+        assertSame(FileFormat.V5, FileFormat.Version.V5.defaults)
+        assertSame(FileFormat.V6, FileFormat.Version.V6.defaults)
+
+        val headers =
+            listOf(
+                "// Signature format: 2.0\n" to FileFormat.V2,
+                "// Signature format: 4.0\n" to FileFormat.V4,
+                "// Signature format: 5.0\n" to FileFormat.V5,
+                "// Signature format: 6.0\n" to FileFormat.V6,
+                "// Signature format: 5.0\n// - style=java\n" to
+                    FileFormat.parseSpecifier("5.0:style=java"),
+                "// Signature format: 5.0\n// - style=kotlin\n" to
+                    FileFormat.parseSpecifier("5.0:style=kotlin"),
+            )
+
+        val threadCount = 16
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            val barrier = CyclicBarrier(threadCount)
+            val futures =
+                (0 until threadCount).map { threadIndex ->
+                    executor.submit {
+                        barrier.await(10, TimeUnit.SECONDS)
+                        repeat(100) { iteration ->
+                            val (headerText, expected) =
+                                headers[(threadIndex + iteration) % headers.size]
+                            val parsed =
+                                FileFormat.parseHeader(
+                                    Path.of("api.txt"),
+                                    LineNumberReader(StringReader(headerText)),
+                                )
+                            assertEquals(expected, parsed)
+                            for (version in FileFormat.Version.entries) {
+                                assertEquals(version, version.defaults.version)
+                            }
+                            assertEquals(
+                                false,
+                                FileFormat.NamedStyle.JAVA.propertyMap[KOTLIN_STYLE_NULLS],
+                            )
+                            assertEquals(
+                                true,
+                                FileFormat.NamedStyle.KOTLIN.propertyMap[KOTLIN_STYLE_NULLS],
+                            )
+                        }
+                    }
+                }
+            for (future in futures) {
+                future.get(30, TimeUnit.SECONDS)
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    /**
+     * Parallel-capable child-first [URLClassLoader] that reloads [FileFormat] and its property
+     * types in isolation so each iteration starts with uninitialized `<clinit>` and cold lazy
+     * [FileFormat.NamedStyle.propertyMap] delegates.
+     */
+    private class ChildFirstFileFormatClassLoader :
+        URLClassLoader(
+            arrayOf(FileFormat::class.java.protectionDomain.codeSource.location),
+            FileFormat::class.java.classLoader,
+        ) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            if (shouldLoadLocally(name)) {
+                synchronized(getClassLoadingLock(name)) {
+                    var loaded = findLoadedClass(name)
+                    if (loaded == null) {
+                        loaded = findClass(name)
+                    }
+                    if (resolve) {
+                        resolveClass(loaded)
+                    }
+                    return loaded
+                }
+            }
+            return super.loadClass(name, resolve)
+        }
+
+        companion object {
+            init {
+                registerAsParallelCapable()
+            }
+
+            /** Returns `true` for [FileFormat] and its property classes to load locally. */
+            private fun shouldLoadLocally(name: String): Boolean =
+                name.startsWith("com.android.tools.metalava.model.text.FileFormat") ||
+                    name.startsWith("com.android.tools.metalava.model.text.CustomizableProperty") ||
+                    name.startsWith("com.android.tools.metalava.model.text.BasePropertyMap") ||
+                    name.startsWith("com.android.tools.metalava.model.text.PropertyMap") ||
+                    name.startsWith("com.android.tools.metalava.model.text.MutablePropertyMap")
+        }
+    }
+
+    @Test
+    fun `Check concurrent cold class initialization of FileFormat, Version, and NamedStyle`() {
+        val threadCount = 6
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            repeat(20) {
+                ChildFirstFileFormatClassLoader().use { loader ->
+                    val barrier = CyclicBarrier(threadCount)
+                    val fileFormatFuture =
+                        executor.submit<Any> {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            val fileFormatClass =
+                                Class.forName(
+                                    "com.android.tools.metalava.model.text.FileFormat",
+                                    true,
+                                    loader,
+                                )
+                            val companion = fileFormatClass.getField("Companion").get(null)
+                            companion.javaClass.getMethod("getV6").invoke(companion)
+                        }
+                    val versionFuture =
+                        executor.submit<List<Any>> {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            val versionClass =
+                                Class.forName(
+                                    "com.android.tools.metalava.model.text.FileFormat\$Version",
+                                    true,
+                                    loader,
+                                )
+                            val getDefaults = versionClass.getMethod("getDefaults")
+                            versionClass.enumConstants.map { getDefaults.invoke(it) }
+                        }
+                    val overridableDefaultsFutures =
+                        (0 until 2).map {
+                            executor.submit<List<Any>> {
+                                barrier.await(10, TimeUnit.SECONDS)
+                                val versionClass =
+                                    Class.forName(
+                                        "com.android.tools.metalava.model.text.FileFormat\$Version",
+                                        true,
+                                        loader,
+                                    )
+                                val getOverridableDefaults =
+                                    versionClass.getMethod("getOverridableDefaults")
+                                versionClass.enumConstants.map { getOverridableDefaults.invoke(it) }
+                            }
+                        }
+                    val styleFutures =
+                        (0 until 2).map { index ->
+                            executor.submit<Pair<Any, Any>> {
+                                barrier.await(10, TimeUnit.SECONDS)
+                                val namedStyleClass =
+                                    Class.forName(
+                                        "com.android.tools.metalava.model.text.FileFormat\$NamedStyle",
+                                        true,
+                                        loader,
+                                    )
+                                val getPropertyMap = namedStyleClass.getMethod("getPropertyMap")
+                                val constants = namedStyleClass.enumConstants
+                                val firstStyle = constants[index % constants.size]
+                                val secondStyle = constants[(index + 1) % constants.size]
+                                val firstMap = getPropertyMap.invoke(firstStyle)
+                                val secondMap = getPropertyMap.invoke(secondStyle)
+                                val isEmptyMethod = firstMap.javaClass.getMethod("isEmpty")
+                                assertFalse(isEmptyMethod.invoke(firstMap) as Boolean)
+                                assertFalse(isEmptyMethod.invoke(secondMap) as Boolean)
+                                if (index == 0) {
+                                    firstMap to secondMap
+                                } else {
+                                    secondMap to firstMap
+                                }
+                            }
+                        }
+
+                    val v6FromCompanion = fileFormatFuture.get(30, TimeUnit.SECONDS)
+                    val versionDefaults = versionFuture.get(30, TimeUnit.SECONDS)
+                    assertEquals(4, versionDefaults.size)
+                    assertSame(v6FromCompanion, versionDefaults.last())
+
+                    val overridable0 = overridableDefaultsFutures[0].get(30, TimeUnit.SECONDS)
+                    val overridable1 = overridableDefaultsFutures[1].get(30, TimeUnit.SECONDS)
+                    assertEquals(4, overridable0.size)
+                    for (i in overridable0.indices) {
+                        assertSame(overridable0[i], overridable1[i])
+                    }
+                    val isEmptyMethod = overridable0[0].javaClass.getMethod("isEmpty")
+                    assertTrue(isEmptyMethod.invoke(overridable0[0]) as Boolean)
+                    assertTrue(isEmptyMethod.invoke(overridable0[1]) as Boolean)
+                    assertTrue(isEmptyMethod.invoke(overridable0[2]) as Boolean)
+                    assertTrue(isEmptyMethod.invoke(overridable0[3]) as Boolean)
+
+                    val (javaMap0, kotlinMap0) = styleFutures[0].get(30, TimeUnit.SECONDS)
+                    val (javaMap1, kotlinMap1) = styleFutures[1].get(30, TimeUnit.SECONDS)
+                    assertSame(javaMap0, javaMap1)
+                    assertSame(kotlinMap0, kotlinMap1)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `Check header and specifier with add-additional-overrides values`() {
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 5.0
+                    // - add-additional-overrides=minimal
+
+                """,
+            specifier = "5.0:add-additional-overrides=minimal",
+            format =
+                FileFormat.V5.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.MINIMAL
+                },
+        )
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 6.0
+                    // - add-additional-overrides=minimal
+
+                """,
+            specifier = "6.0:add-additional-overrides=minimal",
+            format =
+                FileFormat.V6.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.MINIMAL
+                },
+        )
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 6.0
+                    // - add-additional-overrides=no
+
+                """,
+            specifier = "6.0:add-additional-overrides=no",
+            format =
+                FileFormat.V6.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.NO },
+        )
+    }
+
+    @Test
+    fun `Check header and specifier with v6 add-additional-overrides=yes`() {
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 6.0
+                    // - add-additional-overrides=yes
+
+                """,
+            specifier = "6.0:add-additional-overrides=yes",
+            format =
+                FileFormat.V6.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                },
+        )
+        headerAndSpecifierTest(
+            header =
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                    // - add-additional-overrides=yes
+
+                """,
+            specifier = "6.0:style=java,add-additional-overrides=yes",
+            format =
+                FileFormat.V6.buildCopy {
+                    this[STYLE] = FileFormat.NamedStyle.JAVA
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                },
+        )
+    }
+
+    @Test
+    fun `Check add-additional-overrides defaults to minimal across all versions`() {
+        // Without --format-defaults, all versions default to minimal.
+        assertEquals(AdditionalOverrides.MINIMAL, FileFormat.V2[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals(AdditionalOverrides.MINIMAL, FileFormat.V4[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals(AdditionalOverrides.MINIMAL, FileFormat.V5[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals(AdditionalOverrides.MINIMAL, FileFormat.V6[ADD_ADDITIONAL_OVERRIDES])
+        assertNull(FileFormat.V6.getAsString(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals("minimal", FileFormat.V6.getWithDefault(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals("// Signature format: 6.0\n", FileFormat.V6.header())
+        assertEquals("6.0", FileFormat.V6.specifier())
+
+        // 6.0 with style=java also defaults to minimal and omits add-additional-overrides.
+        val v6Java = FileFormat.parseSpecifier("6.0:style=java")
+        assertEquals(AdditionalOverrides.MINIMAL, v6Java[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("// Signature format: 6.0\n// - style=java\n", v6Java.header())
+
+        // --format-defaults overrides the default without emitting it in the header.
+        val yesDefaults = FileFormat.parseDefaults("add-additional-overrides=yes")
+        val v6WithYesDefault = FileFormat.V6.copy(formatDefaults = yesDefaults)
+        assertEquals(AdditionalOverrides.YES, v6WithYesDefault[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("yes", v6WithYesDefault.getWithDefault(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals("// Signature format: 6.0\n", v6WithYesDefault.header())
+        assertEquals("6.0", v6WithYesDefault.specifier())
+
+        val v6JavaWithYesDefault = v6Java.copy(formatDefaults = yesDefaults)
+        assertEquals(
+            AdditionalOverrides.YES,
+            v6JavaWithYesDefault[ADD_ADDITIONAL_OVERRIDES],
+        )
+        assertEquals(
+            "// Signature format: 6.0\n// - style=java\n",
+            v6JavaWithYesDefault.header(),
+        )
+
+        // Unrelated --format-defaults do not change the default or override fixed 6.0 properties.
+        val orderDefaults = FileFormat.parseDefaults("overloaded-method-order=source")
+        val v6WithOrderDefault = FileFormat.V6.copy(formatDefaults = orderDefaults)
+        assertEquals(AdditionalOverrides.MINIMAL, v6WithOrderDefault[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals(
+            FileFormat.OverloadedMethodOrder.SIGNATURE,
+            v6WithOrderDefault[OVERLOADED_METHOD_ORDER],
+        )
+
+        // Explicit add-additional-overrides=yes in 6.0 beats --format-defaults and is preserved.
+        val minimalDefaults = FileFormat.parseDefaults("add-additional-overrides=minimal")
+        val v6ExplicitYes =
+            FileFormat.parseSpecifier("6.0:style=java,add-additional-overrides=yes")
+                .copy(formatDefaults = minimalDefaults)
+        assertEquals(AdditionalOverrides.YES, v6ExplicitYes[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("yes", v6ExplicitYes.getAsString(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals(
+            """
+                // Signature format: 6.0
+                // - style=java
+                // - add-additional-overrides=yes
+
+            """
+                .trimIndent(),
+            v6ExplicitYes.header(),
+        )
+        assertEquals("6.0:style=java,add-additional-overrides=yes", v6ExplicitYes.specifier())
+    }
+
+    @Test
+    fun `Check Builder remove clears explicit property`() {
+        val minimalDefaults = FileFormat.parseDefaults("add-additional-overrides=minimal")
+        val v6WithExplicitYes =
+            FileFormat.V6.copy(formatDefaults = minimalDefaults).buildCopy {
+                this[STYLE] = FileFormat.NamedStyle.JAVA
+                this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+            }
+        assertEquals(AdditionalOverrides.YES, v6WithExplicitYes[ADD_ADDITIONAL_OVERRIDES])
+
+        val cleared = v6WithExplicitYes.buildCopy { remove(ADD_ADDITIONAL_OVERRIDES) }
+        assertNull(cleared.getAsString(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals(AdditionalOverrides.MINIMAL, cleared[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("// Signature format: 6.0\n// - style=java\n", cleared.header())
+
+        // Setting a property after removing it in the same builder keeps the new value.
+        val removedThenSet =
+            v6WithExplicitYes.buildCopy {
+                remove(ADD_ADDITIONAL_OVERRIDES)
+                this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.NO
+            }
+        assertEquals(AdditionalOverrides.NO, removedThenSet[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("no", removedThenSet.getAsString(ADD_ADDITIONAL_OVERRIDES))
+
+        // Removing a property after setting it in the same builder clears it.
+        val setThenRemoved =
+            FileFormat.V6.copy(formatDefaults = minimalDefaults).buildCopy {
+                this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                remove(ADD_ADDITIONAL_OVERRIDES)
+            }
+        assertNull(setThenRemoved.getAsString(ADD_ADDITIONAL_OVERRIDES))
+        assertEquals(AdditionalOverrides.MINIMAL, setThenRemoved[ADD_ADDITIONAL_OVERRIDES])
+    }
+
+    @Test
+    fun `Check parseDefaults with add-additional-overrides=minimal`() {
+        val defaults = FileFormat.parseDefaults("add-additional-overrides=minimal")
+        val format = FileFormat.V5.copy(formatDefaults = defaults)
+        assertEquals(AdditionalOverrides.MINIMAL, format[ADD_ADDITIONAL_OVERRIDES])
+        assertEquals("// Signature format: 5.0\n", format.header())
+        assertEquals("5.0", format.specifier())
+    }
+
+    @Test
+    fun `Check invalid add-additional-overrides value`() {
+        val e =
+            assertThrows(ApiParseException::class.java) {
+                FileFormat.parseSpecifier("5.0:add-additional-overrides=invalid")
+            }
+        assertEquals(
+            "unexpected value for add-additional-overrides, found 'invalid', expected one of 'no', 'yes' or 'minimal'",
+            e.message,
         )
     }
 }

@@ -23,6 +23,10 @@ import kotlin.test.assertEquals
 import org.junit.Test
 
 class BasicReporterTest {
+    private object TestIssues : IssueSet() {
+        val TEST_ERROR by issue(Severity.ERROR, summary = "Test error")
+    }
+
     @Test
     fun `Test flushes output through buffered writer`() {
         val stringWriter = StringWriter()
@@ -30,7 +34,7 @@ class BasicReporterTest {
         val bufferedWriter = BufferedWriter(stringWriter)
         val reporter = BasicReporter(bufferedWriter)
         val location = FileLocation.forFile(File("test"))
-        reporter.report(Issues.PARSE_ERROR, reportable = null, "error", location)
-        assertEquals("test: error: error [ParseError]", stringWriter.toString().trim())
+        reporter.report(TestIssues.TEST_ERROR, reportable = null, "error", location)
+        assertEquals("test: error: error [TestError]", stringWriter.toString().trim())
     }
 }

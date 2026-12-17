@@ -21,6 +21,7 @@ import com.android.tools.metalava.model.ArrayTypeItem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.ClassTypeItem
+import com.android.tools.metalava.model.LambdaTypeItem
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.PrimitiveTypeItem.Primitive
@@ -432,18 +433,17 @@ interface ValueFactory {
          * 5. Via inheritance to [ValueFactory]
          * 6. [ValueFactory] initializes [ValueFactory.Companion]
          */
-        private val specialFieldsToReplacementValue by
-            lazy(LazyThreadSafetyMode.NONE) {
-                buildMap {
-                    addFieldMappings("Double", "NaN", DoubleValue.NaN)
-                    addFieldMappings("Double", "NEGATIVE_INFINITY", DoubleValue.NEGATIVE_INFINITY)
-                    addFieldMappings("Double", "POSITIVE_INFINITY", DoubleValue.POSITIVE_INFINITY)
+        private val specialFieldsToReplacementValue by lazy {
+            buildMap {
+                addFieldMappings("Double", "NaN", DoubleValue.NaN)
+                addFieldMappings("Double", "NEGATIVE_INFINITY", DoubleValue.NEGATIVE_INFINITY)
+                addFieldMappings("Double", "POSITIVE_INFINITY", DoubleValue.POSITIVE_INFINITY)
 
-                    addFieldMappings("Float", "NaN", FloatValue.NaN)
-                    addFieldMappings("Float", "NEGATIVE_INFINITY", FloatValue.NEGATIVE_INFINITY)
-                    addFieldMappings("Float", "POSITIVE_INFINITY", FloatValue.POSITIVE_INFINITY)
-                }
+                addFieldMappings("Float", "NaN", FloatValue.NaN)
+                addFieldMappings("Float", "NEGATIVE_INFINITY", FloatValue.NEGATIVE_INFINITY)
+                addFieldMappings("Float", "POSITIVE_INFINITY", FloatValue.POSITIVE_INFINITY)
             }
+        }
 
         /**
          * Create a [PrimitiveValue] for [primitiveKind] and [primitiveValue].
@@ -622,6 +622,10 @@ interface ValueFactory {
                             "'$classType' is an invalid type for a class object value as it has type arguments"
                         )
                     }
+                }
+
+                override fun visit(lambdaType: LambdaTypeItem) {
+                    invalidType(lambdaType)
                 }
 
                 override fun visit(variableType: VariableTypeItem) {

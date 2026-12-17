@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.stub
 
+import com.android.tools.metalava.KnownApiSurface
 import com.android.tools.metalava.model.SUPPORT_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.testing.java
@@ -534,6 +535,107 @@ class StubsInterfaceTest : AbstractStubsTest() {
                     """
                     )
                 )
+        )
+    }
+
+    /**
+     * Verify that concrete methods on a hidden superclass overriding interface methods from a
+     * public ancestor are inlined only onto the first public subclass, and are not duplicated onto
+     * further subclasses of that public subclass.
+     */
+    @Test
+    fun `Does not duplicate hidden superclass interface methods onto subclass of public superclass`() {
+        check(
+            apiSurface = KnownApiSurface.PUBLIC,
+            checkCompilation = true,
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface PublicCallbacks {
+                                void onLowMemory();
+                                void onTrimMemory(int level);
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class Root implements PublicCallbacks {
+                                public Root() {}
+
+                                @Override
+                                public void onLowMemory() {}
+
+                                @Override
+                                public void onTrimMemory(int level) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            import android.annotation.Hide;
+
+                            @Hide
+                            public class HiddenMid extends Root {
+                                public HiddenMid() {}
+
+                                @Override
+                                public void onLowMemory() {}
+
+                                @Override
+                                public void onTrimMemory(int level) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            @SuppressWarnings("HiddenSuperclass")
+                            public abstract class AbstractSub extends HiddenMid {
+                                public AbstractSub() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public class ConcreteSub extends AbstractSub {
+                                public ConcreteSub() {}
+                            }
+                        """
+                    ),
+                ),
+            expectedStubFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public abstract class AbstractSub extends test.pkg.Root {
+                            public AbstractSub() { throw new RuntimeException("Stub!"); }
+                            public void onLowMemory() { throw new RuntimeException("Stub!"); }
+                            public void onTrimMemory(int level) { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            @SuppressWarnings({"unchecked", "deprecation", "all"})
+                            public class ConcreteSub extends test.pkg.AbstractSub {
+                            public ConcreteSub() { throw new RuntimeException("Stub!"); }
+                            }
+                        """
+                    ),
+                ),
         )
     }
 }

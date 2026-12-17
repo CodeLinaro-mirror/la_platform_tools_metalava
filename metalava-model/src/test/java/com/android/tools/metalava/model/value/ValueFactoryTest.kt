@@ -15,6 +15,8 @@
  */
 package com.android.tools.metalava.model.value
 
+import com.android.tools.metalava.model.AnnotationContext
+import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.testing.arrayTypeItem
 import com.android.tools.metalava.model.testing.classTypeItem
 import com.android.tools.metalava.model.testing.stringType
@@ -25,6 +27,11 @@ import com.android.tools.metalava.model.testing.value.fieldReferenceValue
 import com.android.tools.metalava.model.testing.value.literalValue
 import com.android.tools.metalava.model.testing.variableTypeItem
 import com.android.tools.metalava.model.testing.wildcardTypeItem
+import com.android.tools.metalava.model.type.TypeItemParser
+import com.android.tools.metalava.model.type.UnqualifiedClassHandler
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import org.junit.Assert.assertThrows
@@ -125,5 +132,105 @@ class ValueFactoryTest {
             "'java.util.List<java.lang.String>' is an invalid type for a class object value as it has type arguments",
             exception.message
         )
+    }
+
+    @Test
+    fun `ValueFactory and DefaultTypeItemParser handle concurrent lazy init`() {
+        val threadCount = 16
+        val executor = Executors.newFixedThreadPool(threadCount)
+        try {
+            repeat(20) {
+                val sharedTypeParser =
+                    TypeItemParser(
+                        AnnotationContext.DEFAULT_RESOLVE_NULL,
+                        UnqualifiedClassHandler.PREFIX_WITH_JAVA_LANG,
+                    )
+                val barrier = CyclicBarrier(threadCount)
+                val futures =
+                    (0 until threadCount).map {
+                        executor.submit {
+                            barrier.await(10, TimeUnit.SECONDS)
+                            repeat(10) {
+                                // Directly invoke field-reference creation so
+                                // ValueFactory.specialFieldsToReplacementValue is exercised rather
+                                // than ValueParser's knownNamedConstantValues fast path.
+                                assertEquals(
+                                    DoubleValue.NaN,
+                                    Value.createFieldReferenceValue(
+                                        ClassResolver.THROWING,
+                                        "java.lang.Double",
+                                        "NaN",
+                                    ),
+                                )
+                                assertEquals(
+                                    FloatValue.POSITIVE_INFINITY,
+                                    Value.createFieldReferenceValue(
+                                        ClassResolver.THROWING,
+                                        "java.lang.Float",
+                                        "POSITIVE_INFINITY",
+                                    ),
+                                )
+                                assertEquals(
+                                    DoubleValue.NEGATIVE_INFINITY,
+                                    Value.createFieldReferenceValueWithDeferredConstantValue(
+                                        ClassResolver.THROWING,
+                                        "java.lang.Double",
+                                        "NEGATIVE_INFINITY",
+                                        optionalTypeItem = null,
+                                    ),
+                                )
+
+                                val annotatedType =
+                                    sharedTypeParser.obtainTypeFromString(
+                                        "@test.TypeAnno java.lang.String"
+                                    )
+                                assertEquals("java.lang.String", annotatedType.toErasedTypeString())
+                                assertEquals(
+                                    listOf("test.TypeAnno"),
+                                    annotatedType.modifiers.annotations.map { it.qualifiedName },
+                                )
+                            }
+                        }
+                    }
+                for (future in futures) {
+                    future.get(30, TimeUnit.SECONDS)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `DefaultValueParser folds legacy string literal concatenations`() {
+        val parser = ValueParser.DEFAULT
+
+        val single = parser.parse(stringType(), "\"hello \" + \"world\" + \"!\"")
+        assertEquals("\"hello world!\"", single?.toValueString())
+
+        val escaped = parser.parse(stringType(), "\"line1\\n\" + \"line2\\t\\\"ok\\\"\"")
+        assertEquals(literalValue("line1\nline2\t\"ok\""), escaped)
+
+        val array =
+            parser.parse(
+                arrayTypeItem(stringType()),
+                "{\"part1 \" + \"part2\", \"solo\", \"a\" + \"b\" + \"c\"}",
+            )
+        assertEquals(arrayValueFromAny("part1 part2", "solo", "abc"), array)
+
+        val fieldConst =
+            parser.providerFor(stringType(), "\"foo\" + \"bar\"", ValueUseSite.FIELD).value
+        assertEquals(literalValue("foobar"), fieldConst)
+
+        // Malformed concatenations must still fail fast.
+        assertThrows(ValueProviderException::class.java) {
+            parser.parse(stringType(), "\"hello\" + 42")
+        }
+        assertThrows(ValueProviderException::class.java) {
+            parser.parse(stringType(), "\"hello\" +")
+        }
+        assertThrows(ValueProviderException::class.java) {
+            parser.providerFor(stringType(), "\"hello\" + 42", ValueUseSite.FIELD).value
+        }
     }
 }

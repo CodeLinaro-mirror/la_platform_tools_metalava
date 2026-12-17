@@ -17,6 +17,7 @@
 package com.android.tools.metalava.cli.signature
 
 import com.android.tools.metalava.cli.common.BaseOptionGroupTest
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.text.ApiParseException
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
@@ -35,8 +36,10 @@ import org.junit.Test
 val SIGNATURE_FORMAT_OPTIONS_HELP = signatureFormatOptionsHelp(defaultFileFormat = FileFormat.V2)
 
 /** Get the [SignatureFormatOptions] when using [defaultFileFormat]. */
-fun signatureFormatOptionsHelp(defaultFileFormat: FileFormat) =
-    """
+fun signatureFormatOptionsHelp(defaultFileFormat: FileFormat? = FileFormat.V2): String {
+    val defaultSuffix =
+        if (defaultFileFormat != null) " (default: ${defaultFileFormat.specifier()})" else ""
+    return """
 Signature Format Output:
 
   Options controlling the format of the generated signature files.
@@ -47,8 +50,8 @@ Signature Format Output:
 
                                              A comma separated list of `<property>=<value>` assignments where
                                              `<property>` is one of the following:
+
                                              * `add-additional-overrides`
-                                             * `flagged-api-inheritance`
                                              * `java-record-classes`
                                              * `java-sealed-classes`
                                              * `normalize-abstract-modifier`
@@ -62,12 +65,12 @@ Signature Format Output:
                                              properties.
   --format <specifier>                       Specifies the output signature file format.
 
-                                             <specifier> - which has the following syntax:
+                                             `<specifier>` - which has the following syntax:
 
-                                             <version>[:<property>=<value>[,<property>=<value>]*]
+                                               <version>[:<property>=<value>[,<property>=<value>]*]
 
                                              See `metalava help signature-file-formats` for more help including a list
-                                             of the available `<version>`s and `<property>=<value>`s. (default: ${defaultFileFormat.specifier()})
+                                             of the available `<version>`s and `<property>=<value>`s.$defaultSuffix
   --use-same-format-as <file>                Specifies that the output format should be the same as the format used in
                                              the specified file. It is an error if the file does not exist. If the file
                                              is empty then this will behave as if it was not specified. If the file is
@@ -93,6 +96,7 @@ Signature Format Output:
                                              properties.
     """
         .trimIndent()
+}
 
 class SignatureFormatOptionsTest :
     BaseOptionGroupTest<SignatureFormatOptions>(
@@ -217,7 +221,10 @@ class SignatureFormatOptionsTest :
     @Test
     fun `--format with no properties and --format-defaults add-additional-overrides=yes`() {
         runTest("--format", "2.0", "--format-defaults", "add-additional-overrides=yes") {
-            assertEquals(true, options.compute().fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(
+                AdditionalOverrides.YES,
+                options.compute().fileFormat[ADD_ADDITIONAL_OVERRIDES]
+            )
         }
     }
 
@@ -272,7 +279,9 @@ class SignatureFormatOptionsTest :
             "2.0:add-additional-overrides=yes",
         ) {
             assertEquals(
-                FileFormat.V2.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = true },
+                FileFormat.V2.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                },
                 options.compute().fileFormat
             )
         }
@@ -442,6 +451,157 @@ class SignatureFormatOptionsTest :
                     .trimIndent(),
                 options.compute().fileFormat.header().trim()
             )
+        }
+    }
+
+    @Test
+    fun `defaultFileFormat null uses fallback when no format option is specified`() {
+        runTest(
+            "--format-overrides",
+            "add-additional-overrides=yes",
+            optionGroup = SignatureFormatOptions(defaultFileFormat = null),
+        ) {
+            assertEquals(
+                FileFormat.V5.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES
+                },
+                options.compute().fileFormat { FileFormat.V5 },
+            )
+        }
+    }
+
+    @Test
+    fun `--format with no properties and --format-defaults add-additional-overrides=minimal`() {
+        runTest("--format", "4.0", "--format-defaults", "add-additional-overrides=minimal") {
+            assertEquals(
+                AdditionalOverrides.MINIMAL,
+                options.compute().fileFormat[ADD_ADDITIONAL_OVERRIDES]
+            )
+        }
+    }
+
+    @Test
+    fun `--format specifier with add-additional-overrides=minimal`() {
+        runTest("--format", "6.0:add-additional-overrides=minimal") {
+            assertEquals(
+                FileFormat.V6.buildCopy {
+                    this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.MINIMAL
+                },
+                options.compute().fileFormat,
+            )
+        }
+    }
+
+    @Test
+    fun `defaultFileFormat null prefers --format over fallback`() {
+        runTest(
+            "--format",
+            "2.0",
+            optionGroup = SignatureFormatOptions(defaultFileFormat = null),
+        ) {
+            assertEquals(
+                FileFormat.V2,
+                options.compute().fileFormat { error("fallback should not be invoked") },
+            )
+        }
+    }
+
+    @Test
+    fun `--format 6_0 defaults add-additional-overrides to minimal unless overridden by --format-defaults`() {
+        runTest("--format", "6.0") {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.MINIMAL, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals("// Signature format: 6.0\n", fileFormat.header())
+        }
+        runTest("--format", "6.0", "--format-defaults", "add-additional-overrides=yes") {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals("// Signature format: 6.0\n", fileFormat.header())
+        }
+        runTest(
+            "--format",
+            "6.0:add-additional-overrides=yes",
+            "--format-defaults",
+            "add-additional-overrides=minimal",
+        ) {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(
+                """
+                    // Signature format: 6.0
+                    // - add-additional-overrides=yes
+                """
+                    .trimIndent(),
+                fileFormat.header().trim(),
+            )
+        }
+    }
+
+    @Test
+    fun `--use-same-format-as with 6_0 honors --format-defaults and preserves explicit add-additional-overrides=yes`() {
+        val implicitV6 =
+            source(
+                    "implicit.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                    """
+                        .trimIndent(),
+                )
+                .toFile()
+        runTest(
+            "--use-same-format-as",
+            implicitV6.path,
+            "--format-defaults",
+            "add-additional-overrides=minimal",
+        ) {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.MINIMAL, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                """
+                    .trimIndent(),
+                fileFormat.header().trim(),
+            )
+        }
+
+        val explicitYesV6 =
+            source(
+                    "explicit-yes.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                    """
+                        .trimIndent(),
+                )
+                .toFile()
+        runTest(
+            "--use-same-format-as",
+            explicitYesV6.path,
+            "--format-defaults",
+            "add-additional-overrides=minimal",
+        ) {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.YES, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals(
+                """
+                    // Signature format: 6.0
+                    // - style=java
+                    // - add-additional-overrides=yes
+                """
+                    .trimIndent(),
+                fileFormat.header().trim(),
+            )
+        }
+
+        val implicitV5 = source("v5.txt", "// Signature format: 5.0\n").toFile()
+        runTest("--use-same-format-as", implicitV5.path) {
+            val fileFormat = options.compute().fileFormat
+            assertEquals(AdditionalOverrides.MINIMAL, fileFormat[ADD_ADDITIONAL_OVERRIDES])
+            assertEquals("// Signature format: 5.0", fileFormat.header().trim())
         }
     }
 }

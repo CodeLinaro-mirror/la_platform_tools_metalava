@@ -86,23 +86,23 @@ sealed interface TypeComparator {
         /**
          * Compare [param1] and [param2].
          *
-         * The default compares type parameters by equality ([param1] == [param2]), matching most
-         * subclasses ([STRICT], [NULLABILITY_AWARE], [IGNORE_NULLABILITY], [ERASED], and
-         * [FLATTENED_WILDCARDS]). Only [IDENTICAL] overrides this to compare by identity.
+         * The default compares type parameters by name ([param1].name() == [param2].name()),
+         * matching most subclasses ([STRICT], [NULLABILITY_AWARE], [IGNORE_NULLABILITY], [ERASED],
+         * and [FLATTENED_WILDCARDS]). Only [IDENTICAL] compares by identity.
          */
         protected open fun compareTypeParameters(
             param1: TypeParameterItem,
             param2: TypeParameterItem,
-        ): Boolean = param1 == param2
+        ): Boolean = param1.name == param2.name
 
         /**
          * Hash [param].
          *
-         * The default hashes type parameters by equality ([param].hashCode()), matching most
+         * The default hashes type parameters by name ([param].name().hashCode()), matching most
          * subclasses ([STRICT], [NULLABILITY_AWARE], [IGNORE_NULLABILITY], [ERASED], and
-         * [FLATTENED_WILDCARDS]). Only [IDENTICAL] overrides this to hash by identity.
+         * [FLATTENED_WILDCARDS]). Only [IDENTICAL] hashes by identity.
          */
-        protected open fun hashTypeParameter(param: TypeParameterItem): Int = param.hashCode()
+        protected open fun hashTypeParameter(param: TypeParameterItem): Int = param.name.hashCode()
 
         /** Compare the structural elements of [type1] and [type2]. */
         protected open fun compareStructure(type1: TypeItem, type2: TypeItem): Boolean {
@@ -114,7 +114,14 @@ sealed interface TypeComparator {
                     type2 is ArrayTypeItem && compareArrays(type1, type2)
                 }
                 is ClassTypeItem -> {
-                    type2 is ClassTypeItem && compareClasses(type1, type2)
+                    when (type2) {
+                        is ClassTypeItem -> compareClasses(type1, type2)
+                        is LambdaTypeItem -> compareClasses(type1, type2.asJvmClassType())
+                        else -> false
+                    }
+                }
+                is LambdaTypeItem -> {
+                    compareStructure(type1.asJvmClassType(), type2)
                 }
                 is VariableTypeItem -> {
                     type2 is VariableTypeItem &&
@@ -135,6 +142,7 @@ sealed interface TypeComparator {
                 is PrimitiveTypeItem -> type.kind.hashCode()
                 is ArrayTypeItem -> hashArray(type)
                 is ClassTypeItem -> hashClass(type)
+                is LambdaTypeItem -> hashClass(type.asJvmClassType())
                 is VariableTypeItem -> hashTypeParameter(type.asTypeParameter)
                 is WildcardTypeItem -> {
                     var result = hash(type.extendsBound)
@@ -178,25 +186,23 @@ sealed interface TypeComparator {
     /**
      * [TypeComparator] that compares structure (including type parameter identity), nullability,
      * and type-use annotations.
+     *
+     * Delegates directly to [TypeItem.equals].
      */
-    data object IDENTICAL : Base() {
-        override fun compareTypeParameters(
-            param1: TypeParameterItem,
-            param2: TypeParameterItem,
-        ): Boolean = param1 === param2
+    data object IDENTICAL : TypeComparator {
+        override fun compare(type1: TypeItem?, type2: TypeItem?): Boolean = type1 == type2
 
-        override fun hashTypeParameter(param: TypeParameterItem): Int =
-            System.identityHashCode(param)
+        override fun hash(type: TypeItem?): Int = type?.hashCode() ?: 0
     }
 
     /**
-     * [TypeComparator] that compares structure (including type parameter equality), nullability,
-     * and type-use annotations.
+     * [TypeComparator] that compares structure (including type parameter name), nullability, and
+     * type-use annotations.
      */
     data object STRICT : Base()
 
     /**
-     * [TypeComparator] that compares structure (including type parameter equality) and nullability,
+     * [TypeComparator] that compares structure (including type parameter name) and nullability,
      * ignoring type-use annotations.
      */
     data object NULLABILITY_AWARE : Base() {
@@ -331,7 +337,7 @@ sealed interface TypeComparator {
             while (current is VariableTypeItem) {
                 val param = current.asTypeParameter
                 if (!visited.add(param)) return null
-                val bounds = param.typeBounds()
+                val bounds = param.typeBounds
                 if (bounds.isEmpty()) return null
                 current = bounds.first()
             }

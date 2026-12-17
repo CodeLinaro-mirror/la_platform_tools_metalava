@@ -16,7 +16,7 @@
 
 package com.android.tools.metalava
 
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 
@@ -34,7 +34,7 @@ class DeprecatedSurfaceDocTagTest : DriverTest() {
                         """
                     ),
                 ),
-            extraArguments = errorIssues(Issues.DEPRECATED_SURFACE_DOC_TAG),
+            extraArguments = errorIssues(SourceModelIssues.DEPRECATED_SURFACE_DOC_TAG),
             expectedIssues =
                 """
                     src/test/pkg/Test.java:2: error: Use of '@hide' to affect the API surface is deprecated [DeprecatedSurfaceDocTag]

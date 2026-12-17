@@ -24,6 +24,7 @@ import com.android.tools.metalava.config.ApiSurfacesConfig
 import com.android.tools.metalava.config.ContentsConfig
 import com.android.tools.metalava.config.EffectConfig
 import com.android.tools.metalava.config.SelectionCriteriaConfig
+import com.android.tools.metalava.model.ANDROID_HIDE
 import com.android.tools.metalava.model.ANDROID_SYSTEM_API
 import com.android.tools.metalava.model.testing.api.assertState
 import com.google.common.truth.Truth.assertThat
@@ -37,7 +38,7 @@ Api Selection:
   Options that select which parts of the source files will be part of the generated API.
 
   --api-surface <surface>                    The API surface currently being generated. Must correspond to an
-                                             <api-surface> element in a --config-file.
+                                             `<api-surface>` element in a --config-file.
   --show-unannotated                         Include un-annotated public APIs in the signature file as well. (default:
                                              true if no --show*-annotation options specified) (deprecated)
   --show-annotation <annotation-filter>      Unhide any hidden elements that are also annotated with the given
@@ -200,7 +201,7 @@ class ApiSelectionOptionsTest :
     fun `Test mixing --api-surface with --hide-annotation`() {
         checkApiSurfaceMutuallyExclusive(
             ARG_HIDE_ANNOTATION,
-            "android.annotation.Hide",
+            ANDROID_HIDE,
         )
     }
 
@@ -276,6 +277,8 @@ class ApiSelectionOptionsTest :
         ) {
             apiSurfaces.assertBaseWasNotCreated()
             assertThat(apiSurfaces.main.name).isEqualTo("restricted")
+            assertThat(apiSurfaces.main.includedSurfaceNames)
+                .containsExactly("public", "intermediate", "restricted")
 
             apiSurfaceSelector.assertState(
                 expectedMatcherState =
@@ -366,6 +369,8 @@ class ApiSelectionOptionsTest :
             apiSurfaces.assertBaseWasCreated()
             assertThat(apiSurfaces.main.name).isEqualTo("other")
             assertThat(apiSurfaces.base?.name).isEqualTo("intermediate")
+            assertThat(apiSurfaces.main.includedSurfaceNames)
+                .containsExactly("public", "intermediate", "other")
 
             apiSurfaceSelector.assertState(
                 expectedMatcherState =

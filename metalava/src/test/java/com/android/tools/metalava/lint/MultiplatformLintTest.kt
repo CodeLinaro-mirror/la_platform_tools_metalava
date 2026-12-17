@@ -22,7 +22,6 @@ import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.createAndroidModuleDescription
 import com.android.tools.metalava.testing.createCommonModuleDescription
 import com.android.tools.metalava.testing.createModuleDescription
@@ -482,7 +481,7 @@ class MultiplatformLintTest : DriverTest() {
             expectedIssues = null,
             extraArguments =
                 hiddenIssues(
-                    Issues.TYPEALIAS_DEFINITION,
+                    ApiLintIssues.TYPEALIAS_DEFINITION,
                 ),
         )
     }
@@ -710,13 +709,18 @@ class MultiplatformLintTest : DriverTest() {
                 "androidMain" to ClassOrigin.COMMAND_LINE,
             )
 
-            multiplatformCodebase.resolveClass(className)
-            val mismatchAfterResolve =
-                pkg.topLevelClasses().single { it.qualifiedName == className }
-            mismatchAfterResolve.assertSourceSets("androidMain", "jvmMain")
-            mismatchAfterResolve.origin.assertSourceSetValues(
+            val mismatchResolved = multiplatformCodebase.resolveClass(className)!!
+            mismatchResolved.assertSourceSets("androidMain", "jvmMain")
+            mismatchResolved.origin.assertSourceSetValues(
                 "androidMain" to ClassOrigin.COMMAND_LINE,
                 "jvmMain" to ClassOrigin.CLASS_PATH
+            )
+
+            val mismatchAfterResolve =
+                pkg.topLevelClasses().single { it.qualifiedName == className }
+            mismatchAfterResolve.assertSourceSets("androidMain")
+            mismatchAfterResolve.origin.assertSourceSetValues(
+                "androidMain" to ClassOrigin.COMMAND_LINE,
             )
 
             val mismatchFromSource =

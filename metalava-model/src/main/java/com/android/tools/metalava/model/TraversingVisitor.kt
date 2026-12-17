@@ -58,27 +58,27 @@ abstract class TraversingVisitor : ItemVisitor {
                 // Do nothing
             }
             TraversalAction.CONTINUE -> {
-                for (constructor in cls.constructors()) {
+                for (constructor in cls.constructors) {
                     constructor.accept(this)
                     if (traversalFinished) return
                 }
 
-                for (method in cls.methods()) {
+                for (method in cls.methods) {
                     method.accept(this)
                     if (traversalFinished) return
                 }
 
-                for (property in cls.properties()) {
+                for (property in cls.properties) {
                     property.accept(this)
                     if (traversalFinished) return
                 }
 
-                for (field in cls.fields()) {
+                for (field in cls.fields) {
                     field.accept(this)
                     if (traversalFinished) return
                 }
 
-                for (nestedCls in cls.nestedClasses()) {
+                for (nestedCls in cls.nestedClasses) {
                     nestedCls.accept(this)
                     if (traversalFinished) return
                 }
@@ -110,7 +110,7 @@ abstract class TraversingVisitor : ItemVisitor {
                 // Do nothing
             }
             TraversalAction.CONTINUE -> {
-                for (cls in pkg.topLevelClasses()) {
+                for (cls in pkg.topLevelClasses) {
                     cls.accept(this)
                     if (traversalFinished) return
                 }

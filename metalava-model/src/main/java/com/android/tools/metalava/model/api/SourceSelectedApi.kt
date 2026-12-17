@@ -16,8 +16,13 @@
 
 package com.android.tools.metalava.model.api
 
+import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.TypeParameterItem
+import com.android.tools.metalava.model.api.flags.ApiFlagAction
+import com.android.tools.metalava.model.api.flags.FlagState
 import com.android.tools.metalava.model.api.surface.ApiVariant
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
 
@@ -74,12 +79,41 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         internal set
 
     /**
-     * Indicates whether the associated [SelectableItem] has a removed annotation.
+     * Indicates whether the associated [SelectableItem] is removed (e.g. via a removed annotation,
+     * a `@removed` doc tag, or inherited from an enclosing item that was removed).
+     *
+     * Note: If the item has both a removed annotation and an unfinalized `@FlaggedApi` annotation,
+     * this is reset to `false` so the item remains in the core API until the flag is finalized,
+     * whereas [hasRemovedAnnotation] remains `true`.
      *
      * Initialized by [SelectedApiUpdater.updateSelectedApi] called from [updateFromSelectableItem].
      */
     var removed: Boolean = false
         internal set
+
+    /**
+     * Indicates whether the associated [SelectableItem] has a removed annotation.
+     *
+     * Unlike [removed], this is only `true` when the item itself has a removed annotation and is
+     * not reset when the item also has an unfinalized `@FlaggedApi` annotation.
+     *
+     * Initialized by [SelectedApiUpdater.updateSelectedApi] called from [updateFromSelectableItem].
+     */
+    var hasRemovedAnnotation: Boolean = false
+        internal set
+
+    /**
+     * Indicates whether the associated [SelectableItem] is marked for future removal via a removed
+     * annotation gated by an unfinalized (kept) `@FlaggedApi` annotation (or is enclosed within a
+     * parent that is [forRemoval]).
+     *
+     * Unlike [removed] (which is `true` for immediate removals that move the item to
+     * `ApiVariantType.REMOVED`), this is `true` when the removal is deferred (`ApiFlagAction.KEEP`)
+     * so the item remains in the core API with `@ForRemoval` until its flag is finalized.
+     *
+     * Initialized by [SelectedApiUpdater.updateSelectedApi] called from [updateFromSelectableItem].
+     */
+    internal var forRemoval: Boolean = false
 
     /**
      * Indicates whether the associated [SelectableItem] is being reverted.
@@ -97,14 +131,165 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
     override var revertItem: SelectableItem? = null
 
     /**
+     * The maximum valid [ApiFlagAction] (by lifecycle permanence: `REVERT < KEEP < FINALIZE`)
+     * allowed for `@FlaggedApi` annotations on items enclosed by [item].
+     *
+     * Only tracked on classes (packages always retain the default [ApiFlagAction.FINALIZE], and
+     * class members cannot have enclosed items). Initialized from `parent.maxValidFlagAction` by
+     * [SelectedApiUpdater.updateSelectedApi], lowered by [SelectedApiUpdater.updateSelectedApi]
+     * when an unreleased class depends on an enclosing class's [newlyAddedTypeParameters] (even if
+     * unannotated), and lowered by [SelectedApiUpdater.checkFlaggedApi] if [item] itself is an
+     * unreleased class with a `@FlaggedApi` annotation with a less permanent [ApiFlagAction]. This
+     * allows enclosed items with `@FlaggedApi` annotations to immediately detect whether any
+     * enclosing `@FlaggedApi` is in a conflicting (less permanent) state (`action >
+     * parent.maxValidFlagAction`) without walking the ancestor chain.
+     *
+     * Unlike [flaggedApiAnnotation], this is never cleared once set, so subsequent enclosed items
+     * with conflicting `@FlaggedApi` annotations will still detect the conflict even after the
+     * ancestor's annotation has been reported.
+     */
+    var maxValidFlagAction: ApiFlagAction = ApiFlagAction.FINALIZE
+        internal set
+
+    /**
+     * Newly added [TypeParameterItem]s declared on [item] (when [item] is a previously released
+     * class with a non-finalized `@FlaggedApi` annotation or a reverting previously released class)
+     * that did not exist on the corresponding class in the previously released API.
+     */
+    internal var newlyAddedTypeParameters: Set<TypeParameterItem> = emptySet()
+
+    /**
+     * The number of type parameters on the previously released class when
+     * [newlyAddedTypeParameters] is non-empty or the class's type-parameter arity changed, or `-1`
+     * otherwise.
+     */
+    internal var previousTypeParameterCount: Int = -1
+
+    /**
+     * The effective [ApiFlagAction] guarding [newlyAddedTypeParameters] or a type-parameter arity
+     * change on [item] (capped to [ApiFlagAction.REVERT] when [item] itself reverts), or
+     * [ApiFlagAction.FINALIZE] if none.
+     */
+    internal var typeParameterFlagAction: ApiFlagAction = ApiFlagAction.FINALIZE
+
+    /**
+     * Enclosing [SourceSelectedApi] ancestors whose [newlyAddedTypeParameters] or type-parameter
+     * arity change this unreleased class depends on (directly or via an enclosing unreleased
+     * class), so enclosed items also report [ModelIssues.INVALID_FLAG_NESTING] on those outer
+     * classes.
+     */
+    internal var dependentTypeParamApis: Set<SourceSelectedApi<*>> = emptySet()
+
+    /**
+     * The non-finalized `@FlaggedApi` [AnnotationItem] guarding [item] (directly on [item], or
+     * inherited from an enclosing class when [item] is a previously released class with
+     * [newlyAddedTypeParameters] or a type-parameter arity change) if [item] is an unreleased class
+     * or a previously released class with tracked type-parameter changes and has not yet had
+     * [ModelIssues.INVALID_FLAG_NESTING] reported on it, or `null` otherwise.
+     *
+     * Set by [SelectedApiUpdater.checkFlaggedApi] or
+     * [SelectedApiUpdater.recordNewlyAddedTypeParameters] when a non-finalized `@FlaggedApi`
+     * annotation (or a reverting class's annotation) applies to such a class, and cleared to `null`
+     * by [SelectedApiUpdater.reportConflictingOuterFlags] once [ModelIssues.INVALID_FLAG_NESTING]
+     * has been reported on it. Clearing this ensures that an outer `@FlaggedApi` annotation is
+     * reported at most once per class, even if it encloses multiple conflicting `@FlaggedApi`
+     * annotations.
+     */
+    var flaggedApiAnnotation: AnnotationItem? = null
+        internal set
+
+    override var ignoreOwnFlaggedApi: Boolean = false
+
+    /**
+     * Optional [SourceSelectedApi] whose status this adopted via [adoptStatusFrom] (for example, a
+     * Kotlin property adopting its exposed `const val` or `@JvmField` backing field's status).
+     *
+     * Lazy queries delegate to this when non-null so they resolve against the adopted item (such as
+     * matching Format 2.0 `field` entries) regardless of evaluation order.
+     */
+    private var adoptedSelectedApi: SourceSelectedApi<*>? = null
+
+    /** Backing property for [flagState], or `null` if it has not yet been computed. */
+    private var _flagState: FlagState? = null
+
+    override val flagState: FlagState
+        get() =
+            adoptedSelectedApi?.flagState
+                ?: _flagState
+                ?: computeFlagState(item).also { _flagState = it }
+
+    override fun flagStateForTraversal(traversal: OverrideFlagStateTraversal): FlagState {
+        adoptedSelectedApi?.let {
+            return it.flagStateForTraversal(traversal)
+        }
+        return _flagState
+            ?: traversal.runSubtree(
+                compute = { computeFlagState(item, traversal) },
+                onAcyclicResult = { _flagState = it },
+            )
+    }
+
+    override fun codeReferenceFlagStateForTraversal(
+        traversal: OverrideFlagStateTraversal,
+    ): FlagState {
+        adoptedSelectedApi?.let {
+            return it.codeReferenceFlagStateForTraversal(traversal)
+        }
+        return _codeReferenceFlagState
+            ?: traversal.runSubtree(
+                compute = { computeCodeReferenceFlagState(item, traversal) },
+                onAcyclicResult = { _codeReferenceFlagState = it },
+            )
+    }
+
+    /** Backing property for [deprecatedFlagState], or `null` if it has not yet been computed. */
+    private var _deprecatedFlagState: FlagState? = null
+
+    override val deprecatedFlagState: FlagState
+        get() =
+            adoptedSelectedApi?.deprecatedFlagState
+                ?: _deprecatedFlagState
+                ?: computeDeprecatedFlagState(item).also { _deprecatedFlagState = it }
+
+    /** Backing property for [codeReferenceFlagState], or `null` if it has not yet been computed. */
+    private var _codeReferenceFlagState: FlagState? = null
+
+    override val codeReferenceFlagState: FlagState
+        get() =
+            adoptedSelectedApi?.codeReferenceFlagState
+                ?: _codeReferenceFlagState
+                ?: computeCodeReferenceFlagState(item).also { _codeReferenceFlagState = it }
+
+    /**
+     * Backing property for [itemApiVariants] so internal updates and checks during initialization
+     * do not trigger lazy child initialization in [PackageSourceSelectedApi] or
+     * [ClassSourceSelectedApi].
+     */
+    internal var rawItemApiVariants = ApiVariantSet.EMPTY
+
+    /**
      * The [ApiVariantSet] for the [item].
      *
      * This is initialized in [initialize] which must have been called and which must initialize
      * this before it is accessed.
      */
-    override var itemApiVariants = ApiVariantSet.EMPTY
+    override val itemApiVariants: ApiVariantSet
+        get() = rawItemApiVariants
 
-    override var contentApiVariants = ApiVariantSet.EMPTY
+    /**
+     * Backing property for [contentApiVariants] so internal updates during initialization do not
+     * trigger lazy child initialization in [ClassSourceSelectedApi].
+     */
+    internal var rawContentApiVariants = ApiVariantSet.EMPTY
+
+    override val contentApiVariants: ApiVariantSet
+        get() = rawContentApiVariants
+
+    /**
+     * Backing property for [superClassApiVariants] so internal updates and [toString] do not
+     * trigger lazy supertype initialization in [ClassSourceSelectedApi].
+     */
+    internal var rawSuperClassApiVariants = ApiVariantSet.EMPTY
 
     /**
      * The [ApiVariantSet] that will be inherited by [SelectableItem]s enclosed within [item].
@@ -121,12 +306,59 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
     var inheritableApiVariants = ApiVariantSet.EMPTY
 
     /** Checks to see if the associated [SelectableItem] contains any removed annotations. */
-    override fun hasRemovedAnnotation() = removed
+    override fun hasRemovedAnnotation() = hasRemovedAnnotation
+
+    /** Cached result of [wasPreviouslyReleased], or `null` if it has not yet been computed. */
+    private var wasPreviouslyReleased: Boolean? = null
+
+    /** Cached result of [wasPreviouslyDeprecated] (valid once [wasPreviouslyReleased] != null). */
+    private var wasPreviouslyDeprecated: Boolean = false
+
+    /** Cached result of [hasRevertItem], or `null` if it has not yet been computed. */
+    private var hasRevertItem: Boolean? = null
+
+    override fun wasPreviouslyReleased(): Boolean =
+        adoptedSelectedApi?.wasPreviouslyReleased()
+            ?: wasPreviouslyReleased
+            ?: computePreviousReleaseState()
+
+    override fun wasPreviouslyDeprecated(): Boolean {
+        adoptedSelectedApi?.let {
+            return it.wasPreviouslyDeprecated()
+        }
+        if (wasPreviouslyReleased == null) {
+            computePreviousReleaseState()
+        }
+        return wasPreviouslyDeprecated
+    }
+
+    override fun hasRevertItem(): Boolean =
+        adoptedSelectedApi?.hasRevertItem()
+            ?: hasRevertItem
+            ?: (revertItem != null || selectedApiUpdater.hasRevertItem(item)).also {
+                hasRevertItem = it
+            }
+
+    /**
+     * Look up [item] once in `previouslyReleasedCodebase` and cache both [wasPreviouslyReleased]
+     * and [wasPreviouslyDeprecated].
+     */
+    private fun computePreviousReleaseState(): Boolean {
+        val previousItem = selectedApiUpdater.findPreviouslyReleasedItem(item)
+        val released = previousItem != null
+        wasPreviouslyReleased = released
+        wasPreviouslyDeprecated = previousItem?.effectivelyDeprecated == true
+        return released
+    }
+
+    override fun isPreviouslyReleasedForRemoval(item: SelectableItem): Boolean =
+        (forRemoval || parent.forRemoval) &&
+            selectedApiUpdater.isPreviouslyReleasedForRemoval(item, this)
 
     final override fun initialize() {
         // Initialize the parent first.
         parent =
-            item.parent().let { parentItem ->
+            item.parent.let { parentItem ->
                 if (parentItem == null) {
                     // Initialize inheritableApiVariants for the root package to the default variant
                     // set so that any unannotated items will inherit the correct surfaces. This is
@@ -152,9 +384,13 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         // status until an item is determined to be part of an API surface, and only for emitted
         // items (avoiding Javadoc parsing for non-emitted items like classpath dependencies or
         // skipped packages).
-        if (item.emit && itemApiVariants.isNotEmpty()) {
+        if (item.emit && rawItemApiVariants.isNotEmpty()) {
             item.updateDeprecatedFromJavadocIfNeeded()
         }
+
+        // Perform any item-specific post-initialization that depends on finalized item state
+        // (including Javadoc-derived deprecation).
+        postItemSpecificInitialization()
     }
 
     /**
@@ -172,10 +408,12 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         if (sourceLanguage != SourceLanguage.JAVA) return
 
         // If the item is already deprecated then no point in checking javadoc, at least not here.
-        if (modifiers.isDeprecated()) return
+        if (modifiers.isDeprecated) return
 
-        // If the documentation does not have an @deprecated block then the item is not deprecated.
-        if (documentation?.hasBlockTagOfType("deprecated") != true) return
+        // Check if the documentation marks the item as deprecated (only traditional `/** ... */`
+        // Javadoc `@deprecated` tags mark an item as deprecated; JEP 467 `///` Markdown comments
+        // require `@Deprecated`, matching `javac` 23+).
+        if (documentation?.isDeprecated != true) return
 
         // The item is deprecated.
         mutateModifiers { setDeprecated(true) }
@@ -188,13 +426,17 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
 
     /** Adopt the status from [other]. */
     fun adoptStatusFrom(other: SourceSelectedApi<*>) {
-        itemApiVariants = other.itemApiVariants
+        rawItemApiVariants = other.rawItemApiVariants
         inheritableApiVariants = other.inheritableApiVariants
         docOnly = other.docOnly
         removed = other.removed
+        hasRemovedAnnotation = other.hasRemovedAnnotation
+        ignoreOwnFlaggedApi = other.ignoreOwnFlaggedApi
+        forRemoval = other.forRemoval
         revert = other.revert
         revertItem = other.revertItem
         explicitlyHidden = other.explicitlyHidden
+        adoptedSelectedApi = other.adoptedSelectedApi ?: other
     }
 
     override fun addItemApiVariant(value: ApiVariant) {
@@ -213,6 +455,12 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
      * [SelectableItem.selectedApi] of any enclosed items.
      */
     abstract fun itemSpecificInitialization()
+
+    /**
+     * Perform any item specific post-initialization after [itemSpecificInitialization] and
+     * Javadoc-derived deprecation updates have completed.
+     */
+    open fun postItemSpecificInitialization() {}
 
     /** Propagate the [childVariants] to this parent item. */
     abstract fun propagateFromChild(childVariants: ApiVariantSet)
@@ -234,18 +482,14 @@ internal sealed class SourceSelectedApi<S : SelectableItem>(
         append(", accessible=")
         append(accessible)
         append(", itemApiVariants=")
-        append(itemApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
+        append(rawItemApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
         append(", inheritableApiVariants=")
         append(inheritableApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
         append(", contentApiVariants=")
-        append(contentApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
-        if (superClassApiVariants.isNotEmpty()) {
+        append(rawContentApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
+        if (rawSuperClassApiVariants.isNotEmpty()) {
             append(", superClassApiVariants=")
-            append(superClassApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
-        }
-        if (superMethodApiVariants.isNotEmpty()) {
-            append(", superMethodApiVariants=")
-            append(superMethodApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
+            append(rawSuperClassApiVariants.formatFor(selectedApiUpdater.apiSurfaces))
         }
         if (elidableApiVariants.isNotEmpty()) {
             append(", elidableApiVariants=")

@@ -278,4 +278,113 @@ Arguments:
             expectedStdout = ""
         }
     }
+
+    @Test
+    fun `Test package, parameter, typealias, property, and context parameter flags`() {
+        commandTest {
+            args +=
+                listOf(
+                    "list-flags",
+                    unindentedInputFile(
+                        "api.txt",
+                        """
+                            // Signature format: 5.0
+                            package @FlaggedApi("flag.empty.pkg") empty.pkg {
+                            }
+                            package @FlaggedApi("flag.alias.pkg") alias.pkg {
+                              @FlaggedApi("flag.on.typealias") public typealias MyAlias = String;
+                            }
+                            package @android . annotation . FlaggedApi("flag.on.pkg") test.pkg {
+                              public class Zebra {
+                                ctor public Zebra(@FlaggedApi("flag.on.ctor.param") String first);
+                                method public void work(@FlaggedApi("flag.on.method.param") int arg);
+                                property @FlaggedApi("flag.on.property") public final String prop (@FlaggedApi("flag.on.context.param") String ctx);
+                              }
+                              public class Alpha {}
+                            }
+                        """
+                    ),
+                )
+
+            expectedStdout =
+                """
+                    flag.alias.pkg
+                    flag.on.context.param
+                    flag.on.ctor.param
+                    flag.on.method.param
+                    flag.on.pkg
+                    flag.on.property
+                    flag.on.typealias
+                """
+                    .trimIndent()
+        }
+    }
+
+    @Test
+    fun `Test invalid signature file reports CLI error`() {
+        commandTest {
+            args +=
+                listOf(
+                    "list-flags",
+                    unindentedInputFile(
+                        "broken.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              public class Broken {
+                                not_a_member void bad();
+                              }
+                            }
+                        """
+                    ),
+                )
+
+            expectedStderr =
+                """
+                    Aborting: Unable to parse signature file: TESTROOT/broken.txt:4: expected one of ctor, enum_constant, field, method, property
+                """
+                    .trimIndent()
+        }
+    }
+
+    @Test
+    fun `Test malformed FlaggedApi annotation attributes report CLI error`() {
+        commandTest {
+            args +=
+                listOf(
+                    "list-flags",
+                    unindentedInputFile(
+                        "eager-bad.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @FlaggedApi(value = ) public class Broken {}
+                            }
+                        """,
+                    ),
+                )
+
+            expectedStderr =
+                "Aborting: Unable to parse signature file: TESTROOT/eager-bad.txt:3: Unknown token <>, expected one of `,` or `)`"
+        }
+
+        commandTest {
+            args +=
+                listOf(
+                    "list-flags",
+                    unindentedInputFile(
+                        "lazy-bad.txt",
+                        """
+                            // Signature format: 2.0
+                            package test.pkg {
+                              @FlaggedApi(1 2) public class Broken {}
+                            }
+                        """,
+                    ),
+                )
+
+            expectedStderr =
+                "Aborting: Unable to parse signature file: TESTROOT/lazy-bad.txt:3: Unknown token <1 2> of null"
+        }
+    }
 }

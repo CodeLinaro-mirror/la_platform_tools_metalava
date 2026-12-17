@@ -88,7 +88,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals("public", methodItem.writeKeywords())
         }
@@ -120,7 +120,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals("public final", methodItem.writeKeywords())
         }
@@ -152,7 +152,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals("public", methodItem.writeKeywords())
         }
@@ -184,7 +184,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals(
                 "public",
@@ -223,7 +223,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals("public", methodItem.writeKeywords())
         }
@@ -317,7 +317,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals(
                 expectedKeywords,
@@ -365,7 +365,7 @@ class CommonModifierListWriterTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val methodItem = testClass.methods().single()
+            val methodItem = testClass.methods.single()
 
             assertEquals(
                 expectedKeywords,

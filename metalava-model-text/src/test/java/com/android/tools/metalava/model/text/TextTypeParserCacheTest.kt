@@ -73,21 +73,22 @@ class TextTypeParserCacheTest : BaseTextCodebaseTest() {
     fun `Test load Android public API to measure cache behavior for kotlinStyleNulls=no`() {
         val androidTxtFiles =
             listOf("public", "system", "module-lib").map { surface -> getAndroidTxt(34, surface) }
-        ApiFile.parseApi(
-            SignatureFile.fromFiles(androidTxtFiles),
-            apiStatsConsumer = { stats ->
-                assertThat(stats)
-                    .isEqualTo(
-                        ApiFile.Stats(
-                            totalClasses = 7315,
-                            typeCacheRequests = 170884,
-                            typeCacheSkip = 0,
-                            typeCacheHit = 159367,
-                            typeCacheSize = 11517,
+        val codebase =
+            ApiFile.parseApi(
+                SignatureFile.fromFiles(androidTxtFiles),
+                apiStatsConsumer = { stats ->
+                    assertThat(stats)
+                        .isEqualTo(
+                            TextTypeParser.Stats(
+                                typeCacheRequests = 170884,
+                                typeCacheSkip = 0,
+                                typeCacheHit = 159387,
+                                typeCacheSize = 11497,
+                            )
                         )
-                    )
-            }
-        )
+                }
+            )
+        assertThat(codebase.getPackages().allClasses().count()).isEqualTo(7315)
     }
 
     @Test
@@ -99,21 +100,22 @@ class TextTypeParserCacheTest : BaseTextCodebaseTest() {
                 ?: error("Cannot load resource $resourceName")
         }
 
-        ApiFile.parseApi(
-            SignatureFile.fromFiles(testFile),
-            apiStatsConsumer = { stats ->
-                assertThat(stats)
-                    .isEqualTo(
-                        ApiFile.Stats(
-                            totalClasses = 306,
-                            typeCacheRequests = 6401,
-                            typeCacheSkip = 0,
-                            typeCacheHit = 5691,
-                            typeCacheSize = 710,
+        val codebase =
+            ApiFile.parseApi(
+                SignatureFile.fromFiles(testFile),
+                apiStatsConsumer = { stats ->
+                    assertThat(stats)
+                        .isEqualTo(
+                            TextTypeParser.Stats(
+                                typeCacheRequests = 6401,
+                                typeCacheSkip = 0,
+                                typeCacheHit = 5691,
+                                typeCacheSize = 710,
+                            )
                         )
-                    )
-            }
-        )
+                }
+            )
+        assertThat(codebase.getPackages().allClasses().count()).isEqualTo(306)
     }
 
     @Test
@@ -164,16 +166,16 @@ class TextTypeParserCacheTest : BaseTextCodebaseTest() {
             ),
         ) {
             val foo = codebase.assertClass("test.pkg.Foo")
-            assertThat(foo.methods()).hasSize(4)
+            assertThat(foo.methods).hasSize(4)
 
-            val bar1Param = foo.methods()[0].parameters()[0].type()
-            val bar2Param = foo.methods()[1].parameters()[0].type()
+            val bar1Param = foo.methods[0].parameters[0].type
+            val bar2Param = foo.methods[1].parameters[0].type
 
             // The type variable should not be reused between methods
             assertThat(bar1Param).isNotSameInstanceAs(bar2Param)
 
-            val bar3Param = foo.methods()[2].parameters()[0].type()
-            val bar4Param = foo.methods()[3].parameters()[0].type()
+            val bar3Param = foo.methods[2].parameters[0].type
+            val bar4Param = foo.methods[3].parameters[0].type
 
             // The type referencing a type variable should not be reused between methods
             assertThat(bar3Param).isNotSameInstanceAs(bar4Param)
@@ -199,7 +201,7 @@ class TextTypeParserCacheTest : BaseTextCodebaseTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
 
             // Get the type of the parameter of all the methods.
-            val (bar1Param, bar2Param, bar3Param) = foo.methods().map { it.parameters()[0].type() }
+            val (bar1Param, bar2Param, bar3Param) = foo.methods.map { it.parameters[0].type }
 
             // Even though all the method's parameter types are the same string representation they
             // have two different types.
@@ -230,7 +232,7 @@ class TextTypeParserCacheTest : BaseTextCodebaseTest() {
             val foo = codebase.assertClass("test.pkg.Foo")
 
             // Get the type of the parameter of all the methods.
-            val (bar1Param, bar2Param, bar3Param) = foo.methods().map { it.parameters()[0].type() }
+            val (bar1Param, bar2Param, bar3Param) = foo.methods.map { it.parameters[0].type }
 
             // Even though all the method's parameter types are the same string representation they
             // have two different types.
@@ -377,10 +379,10 @@ class TextTypeParserCacheTest : BaseTextCodebaseTest() {
 
             // Make sure that all the methods of inner1 and inner2 use the same type even though
             // they have a different set of type parameters in scope.
-            for ((method1, method2) in inner1.methods().zip(inner2.methods())) {
-                assertWithMessage("method ${method1.name()}")
-                    .that(method1.returnType())
-                    .isSameInstanceAs(method2.returnType())
+            for ((method1, method2) in inner1.methods.zip(inner2.methods)) {
+                assertWithMessage("method ${method1.name}")
+                    .that(method1.returnType)
+                    .isSameInstanceAs(method2.returnType)
             }
         }
     }

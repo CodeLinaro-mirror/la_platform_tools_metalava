@@ -177,7 +177,7 @@ class CommonFrozenClassItemTest : BaseModelTest() {
             ),
         ) {
             val superClass = codebase.assertClass("test.pkg.SuperClass")
-            val superClassMethod = superClass.methods().single()
+            val superClassMethod = superClass.methods.single()
             val publicClass = codebase.assertClass("test.pkg.PublicClass")
 
             // Freeze the class.

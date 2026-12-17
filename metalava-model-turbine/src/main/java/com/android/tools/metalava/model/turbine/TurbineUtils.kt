@@ -26,6 +26,7 @@ import com.google.turbine.binder.sym.ClassSymbol
 import com.google.turbine.model.Const
 import com.google.turbine.model.Const.Kind
 import com.google.turbine.model.Const.Value
+import com.google.turbine.model.TurbineJavadoc
 import com.google.turbine.tree.Tree
 import com.google.turbine.tree.Tree.CompUnit
 import com.google.turbine.tree.Tree.Ident
@@ -71,20 +72,13 @@ internal val List<Ident>.dotSeparatedName: String
  *   found.
  */
 internal fun CompUnit.getHeaderComments(): String {
-    // Find the package statement.
+    // Find the package statement; `pkgDecl.position()` is the start of the `package` keyword.
     val pkgDecl = pkg().getOrNull() ?: return ""
-    val source = source().source()
-    // The PkgDecl.position() is the start of the package name not the `package` keyword.
-    val packageNamePosition = pkgDecl.position()
-    // Search backwards for the start of the `package` keyword.
-    val packageKeywordStart = source.lastIndexOf("package", packageNamePosition)
-    // Return the content before the `package` keyword to match Java.
-    return source.substring(0, packageKeywordStart).replace("\r\n", "\n")
+    return source().substring(0, pkgDecl.position()).replace("\r\n", "\n")
 }
 
-/** Get an [ItemDocumentationFactory] for [decl] in [sourceFile]. */
+/** Get an [ItemDocumentationFactory] for [decl]. */
 internal fun TurbineGlobalContext.itemDocumentationFactoryForDecl(
-    sourceFile: TurbineSourceFile?,
     decl: Tree?
 ): ItemDocumentationFactory {
     // If comments are not read then ignore the javadoc.
@@ -100,43 +94,33 @@ internal fun TurbineGlobalContext.itemDocumentationFactoryForDecl(
             else -> error("Should never be called")
         } ?: return NO_SOURCE_COMMENT_FACTORY
 
+    val allowMarkdownComments = supportsMarkdownDocComments
+    if (!allowMarkdownComments && turbineJavadoc.kind() == TurbineJavadoc.Kind.MARKDOWN) {
+        return NO_SOURCE_COMMENT_FACTORY
+    }
     return ItemDocumentationFactory { item ->
-        createSourceItemDocumentation(item, TurbineSourceComment(sourceFile, turbineJavadoc))
+        createSourceItemDocumentation(
+            item,
+            TurbineSourceComment(item, turbineJavadoc, allowMarkdownComments),
+        )
     }
 }
 
 /**
- * Get the qualified name, i.e. what would be used in an `import` statement, for this [ClassSymbol].
- */
-internal val ClassSymbol.qualifiedName: String
-    get() = binaryName().replace('/', '.').replace('$', '.')
-
-/**
- * The underlying value of this [Const].
+ * The underlying value of [const].
  *
  * e.g. [Integer] for integers, [String]s for strings and any other values.
  */
-internal val Const.underlyingValue: Any?
-    get() {
-        when (kind()) {
-            Kind.PRIMITIVE -> {
-                val value = this as Value
-                return value.value
-            }
-            // For cases like AnyClass.class, return the qualified name of AnyClass
-            Kind.CLASS_LITERAL -> {
-                val value = this as TurbineClassValue
-                return value.type().toString()
-            }
-            Kind.ENUM_CONSTANT -> {
-                val value = this as EnumConstantValue
-                val temp = "${value.sym().owner().qualifiedName}.$value"
-                return temp
-            }
-            else -> {
-                return toString()
-            }
+internal fun TurbineGlobalContext.underlyingValue(const: Const): Any? =
+    when (const.kind()) {
+        Kind.PRIMITIVE -> (const as Value).value
+        // For cases like AnyClass.class, return the qualified name of AnyClass
+        Kind.CLASS_LITERAL -> (const as TurbineClassValue).type().toString()
+        Kind.ENUM_CONSTANT -> {
+            val value = const as EnumConstantValue
+            "${qualifiedName(value.sym().owner())}.$value"
         }
+        else -> const.toString()
     }
 
 internal val ClassSymbol.dotSeparatedPackageName

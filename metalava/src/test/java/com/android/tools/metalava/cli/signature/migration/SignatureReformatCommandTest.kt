@@ -34,19 +34,20 @@ Usage: metalava signature-reformat [options] <files>...
   updating signature files from one version to the next. It assumes a number of things:
 
   1. That API signature files are checked into some version control system and need to be updated to reflect changes to
-  the API. If they are not then this is not needed.
+     the API. If they are not then this is not needed.
 
   2. The build uses the --use-same-format-as to pass the checked in API signature file so that its format will be used
-  as the output for the file that the build generates to replace it.
+     as the output for the file that the build generates to replace it.
 
   If those assumptions are met then updating the format version of the API file (and its corresponding removed API file
   if needed) simply involves:
 
   1. Running this command on the API file specifying the required format. That will reformat it according to the new
-  format.
+     format.
 
   2. If this changes the format to one that will include new information that was previously not recorded in the
-  signature file then the signature file must be regenerated from the sources in order to include the new information.
+     signature file then the signature file must be regenerated from the sources in order to include the new
+     information.
 
 Options:
   --preserve-structure                       Preserve the structure of the file while changing the format.
@@ -241,6 +242,131 @@ class SignatureReformatCommandTest :
                         package pkg {
                           public class Test {
                             method public java.util.Map<java.lang.String,java.lang.String> method();
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Reformat signature --preserve-structure preserves differing add-additional-overrides`() {
+        commandTest {
+            args += listOf("signature-reformat")
+
+            val inputFile =
+                inputFile(
+                    "api.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                        .trimIndent()
+                )
+
+            args += "--preserve-structure"
+            args += "--format"
+            args += "6.0:style=java"
+            args += inputFile
+
+            verify {
+                inputFile.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Reformat signature --preserve-structure preserves explicit add-additional-overrides=yes against --format-defaults minimal`() {
+        commandTest {
+            args += listOf("signature-reformat")
+
+            val inputFile =
+                inputFile(
+                    "api.txt",
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                        .trimIndent(),
+                )
+
+            args += "--preserve-structure"
+            args += "--format"
+            args += "6.0:style=java"
+            args += "--format-defaults"
+            args += "add-additional-overrides=minimal"
+            args += inputFile
+
+            verify {
+                inputFile.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=yes
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Reformat signature --preserve-structure preserves add-additional-overrides=no when migrating from v5 to v6`() {
+        commandTest {
+            args += listOf("signature-reformat")
+
+            val inputFile =
+                inputFile(
+                    "api.txt",
+                    """
+                        // Signature format: 5.0
+                        // - style=java
+                        // - add-additional-overrides=no
+                        package pkg {
+                          public class Test {
+                          }
+                        }
+                    """
+                        .trimIndent()
+                )
+
+            args += "--preserve-structure"
+            args += "--format"
+            args += "6.0:style=java"
+            args += inputFile
+
+            verify {
+                inputFile.assertSignatureContents(
+                    """
+                        // Signature format: 6.0
+                        // - style=java
+                        // - add-additional-overrides=no
+                        package pkg {
+                          public class Test {
                           }
                         }
                     """

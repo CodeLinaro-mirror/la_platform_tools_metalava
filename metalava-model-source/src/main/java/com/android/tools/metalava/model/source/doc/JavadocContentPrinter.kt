@@ -22,6 +22,8 @@ import com.android.tools.metalava.model.source.javadoc.JavadocContentVisitor
 import com.android.tools.metalava.model.source.javadoc.JavadocInlineTag
 import com.android.tools.metalava.model.source.javadoc.JavadocText
 import com.android.tools.metalava.model.source.javadoc.TextStartsWithVisitor
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
+import com.android.tools.metalava.model.source.markdown.MarkdownHtmlPrinter
 import java.io.PrintWriter
 import kotlin.text.iterator
 
@@ -33,6 +35,9 @@ internal class JavadocContentPrinter(
     /** Provides context about where the documentation will be printed. */
     private val context: DocCommentContext,
 ) : JavadocContentVisitor<Unit> {
+    /** Heading IDs already emitted across this comment for deterministic JEP 467 deduplication. */
+    private val usedHeadingIds = HashSet<String>()
+
     /**
      * Prints [content] as part of a Javadoc comment to [writer].
      *
@@ -58,10 +63,15 @@ internal class JavadocContentPrinter(
     }
 
     override fun visit(inlineTag: JavadocInlineTag) {
-        writer.print("{@")
-        writer.print(inlineTag.tagType)
-        inlineTag.printTagContents(this)
-        writer.print("}")
+        val tagData = inlineTag.tagData
+        if (tagData != null) {
+            tagData.printInlineTag(inlineTag, this)
+        } else {
+            writer.print("{@")
+            writer.print(inlineTag.tagType)
+            inlineTag.printTagContents(this)
+            writer.print("}")
+        }
     }
 
     override fun visit(text: JavadocText) {
@@ -79,8 +89,12 @@ internal class JavadocContentPrinter(
         }
     }
 
+    override fun visit(markdown: MarkdownContent) {
+        MarkdownHtmlPrinter(writer, context, usedHeadingIds).print(markdown)
+    }
+
     val containingClassName
-        get() = context.containingClassItem?.qualifiedName()
+        get() = context.containingClassItem?.let { context.resolveClassReferenceName(it) }
 
     companion object {
         /** Check to see whether [JavadocContent] starts with a newline character. */

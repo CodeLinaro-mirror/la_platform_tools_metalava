@@ -61,8 +61,16 @@ object JavacHelper {
         }
     }
 
-    /** Compile the [sources] into [outputDirectory] throwing an exception if it fails. */
-    fun compile(outputDirectory: File, sources: List<File>, classPath: List<File> = emptyList()) {
+    /**
+     * Compile the [sources] into [outputDirectory] passing any extra [javacArgs] to `javac`,
+     * throwing an exception if it fails.
+     */
+    fun compile(
+        outputDirectory: File,
+        sources: List<File>,
+        classPath: List<File> = emptyList(),
+        javacArgs: List<String> = emptyList(),
+    ) {
         runCommand(
             "$jdkPath/bin/javac",
             buildList {
@@ -72,8 +80,9 @@ object JavacHelper {
                     add("-cp")
                     add(classPath.joinToString(":"))
                 }
+                addAll(javacArgs)
                 sources.mapTo(this) { it.path }
-            }
+            },
         )
     }
 
@@ -94,11 +103,15 @@ object JavacHelper {
         )
     }
 
-    /** Compile the [sources] into [jarFile] throwing an exception if it fails. */
+    /**
+     * Compile the [sources] into [jarFile] passing any extra [javacArgs] to `javac`, throwing an
+     * exception if it fails.
+     */
     fun compileAndJar(
         jarFile: File,
         sources: List<TestFile>,
         classPath: List<TestFile> = emptyList(),
+        javacArgs: List<String> = emptyList(),
     ) {
         // Make sure that the directory in which the jar file will be written exists.
         val jarDir = jarFile.parentFile
@@ -114,7 +127,7 @@ object JavacHelper {
         val classPathFiles = classPath.map { it.createFile(classPathDir) }
 
         // Compile the source files.
-        compile(outputDirectory = classesDir, sourceFiles, classPathFiles)
+        compile(outputDirectory = classesDir, sourceFiles, classPathFiles, javacArgs)
 
         // Jar up the class files.
         jar(jarFile, classesDir)

@@ -27,9 +27,6 @@ interface AnnotationManager {
      */
     val apiSurfaceSelector: ApiSurfaceSelector
 
-    /** The optional previously released [Codebase] to check against when reverting flagged APIs. */
-    val previouslyReleasedCodebase: Codebase?
-
     /** Get the [AnnotationInfo] for the specified [annotation]. */
     fun getAnnotationInfo(annotation: AnnotationItem): AnnotationInfo
 
@@ -39,9 +36,6 @@ interface AnnotationManager {
      * Annotations that should not be used internally are mapped to null.
      */
     fun normalizeInputName(qualifiedName: String): String?
-
-    /** Finds the corresponding item in the previously released API, if available. */
-    fun findPreviouslyReleasedItem(item: SelectableItem): SelectableItem? = null
 
     /**
      * Maps an annotation name to the name to be used in signatures/stubs/external annotation files.
@@ -68,53 +62,6 @@ interface AnnotationManager {
     val typedefMode: TypedefMode
 }
 
-/** Base class for [AnnotationManager] instances. */
-abstract class BaseAnnotationManager : AnnotationManager {
-
-    /**
-     * A map from the annotation key (returned by [getKeyForAnnotationItem]) to the corresponding
-     * [AnnotationInfo] (returned by [computeAnnotationInfo]).
-     */
-    private val annotationKeyToInfo = mutableMapOf<String, AnnotationInfo>()
-
-    override fun getAnnotationInfo(annotation: AnnotationItem): AnnotationInfo {
-        val key = getKeyForAnnotationItem(annotation)
-        val existing = annotationKeyToInfo[key]
-        if (existing != null) {
-            return existing
-        }
-        val info = computeAnnotationInfo(annotation)
-        annotationKeyToInfo[key] = info
-        return info
-    }
-
-    /**
-     * Construct a key that differentiates between all instances of the annotation class with the
-     * same qualified name as [annotationItem] that have different [AnnotationInfo].
-     *
-     * e.g. if annotation `A()` and `A(value=2)` would both produce the same [AnnotationInfo]
-     * (because the `value` attribute is ignored when computing it) then they should just use `A` as
-     * the key. However, if they would produce different [AnnotationInfo] objects (because the
-     * `value` attribute is used when computing it) then they should create a key that includes the
-     * `value`.
-     *
-     * Note: it is safe to use `annotationItem.qualifiedName!!` as [AnnotationItem.qualifiedName] is
-     * guaranteed not to be `null` when this method is called.
-     */
-    protected abstract fun getKeyForAnnotationItem(annotationItem: AnnotationItem): String
-
-    /**
-     * Compute an [AnnotationInfo] from the [annotationItem].
-     *
-     * This should only use attributes of the [annotationItem] if they are included in the key
-     * returned by [getKeyForAnnotationItem] for this [annotationItem].
-     *
-     * Note: it is safe to use `annotationItem.qualifiedName!!` as [AnnotationItem.qualifiedName] is
-     * guaranteed not to be `null` when this method is called.
-     */
-    internal abstract fun computeAnnotationInfo(annotationItem: AnnotationItem): AnnotationInfo
-}
-
 /**
  * A no op implementation of [AnnotationManager] that is suitable for use by the deprecated,
  * external use only `ApiFile.parseApi(String,String,Boolean?)` and the for test only
@@ -126,29 +73,8 @@ abstract class BaseAnnotationManager : AnnotationManager {
  */
 internal class NoOpAnnotationManager : BaseAnnotationManager() {
 
-    override val apiSurfaceSelector: ApiSurfaceSelector = ApiSurfaceSelector.DEFAULT
-
-    override val previouslyReleasedCodebase: Codebase?
-        get() = null
-
-    override fun getKeyForAnnotationItem(annotationItem: AnnotationItem): String {
-        // Just use the qualified name as the key as [computeAnnotationInfo] does not use anything
-        // else.
-        return annotationItem.qualifiedName
-    }
-
     override fun computeAnnotationInfo(annotationItem: AnnotationItem) =
         NoOpAnnotationInfo(annotationItem)
-
-    override fun normalizeInputName(qualifiedName: String): String {
-        return qualifiedName
-    }
-
-    override fun normalizeOutputName(qualifiedName: String, target: AnnotationTarget): String {
-        return qualifiedName
-    }
-
-    override val typedefMode: TypedefMode = TypedefMode.NONE
 }
 
 /**

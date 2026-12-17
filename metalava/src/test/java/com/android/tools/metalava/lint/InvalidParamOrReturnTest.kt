@@ -16,8 +16,8 @@
 
 package com.android.tools.metalava.lint
 
+import com.android.tools.metalava.AndroidApiCheckIssues
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 
@@ -26,7 +26,7 @@ class InvalidParamOrReturnTest : DriverTest() {
     @Test
     fun `Test invalid param or return formatting`() {
         check(
-            extraArguments = warningIssues(Issues.INVALID_PARAM_OR_RETURN),
+            extraArguments = warningIssues(AndroidApiCheckIssues.INVALID_PARAM_OR_RETURN),
             expectedIssues =
                 """
                 src/android/pkg/JavadocTest.java:32: warning: Parameter 'p1' of method 'methodBad' must not end with sentence-terminal punctuation: Upper case start. [InvalidParamOrReturn]

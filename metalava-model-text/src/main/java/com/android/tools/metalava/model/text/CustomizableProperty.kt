@@ -16,7 +16,7 @@
 
 package com.android.tools.metalava.model.text
 
-import com.android.tools.metalava.model.FlaggedApiInheritance
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.text.FileFormat.Builder
 import com.android.tools.metalava.model.text.FileFormat.Companion.parseSpecifier
@@ -39,6 +39,14 @@ import kotlin.reflect.KProperty
 class CustomizableProperty<T>
 private constructor(
     val defaultable: Boolean,
+    /**
+     * Whether this property affects API selection from sources (rather than only formatting of a
+     * parsed signature file).
+     *
+     * Such properties cannot have their structural impact tested solely by re-serializing an
+     * existing signature file.
+     */
+    val affectsApiSelection: Boolean,
     val defaultValue: T,
     /** Syntax of command line values. */
     val valueSyntax: String,
@@ -55,10 +63,12 @@ private constructor(
         /** Factory method for a [Boolean] [CustomizableProperty] */
         private fun booleanProperty(
             defaultable: Boolean = false,
+            affectsApiSelection: Boolean = false,
             help: String,
         ) =
             CustomizableProperty(
                 defaultable,
+                affectsApiSelection,
                 defaultValue = false,
                 "yes|no",
                 help,
@@ -83,6 +93,7 @@ private constructor(
         /** Factory method for an [E] [CustomizableProperty] */
         private inline fun <reified E : Enum<E>> enumProperty(
             defaultable: Boolean = false,
+            affectsApiSelection: Boolean = false,
             defaultValue: E,
             help: String,
             entryFilter: (E) -> Boolean = { true },
@@ -91,6 +102,7 @@ private constructor(
             val valueSyntax = entries.joinToString("|") { it.stringFromEnum() }
             return CustomizableProperty(
                 defaultable,
+                affectsApiSelection,
                 defaultValue,
                 valueSyntax,
                 help,
@@ -102,6 +114,7 @@ private constructor(
         /** Factory method for an [E] [CustomizableProperty] */
         private inline fun <reified E : Enum<E>> optionalEnumProperty(
             defaultable: Boolean = false,
+            affectsApiSelection: Boolean = false,
             defaultValue: E?,
             help: String,
         ): CustomizableProperty<E?> {
@@ -109,6 +122,7 @@ private constructor(
             val valueSyntax = entries.joinToString("|") { it.stringFromEnum() }
             return CustomizableProperty(
                 defaultable,
+                affectsApiSelection,
                 defaultValue,
                 valueSyntax,
                 help,
@@ -158,6 +172,7 @@ private constructor(
         ) =
             CustomizableProperty(
                 defaultable = false,
+                affectsApiSelection = false,
                 defaultValue = null,
                 valueSyntax = valueSyntax,
                 help = help,
@@ -219,32 +234,28 @@ private constructor(
 
         // The following values must be in alphabetical order.
 
-        /** add-additional-overrides=[yes|no] */
+        /** add-additional-overrides=[no|yes|minimal] */
         val ADD_ADDITIONAL_OVERRIDES by
-            booleanProperty(
+            enumProperty<AdditionalOverrides>(
                 defaultable = true,
+                affectsApiSelection = true,
+                defaultValue = AdditionalOverrides.MINIMAL,
                 help =
                     """
-                        If `yes` then add additional overrides into the signature file that are
-                        needed in order to create compilable stubs from the signature file.
-                    """,
-            )
+                        Specifies which additional method overrides are included in the signature
+                        file in order to create compilable stubs from the signature file. The
+                        default is `minimal`.
 
-        val FLAGGED_API_INHERITANCE by
-            enumProperty<FlaggedApiInheritance>(
-                defaultable = true,
-                defaultValue = FlaggedApiInheritance.NONE,
-                help =
-                    """
-                        Specifies whether `@FlaggedApi` annotations are inherited in signature
-                        files.
+                        `no` - do not add additional overrides solely for stub compilation.
 
-                        `none` (default) - they are not inherited. This can make it difficult to
-                        determine whether a nested class is flagged when reviewin as the containing
-                        class may be out of view or even in another file altogether.
+                        `yes` - legacy mode that adds additional overrides needed to compile stubs,
+                        including some overrides that are not strictly required (such as
+                        `java.lang.Object` methods on classes implementing interfaces, single
+                        `default` interface method overrides on non-subclassable classes, and
+                        interface overrides of multiple `abstract` super methods).
 
-                        `nested-classes` - they are inherited onto nested classes that do not have
-                        their own `@FlaggedApi` annotation.
+                        `minimal` - adds only the additional overrides strictly needed to compile
+                        stubs and their reverse dependencies.
                     """,
             )
 
@@ -650,6 +661,11 @@ internal constructor(
     /** Set [property] to [value]. */
     operator fun <T> set(property: CustomizableProperty<T>, value: T) {
         map[property] = value
+    }
+
+    /** Remove any entry for [property] from this map. */
+    fun remove(property: CustomizableProperty<*>) {
+        map.remove(property)
     }
 
     /**

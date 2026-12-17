@@ -16,6 +16,7 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
 import kotlin.test.assertEquals
 
 /** Dump the internal structure of this [JavadocContent]. */
@@ -55,6 +56,13 @@ internal fun JavadocContent?.dumpContentStructure(): String = buildString {
                 appendPrefix()
                 append("text: '")
                 append(text.contents.replace("\n", "\\n"))
+                append("'\n")
+            }
+
+            override fun visit(markdown: MarkdownContent) {
+                appendPrefix()
+                append("markdown: '")
+                append(markdown.expandedSource.replace("\n", "\\n"))
                 append("'\n")
             }
         }

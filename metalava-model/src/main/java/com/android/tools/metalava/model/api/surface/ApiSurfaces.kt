@@ -38,6 +38,12 @@ sealed interface ApiSurfaces {
     /** Map from [ApiSurface.name] to [ApiSurface]. */
     val byName: Map<String, ApiSurface>
 
+    /**
+     * The [ApiReferenceStrategy] for checking whether a reference from one item to another item is
+     * valid in these [ApiSurfaces].
+     */
+    val referenceStrategy: ApiReferenceStrategy
+
     companion object {
         /** Returns a simple initializer for use with [build]. */
         private fun simpleSurfacesInitializer(needsBase: Boolean): Builder.() -> Unit = {
@@ -106,11 +112,16 @@ sealed interface ApiSurfaces {
          *
          * If the surface is the one to be created then [isMain] must be `true`. Exactly one surface
          * can have [isMain] set to `true`, none or more than one will fail.
+         *
+         * @param additionalSurfaceNames optional names of extended surfaces that were folded into
+         *   this surface (for example, when a `standalone` surface folds in the surfaces it
+         *   extends).
          */
         fun createSurface(
             name: String,
             extends: String? = null,
             isMain: Boolean = false,
+            additionalSurfaceNames: Set<String> = emptySet(),
         )
     }
 }
@@ -128,6 +139,8 @@ private class DefaultApiSurfaces(initializer: ApiSurfaces.Builder.() -> Unit) : 
 
     override val byName: Map<String, ApiSurface>
 
+    override val referenceStrategy: ApiReferenceStrategy
+
     init {
         // Create a builder for this.
         val builder = BuilderImpl(this)
@@ -143,6 +156,10 @@ private class DefaultApiSurfaces(initializer: ApiSurfaces.Builder.() -> Unit) : 
         variants = builder.variants
 
         byName = all.associateBy { it.name }
+
+        // Create the default reference strategy that checks references against the main surface
+        // and its included surfaces.
+        referenceStrategy = TargetSurfaceReferenceStrategy(main)
     }
 
     /** Provides support for initializing [apiSurfaces] by implementing [ApiSurfaces.Builder]. */
@@ -177,6 +194,7 @@ private class DefaultApiSurfaces(initializer: ApiSurfaces.Builder.() -> Unit) : 
             name: String,
             extends: String?,
             isMain: Boolean,
+            additionalSurfaceNames: Set<String>,
         ) {
             val existing = nameToSurface[name]
             if (existing != null) error("Duplicate surfaces called `$name`")
@@ -196,6 +214,7 @@ private class DefaultApiSurfaces(initializer: ApiSurfaces.Builder.() -> Unit) : 
                     extendsSurface,
                     isMain,
                     allVariants,
+                    additionalSurfaceNames,
                 )
             nameToSurface[name] = surface
 
@@ -225,6 +244,7 @@ private class DefaultApiSurface(
     override val extends: DefaultApiSurface?,
     override val isMain: Boolean,
     allVariants: MutableList<ApiVariant>,
+    additionalSurfaceNames: Set<String>,
 ) : ApiSurface() {
 
     /**
@@ -256,6 +276,9 @@ private class DefaultApiSurface(
     override val narrowerSurfaces: Set<ApiSurface> = extends?.includedSurfaces ?: emptySet()
 
     override val includedSurfaces = narrowerSurfaces + this
+
+    override val includedSurfaceNames: Set<String> =
+        (extends?.includedSurfaceNames ?: emptySet()) + additionalSurfaceNames + name
 
     override fun variantFor(type: ApiVariantType): ApiVariant {
         return variants[type.ordinal]

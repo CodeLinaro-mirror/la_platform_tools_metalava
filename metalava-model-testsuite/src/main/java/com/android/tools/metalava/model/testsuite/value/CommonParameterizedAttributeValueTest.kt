@@ -43,7 +43,7 @@ class CommonParameterizedAttributeValueTest :
     fun testAttributeValue() {
         // This is identical for all annotation attribute use sites so only needs testing once.
         checkExpectedValue {
-            val annotation = testClassItem.modifiers.annotations().first()
+            val annotation = testClassItem.modifiers.annotations.first()
             val annotationAttribute = annotation.assertAttribute(ATTRIBUTE_NAME)
 
             annotationAttribute.value

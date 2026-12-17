@@ -16,7 +16,6 @@
 
 package com.android.tools.metalava.cli.help
 
-import com.android.tools.metalava.ARG_ANDROID_JAR_PATTERN
 import com.android.tools.metalava.ARG_API_SURFACE
 import com.android.tools.metalava.ARG_CONFIG_FILE
 import com.android.tools.metalava.ARG_HIDE_ANNOTATION
@@ -24,27 +23,30 @@ import com.android.tools.metalava.ARG_SHOW_ANNOTATION
 import com.android.tools.metalava.ARG_SHOW_UNANNOTATED
 import com.android.tools.metalava.apilevels.PatternNode
 import com.android.tools.metalava.cli.common.ARG_STUB_PACKAGES
-import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
+import com.android.tools.metalava.cli.common.MetalavaLocalization
 import com.android.tools.metalava.cli.common.buildDefinitionListHelp
+import com.android.tools.metalava.cli.common.filterOptionTypoSuggestions
 import com.android.tools.metalava.cli.common.stdout
-import com.android.tools.metalava.cli.common.terminal
 import com.android.tools.metalava.model.text.CustomizableProperty
 import com.android.tools.metalava.model.text.FileFormat
-import com.github.ajalt.clikt.core.CliktCommand
+import com.android.tools.metalava.model.text.PropertyMap
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.subcommands
-import com.github.ajalt.clikt.output.Localization
 
-class HelpCommand :
-    CliktCommand(
-        help = "Provides help for general metalava concepts.",
-        invokeWithoutSubcommand = true,
-    ) {
+class HelpCommand : CoreCliktCommand() {
+
+    override val invokeWithoutSubcommand: Boolean = true
+
+    override fun help(context: Context): String = "Provides help for general metalava concepts."
 
     init {
         context {
+            filterOptionTypoSuggestions()
+
             localization =
-                object : Localization {
+                object : MetalavaLocalization() {
                     override fun commandsTitle(): String {
                         return "Concepts"
                     }
@@ -53,8 +55,6 @@ class HelpCommand :
                         return "<concept>..."
                     }
                 }
-
-            helpFormatter = MetalavaHelpFormatter(this@HelpCommand::terminal, localization)
 
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()
@@ -70,7 +70,7 @@ class HelpCommand :
 
     override fun run() {
         if (currentContext.invokedSubcommand == null) {
-            stdout.println(getFormattedHelp())
+            stdout.println(getFormattedHelp().orEmpty())
         }
     }
 }
@@ -120,15 +120,16 @@ private fun <T> StringBuilder.appendPropertyLine(
 }
 
 /**
- * Append a description to this [StringBuilder] of the delta between [baseDefaults] and [version].
+ * Append a description to this [StringBuilder] of the delta between [baseMap] and [map] for
+ * [property].
  */
 private fun <T> StringBuilder.appendPropertyDeltaDescription(
-    version: FileFormat.Version,
     property: CustomizableProperty<T>,
-    baseDefaults: FileFormat?
+    map: PropertyMap,
+    baseMap: PropertyMap?,
 ) {
-    val value = version.defaults.propertyMap[property]
-    val baseValue = baseDefaults?.propertyMap?.get(property)
+    val value = map[property]
+    val baseValue = baseMap?.get(property)
     if (baseValue == value) return
 
     if (baseValue != null) {
@@ -150,9 +151,13 @@ fun constructVersionHelp(version: FileFormat.Version): String = buildString {
     append(version.help.trimIndent())
     val baseVersion = version.baseVersion
     val delta = buildString {
-        val baseDefaults = baseVersion?.defaults
+        val basePropertyMap = baseVersion?.defaults?.propertyMap
         for (property in sortedCustomizableProperties) {
-            appendPropertyDeltaDescription(version, property, baseDefaults)
+            appendPropertyDeltaDescription(
+                property = property,
+                map = version.defaults.propertyMap,
+                baseMap = basePropertyMap,
+            )
         }
     }
     if (delta.isNotEmpty()) {
@@ -162,9 +167,28 @@ fun constructVersionHelp(version: FileFormat.Version): String = buildString {
         append(delta)
         append("```\n")
     }
+    val overridableDelta = buildString {
+        val baseOverridable = baseVersion?.overridableDefaults
+        for (property in sortedCustomizableProperties) {
+            appendPropertyDeltaDescription(
+                property = property,
+                map = version.overridableDefaults,
+                baseMap = baseOverridable,
+            )
+        }
+    }
+    if (overridableDelta.isNotEmpty()) {
+        append("\n")
+        append(
+            "It also sets the following default properties which can be overridden using `--format-defaults`:\n"
+        )
+        append("```\n")
+        append(overridableDelta)
+        append("```\n")
+    }
 }
 
-private fun signatureFileFormatsHelp(): CliktCommand {
+private fun signatureFileFormatsHelp(): CoreCliktCommand {
 
     /** Construct help for the different [FileFormat.Version]s. */
     fun versionHelp(): String {
@@ -181,11 +205,7 @@ private fun signatureFileFormatsHelp(): CliktCommand {
         )
     }
 
-    /**
-     * Construct help for the different [CustomizableProperty]s.
-     *
-     * @param filter filter the properties for which help will be provided.
-     */
+    /** Construct help for the different [CustomizableProperty]s. */
     fun customizablePropertyHelp(): String {
         fun CustomizableProperty<*>.labelGetter() = "`$propertyName = $valueSyntax`"
         return buildDefinitionListHelp(
@@ -200,7 +220,7 @@ private fun signatureFileFormatsHelp(): CliktCommand {
 
     return SimpleHelpCommand(
         name = "signature-file-formats",
-        help =
+        helpProvider = {
             """
 Describes the different signature file formats.
 
@@ -217,10 +237,11 @@ Currently, metalava supports the following versions:
 ${versionHelp()}
             """
                 .trimIndent()
+        },
     )
 }
 
-private fun historicalApiPatterns(): CliktCommand {
+private fun historicalApiPatterns(): CoreCliktCommand {
     /** Construct help for the different [PatternNode.Placeholder]s. */
     fun placeholderHelp(): String {
         fun PatternNode.Placeholder.labelGetter() = "`$label`"
@@ -250,9 +271,9 @@ private fun historicalApiPatterns(): CliktCommand {
 
     return SimpleHelpCommand(
         name = "historical-api-patterns",
-        help =
+        helpProvider = {
             """
-Explains the syntax and behavior of historical API patterns used in options like $ARG_ANDROID_JAR_PATTERN.
+Explains the syntax and behavior of historical API patterns used in options like `api-history --pattern`.
 
 A historical API pattern is used to find historical versioned API files that are used to construct a
 history of an API surface, e.g. when items were added, removed, deprecated, etc.. It allows for
@@ -260,19 +281,26 @@ efficiently scanning a directory for matching files, or matching a given file. I
 information is extracted from the file path, e.g. version, that is used when constructing the API
 history.
 
+A pattern starting with `!` is an exclusion pattern. Any file matched by an exclusion pattern will
+be ignored by any subsequent patterns.
+
 Each pattern contains placeholders which match part of a file name, extracts the value, possibly
 filters it and then stores it in a property. Each property can have at most a single associated
 placeholder in each pattern.
 
-A `version` placeholder is mandatory but the other options are optional. Files that match a
-pattern are assumed to provide the definition of that version of the API. e.g. given a pattern of
-`prebuilts/sdk/{version:level}/public/android.jar` then it will match a file like
-`prebuilts/sdk/1/public/android.jar` and that file is assumed to define version 1 of the API.
+A `version` placeholder is mandatory in non-exclusion patterns, all other placeholders are optional.
+Files that match a non-exclusion pattern are assumed to provide the definition of that version of
+the API. e.g. given a pattern of `prebuilts/sdk/{version:level}/public/api/android.txt` then it will
+match a file like `prebuilts/sdk/1/public/api/android.txt` and that file is assumed to define version 1
+of the API.
 
 Patterns can also include any number of wildcards:
 
 * `*` - matches any characters within  a file name, but not into sub-directories. e.g. `foo/b*h/bar`
   will match `foo/blah/bar` but not `foo/blah/blah/bar`.
+
+* `**` - matches zero or more directories in an exclusion pattern. Must match a whole directory
+  name. e.g. `!**/*-removed.txt` will match `foo-removed.txt` and `a/b/foo-removed.txt`.
 
 The supported properties are:
 ${propertyHelp()}
@@ -281,6 +309,7 @@ The supported placeholders are:
 ${placeholderHelp()}
             """
                 .trimIndent()
+        },
     )
 }
 

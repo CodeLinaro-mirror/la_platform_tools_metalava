@@ -18,12 +18,24 @@ package com.android.tools.metalava.model.source.javadoc
 
 import com.android.tools.metalava.model.source.doc.BlockTagSection
 import com.android.tools.metalava.model.source.doc.DocCommentPredicate
+import com.android.tools.metalava.model.source.markdown.CodeReferenceNode
+import com.android.tools.metalava.model.source.markdown.JavadocInlineTagNode
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
+import org.commonmark.node.Code
+import org.commonmark.node.FencedCodeBlock
+import org.commonmark.node.HardLineBreak
+import org.commonmark.node.HtmlBlock
+import org.commonmark.node.HtmlInline
+import org.commonmark.node.IndentedCodeBlock
+import org.commonmark.node.Node
+import org.commonmark.node.SoftLineBreak
+import org.commonmark.node.Text
 
 /**
  * A [JavadocContentVisitor] that will search [JavadocContent] for any text that satisfies
  * [predicate].
  */
-internal open class TextContainsAnyVisitor(private val predicate: (String) -> Boolean) :
+internal open class TextContainsAnyVisitor(protected val predicate: (String) -> Boolean) :
     DocCommentPredicate {
     /**
      * Checks to see whether [predicate] returns `true` for any text in [content].
@@ -38,7 +50,38 @@ internal open class TextContainsAnyVisitor(private val predicate: (String) -> Bo
 
     override fun visit(text: JavadocText) = predicate(text.contents)
 
+    override fun visit(markdown: MarkdownContent) = anyChildMatches(markdown.document)
+
     override fun visit(blockTagSection: BlockTagSection) = blockTagSection.contentMatches()
+
+    /**
+     * Return `true` if any text in [node] (including code and raw HTML literals) satisfies
+     * [predicate]. Subclasses may override to exempt or inspect specific node types.
+     */
+    protected open fun nodeMatches(node: Node): Boolean =
+        when (node) {
+            is Text -> predicate(node.literal ?: "")
+            is Code -> predicate(node.literal ?: "")
+            is HtmlInline -> predicate(node.literal ?: "")
+            is FencedCodeBlock -> predicate(node.literal ?: "")
+            is IndentedCodeBlock -> predicate(node.literal ?: "")
+            is HtmlBlock -> predicate(node.literal ?: "")
+            is SoftLineBreak,
+            is HardLineBreak -> predicate("\n")
+            is JavadocInlineTagNode -> visit(node.inlineTag)
+            is CodeReferenceNode -> node.tagData.textMatches(predicate) || anyChildMatches(node)
+            else -> anyChildMatches(node)
+        }
+
+    /** Return `true` if any direct child of [container] satisfies [nodeMatches]. */
+    private fun anyChildMatches(container: Node): Boolean {
+        var child = container.firstChild
+        while (child != null) {
+            if (nodeMatches(child)) return true
+            child = child.next
+        }
+        return false
+    }
 
     /** Check to see if the content matches [predicate]. */
     private fun DocTag.contentMatches() =

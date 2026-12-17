@@ -17,8 +17,8 @@
 package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.MemberItem
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.api.surface.ApiVariantSet
-import com.android.tools.metalava.reporter.Issues
 
 /** Base [SelectedApi] class for source [MemberItem]s. */
 internal open class MemberSourceSelectedApi<M : MemberItem>(
@@ -31,7 +31,7 @@ internal open class MemberSourceSelectedApi<M : MemberItem>(
         updateFromSelectableItem()
 
         // Propagate information from this to the parent, i.e. the containing class.
-        parent.propagateFromChild(itemApiVariants)
+        parent.propagateFromChild(rawItemApiVariants)
     }
 
     override fun propagateFromChild(childVariants: ApiVariantSet) =
@@ -59,9 +59,9 @@ internal open class MemberSourceSelectedApi<M : MemberItem>(
         // If the containing record class is part of an API surface, but this component member
         // was marked as hidden (resulting in empty API variants), report an error because record
         // components cannot be hidden independently of the record class.
-        if (parent.itemApiVariants.isNotEmpty() && itemApiVariants.isEmpty()) {
+        if (parent.rawItemApiVariants.isNotEmpty() && rawItemApiVariants.isEmpty()) {
             item.codebase.reporter.report(
-                Issues.HIDING_RECORD_COMPONENT,
+                ModelIssues.HIDING_RECORD_COMPONENT,
                 item,
                 "Cannot hide $recordComponentRelationship ${item.describe()} as it is an indivisible part of a record class"
             )
@@ -69,6 +69,6 @@ internal open class MemberSourceSelectedApi<M : MemberItem>(
 
         // Make sure that the component is in the same surfaces as the containing class, ensuring
         // its API surface membership strictly matches the record class.
-        itemApiVariants = parent.itemApiVariants
+        rawItemApiVariants = parent.rawItemApiVariants
     }
 }

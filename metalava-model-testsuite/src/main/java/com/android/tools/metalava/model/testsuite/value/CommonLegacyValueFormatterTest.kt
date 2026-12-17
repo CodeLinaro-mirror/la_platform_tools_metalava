@@ -16,6 +16,9 @@
 
 package com.android.tools.metalava.model.testsuite.value
 
+import com.android.tools.metalava.model.ANDROID_SDK_EXTENSION_API
+import com.android.tools.metalava.model.AnnotationFormatter
+import com.android.tools.metalava.model.AnnotationPurpose
 import com.android.tools.metalava.model.Assertions.Companion.assertClass
 import com.android.tools.metalava.model.Assertions.Companion.assertMethod
 import com.android.tools.metalava.model.Assertions.Companion.assertResolvedClass
@@ -23,10 +26,10 @@ import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassResolver
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.PrimitiveTypeItem.Primitive
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.SupportedInputFormats
+import com.android.tools.metalava.model.testing.value.annotationItem
 import com.android.tools.metalava.model.testing.value.annotationValue
 import com.android.tools.metalava.model.testing.value.arrayValue
 import com.android.tools.metalava.model.testing.value.fieldReferenceValue
@@ -46,6 +49,7 @@ import com.android.tools.metalava.testing.TestFileCacheRule
 import com.android.tools.metalava.testing.cacheIn
 import com.android.tools.metalava.testing.jarFromSources
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import com.android.tools.metalava.testing.kotlin
 import com.android.tools.metalava.testing.signature
 import kotlin.test.assertEquals
@@ -576,6 +580,30 @@ class CommonLegacyValueFormatterTest : BaseModelTest() {
                 "99",
                 fieldReferenceValue("test.pkg.AlwaysInline", "FIELD", literalValue(99))
             )
+        }
+    }
+
+    @Test
+    fun `Test annotation - always inline int field as decimal`() {
+        checkFormatting {
+            val annotation =
+                annotationItem(
+                    ANDROID_SDK_EXTENSION_API,
+                    "value" to
+                        fieldReferenceValue(
+                            "test.pkg.AlwaysInline",
+                            "FIELD",
+                            literalValue(30, nonLiteralInSource = true),
+                        ),
+                )
+            val actual =
+                AnnotationFormatter.legacyAnnotationFormatter()
+                    .formatAnnotation(
+                        annotation,
+                        AnnotationPurpose.ITEM,
+                        context = method,
+                    )
+            assertEquals("@SdkExtensionApi(30)", actual)
         }
     }
 }

@@ -67,4 +67,24 @@ class SignatureWriterTest {
         val output = runTest {}
         assertEquals("", output)
     }
+
+    @Test
+    fun `Test stripAndroidxAnnotationPrefix`() {
+        assertEquals(
+            "@Nullable",
+            SignatureWriter.stripAndroidxAnnotationPrefix("@androidx.annotation.Nullable"),
+        )
+        assertEquals(
+            "java.util.List<@NonNull java.lang.String>",
+            SignatureWriter.stripAndroidxAnnotationPrefix(
+                "java.util.List<@androidx.annotation.NonNull java.lang.String>"
+            ),
+        )
+        assertEquals(
+            "java.util.List<@android.annotation.NonNull java.lang.String>",
+            SignatureWriter.stripAndroidxAnnotationPrefix(
+                "java.util.List<@android.annotation.NonNull java.lang.String>"
+            ),
+        )
+    }
 }

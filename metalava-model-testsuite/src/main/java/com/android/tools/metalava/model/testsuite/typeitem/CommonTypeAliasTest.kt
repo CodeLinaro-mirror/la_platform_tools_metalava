@@ -49,7 +49,7 @@ class CommonTypeAliasTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val method = fooClass.methods().single()
+            val method = fooClass.methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun method(): test.pkg.GenericBar<java.lang.String?,java.lang.Integer>?"
@@ -106,11 +106,11 @@ class CommonTypeAliasTest : BaseModelTest() {
         ) {
             val commonMethod =
                 codebase.assertClass("test.pkg.FooKt").assertMethod("common", emptyList())
-            assertion(commonMethod.returnType())
+            assertion(commonMethod.returnType)
 
             val androidMethod =
                 codebase.assertClass("test.pkg.Foo_androidKt").assertMethod("android", emptyList())
-            assertion(androidMethod.returnType())
+            assertion(androidMethod.returnType)
         }
     }
 
@@ -271,9 +271,9 @@ class CommonTypeAliasTest : BaseModelTest() {
                 ),
         ) {
             val actualParentClass = codebase.assertClass("test.pkg.ActualParentClass")
-            val actualParentClassType = actualParentClass.type()
+            val actualParentClassType = actualParentClass.type
             val commonChildClass = codebase.assertClass("test.pkg.CommonChildClass")
-            assertThat(commonChildClass.superClassType()).isEqualTo(actualParentClassType)
+            assertThat(commonChildClass.superClassType).isEqualTo(actualParentClassType)
         }
     }
 
@@ -309,10 +309,10 @@ class CommonTypeAliasTest : BaseModelTest() {
                 ),
         ) {
             val actualParentClass = codebase.assertClass("test.pkg.ActualParentClass")
-            val actualParentClassType = actualParentClass.type()
+            val actualParentClassType = actualParentClass.type
             val commonChildClass = codebase.assertClass("test.pkg.CommonChildClass")
-            assertThat(commonChildClass.superClassType()).isEqualTo(actualParentClassType)
-            assertThat(commonChildClass.superClassType()!!.modifiers.isNullable).isFalse()
+            assertThat(commonChildClass.superClassType).isEqualTo(actualParentClassType)
+            assertThat(commonChildClass.superClassType!!.modifiers.isNullable).isFalse()
         }
     }
 
@@ -349,13 +349,13 @@ class CommonTypeAliasTest : BaseModelTest() {
                 ),
         ) {
             val aliasContainerClass = codebase.assertClass("test.pkg.AliasContainer")
-            assertThat(aliasContainerClass.interfaceTypes().joinToString { it.testTypeString() })
+            assertThat(aliasContainerClass.interfaceTypes.joinToString { it.testTypeString() })
                 .isEqualTo(
-                    "kotlin.collections.Iterable<java.lang.Integer>, java.lang.Iterable<java.lang.Integer>, kotlin.jvm.internal.markers.KMappedMarker"
+                    "java.lang.Iterable<java.lang.Integer>, kotlin.jvm.internal.markers.KMappedMarker"
                 )
 
-            val testMethod = aliasContainerClass.methods().single()
-            assertThat(testMethod.parameters().joinToString { it.type().testTypeString() })
+            val testMethod = aliasContainerClass.methods.single()
+            assertThat(testMethod.parameters.joinToString { it.type.testTypeString() })
                 .isEqualTo("kotlin.jvm.functions.Function1<? super java.lang.Integer,kotlin.Unit>")
         }
     }

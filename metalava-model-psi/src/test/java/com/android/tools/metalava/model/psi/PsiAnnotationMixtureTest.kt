@@ -27,6 +27,7 @@ import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import com.google.common.truth.Truth.assertThat
 import kotlin.test.Test
+import kotlin.test.assertNull
 
 class PsiAnnotationMixtureTest : BaseModelTest() {
     companion object {
@@ -83,19 +84,19 @@ class PsiAnnotationMixtureTest : BaseModelTest() {
                     annotationManager = noOpAnnotationManager,
                 ),
         ) {
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertThat(methods).hasSize(3)
 
             // @test.pkg.A int
             val primitiveMethod = methods[0]
-            val primitive = primitiveMethod.returnType()
+            val primitive = primitiveMethod.returnType
             assertThat(primitive).isInstanceOf(PrimitiveTypeItem::class.java)
             assertThat(primitive.annotationNames()).containsExactly("test.pkg.A")
             assertThat(primitiveMethod.annotationNames()).isEmpty()
 
             // @test.pkg.A String
             val stringMethod = methods[1]
-            val string = stringMethod.returnType()
+            val string = stringMethod.returnType
             assertThat(string).isInstanceOf(ClassTypeItem::class.java)
             assertThat(string.annotationNames()).containsExactly("test.pkg.A")
             val stringMethodAnnotations = stringMethod.annotationNames()
@@ -109,7 +110,7 @@ class PsiAnnotationMixtureTest : BaseModelTest() {
 
             // @test.pkg.A T
             val variableMethod = methods[2]
-            val variable = variableMethod.returnType()
+            val variable = variableMethod.returnType
             val typeParameter = variableMethod.typeParameterList.single()
             variable.assertReferencesTypeParameter(typeParameter)
             assertThat(variable.annotationNames()).containsExactly("test.pkg.A")
@@ -139,5 +140,95 @@ class PsiAnnotationMixtureTest : BaseModelTest() {
     @Test
     fun `Test kotlin usage, kotlin definition`() {
         runMixtureAnnotationTest(kotlinUsageSource, kotlinAnnotationSource)
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `correctIncorrectlyAppliedAnnotations skips non-emitted classes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package a.pkg;
+                        public class Foo {
+                            public String @b.pkg.Nullable [] bar() { return null; }
+                        }
+                    """
+                ),
+                sourcePathFiles =
+                    listOf(
+                        java(
+                            """
+                                package b.pkg;
+                                import java.lang.annotation.ElementType;
+                                import java.lang.annotation.Target;
+                                @Target(ElementType.TYPE_USE)
+                                public @interface Nullable {
+                                    class Helper {
+                                        public <T> @c.pkg.DeclAnno String genericMethod() { return null; }
+                                    }
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package c.pkg;
+                                import java.lang.annotation.ElementType;
+                                import java.lang.annotation.Target;
+                                @Target(ElementType.METHOD)
+                                public @interface DeclAnno {}
+                            """
+                        ),
+                    ),
+            ),
+            testFixture =
+                TestFixture(
+                    annotationManager = noOpAnnotationManager,
+                ),
+        ) {
+            codebase.assertClass("b.pkg.Nullable", expectedEmit = false)
+
+            // b.pkg.Nullable.Helper is not emitted, so correctIncorrectlyAppliedAnnotations()
+            // should not traverse its methods or resolve c.pkg.DeclAnno.
+            assertNull(codebase.findPackage("c.pkg"))
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `correctIncorrectlyAppliedAnnotations skips inaccessible classes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package a.pkg;
+                        class PackagePrivateFoo {
+                            public <T> @b.pkg.DeclAnno String genericMethod() { return null; }
+                        }
+                    """
+                ),
+                sourcePathFiles =
+                    listOf(
+                        java(
+                            """
+                                package b.pkg;
+                                import java.lang.annotation.ElementType;
+                                import java.lang.annotation.Target;
+                                @Target(ElementType.METHOD)
+                                public @interface DeclAnno {}
+                            """
+                        ),
+                    ),
+            ),
+            testFixture =
+                TestFixture(
+                    annotationManager = noOpAnnotationManager,
+                ),
+        ) {
+            // a.pkg.PackagePrivateFoo does not have API visibility, so
+            // correctIncorrectlyAppliedAnnotations() should not traverse its methods or resolve
+            // b.pkg.DeclAnno.
+            assertNull(codebase.findPackage("b.pkg"))
+        }
     }
 }
