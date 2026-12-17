@@ -18,7 +18,9 @@ package com.android.tools.metalava.model.api
 
 import com.android.tools.metalava.model.ANDROID_FLAGGED_API
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.ClassContentItem
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.ConstructorItem
 import com.android.tools.metalava.model.MemberItem
@@ -182,7 +184,7 @@ sealed class SelectedApi {
         val effectiveTraversal = traversal ?: OverrideFlagStateTraversal()
         val baseState =
             if (traversal == null) flagState else flagStateForTraversal(effectiveTraversal)
-        if (revertItem != null) {
+        if (revertItem != null || item.isFromClassPath()) {
             effectiveTraversal.lastResultWasCycleOnly = false
             return baseState
         }
@@ -308,9 +310,9 @@ sealed class SelectedApi {
         val isRemoved = itemApiVariants.isNotEmpty() && itemApiVariants.isHiddenOrRemoved()
         var state = if (isRemoved) FlagState.REMOVED else FlagState.NONE
 
-        // If the item is reverting to a previously released item, its `@FlaggedApi` annotations do
-        // not apply.
-        if (revertItem != null) return state
+        // If the item is reverting to a previously released item, or was loaded from the classpath,
+        // its `@FlaggedApi` annotations do not apply.
+        if (revertItem != null || item.isFromClassPath()) return state
 
         val directAnnotation =
             if (ignoreOwnFlaggedApi) null else findDirectFlaggedApi(directAnnotationSource)
@@ -437,15 +439,18 @@ sealed class SelectedApi {
 
     /**
      * Find any `@FlaggedApi` annotation directly on [target] (or on its exposed backing field when
-     * [target] is a Kotlin [PropertyItem] annotated with `@field:FlaggedApi`).
+     * [target] is a Kotlin [PropertyItem] annotated with `@field:FlaggedApi`), returning `null` for
+     * classpath items.
      */
-    private fun findDirectFlaggedApi(target: SelectableItem): AnnotationItem? =
-        target.modifiers.findAnnotation(ANDROID_FLAGGED_API)
+    private fun findDirectFlaggedApi(target: SelectableItem): AnnotationItem? {
+        if (target.isFromClassPath()) return null
+        return target.modifiers.findAnnotation(ANDROID_FLAGGED_API)
             ?: (target as? PropertyItem)
                 ?.backingField
                 ?.takeIf { it.modifiers.hasApiVisibility() }
                 ?.modifiers
                 ?.findAnnotation(ANDROID_FLAGGED_API)
+    }
 
     /**
      * Walk up [item]'s enclosing classes to find the nearest visible enclosing class with a
@@ -765,3 +770,13 @@ sealed class SelectedApi {
             }
     }
 }
+
+/**
+ * Whether this [SelectableItem] was loaded from the classpath ([ClassOrigin.CLASS_PATH]).
+ *
+ * `@FlaggedApi` annotations on classpath items are ignored because Metalava has neither the
+ * previously released API nor the flag configuration for external classpath dependencies (and
+ * jarjar may rewrite flag names in `.impl` jars).
+ */
+internal fun SelectableItem.isFromClassPath(): Boolean =
+    this is ClassContentItem && origin == ClassOrigin.CLASS_PATH

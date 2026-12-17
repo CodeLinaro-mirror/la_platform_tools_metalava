@@ -198,6 +198,8 @@ class SelectedApiUpdater(
         // determining whether the item is explicitly hidden.
         var flaggedApiAnnotation: AnnotationItem? = null
 
+        val isFromClassPath = item.isFromClassPath()
+
         // Iterate over the annotations, checking to see if any match the surface rules.
         val annotations = item.modifiers.annotations
         for (annotationItem in annotations) {
@@ -239,12 +241,19 @@ class SelectedApiUpdater(
                     }
                 }
             }
-                ?: annotationItem.apiFlag?.let { apiFlag ->
-                    // Save the @FlaggedApi annotation to check after verifying that the item is not
-                    // explicitly hidden.
-                    flaggedApiAnnotation = annotationItem
-                    if (apiFlag.revert) {
-                        revert = true
+                ?: if (isFromClassPath) {
+                    // Ignore `@FlaggedApi` annotations on classpath items so unknown or external
+                    // flags never revert/hide already-released dependency APIs or report
+                    // `NoPreviouslyReleasedApi` / `InvalidFlagNesting` on bytecode.
+                    null
+                } else {
+                    annotationItem.apiFlag?.let { apiFlag ->
+                        // Save the @FlaggedApi annotation to check after verifying that the item is
+                        // not explicitly hidden.
+                        flaggedApiAnnotation = annotationItem
+                        if (apiFlag.revert) {
+                            revert = true
+                        }
                     }
                 }
         }
@@ -912,8 +921,10 @@ class SelectedApiUpdater(
      * rather than addition.
      */
     private fun inheritedNonRemovalFlaggedApi(item: SelectableItem): AnnotationItem? {
+        if (item.isFromClassPath()) return null
         var enclosing = item.containingClass
         while (enclosing != null) {
+            if (enclosing.origin == ClassOrigin.CLASS_PATH) return null
             val enclosingApi = enclosing.selectedApi as? SourceSelectedApi<*>
             if (
                 enclosingApi != null && !enclosingApi.removed && !enclosingApi.hasRemovedAnnotation

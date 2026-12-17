@@ -5136,31 +5136,63 @@ class CommonFlagTest : BaseModelTest() {
             val mismatchedInner = flaggedBase.assertMethod("mismatchedInner", emptyList())
             val plainBase = codebase.resolveClass("other.pkg.PlainBase")!!
             val baseMethod = plainBase.assertMethod("flaggedMethod", emptyList())
+            val referenceStrategy = codebase.apiSurfaces.referenceStrategy
 
-            // TODO(b/568477816): Classpath @FlaggedApi annotations should be ignored so classpath
-            //  items are not reverted/hidden, source overrides are not reverted, and
-            //  InvalidFlagNesting is not reported on classpath bytecode.
-            assertTrue(flaggedBase.selectedApi.revert, "flaggedBase.revert")
-            assertTrue(flaggedBase.selectedApi.itemApiVariants.isEmpty(), "flaggedBase.variants")
-            assertTrue(nestedClass.selectedApi.itemApiVariants.isEmpty(), "nestedClass.variants")
+            assertFalse(flaggedBase.selectedApi.revert, "flaggedBase.revert")
+            assertTrue(flaggedBase.selectedApi.itemApiVariants.isNotEmpty(), "flaggedBase.variants")
+            assertTrue(nestedClass.selectedApi.itemApiVariants.isNotEmpty(), "nestedClass.variants")
             assertTrue(
-                mismatchedInner.selectedApi.itemApiVariants.isEmpty(),
+                mismatchedInner.selectedApi.itemApiVariants.isNotEmpty(),
                 "mismatchedInner.variants",
             )
-            assertTrue(baseMethod.selectedApi.revert, "baseMethod.revert")
-            assertTrue(baseMethod.selectedApi.itemApiVariants.isEmpty(), "baseMethod.variants")
-            assertTrue(subMethod.selectedApi.revert, "subMethod.revert")
-            assertTrue(subMethod.selectedApi.itemApiVariants.isEmpty(), "subMethod.variants")
+            assertFalse(baseMethod.selectedApi.revert, "baseMethod.revert")
+            assertTrue(baseMethod.selectedApi.itemApiVariants.isNotEmpty(), "baseMethod.variants")
+            assertFalse(subMethod.selectedApi.revert, "subMethod.revert")
+            assertTrue(subMethod.selectedApi.itemApiVariants.isNotEmpty(), "subMethod.variants")
 
-            assertAndRemoveReportedIssues(
-                """
-                    error: Cannot revert class other.pkg.FlaggedBase (or any other API item) as no previously released API has been provided [NoPreviouslyReleasedApi]
-                    error: @FlaggedApi flag other.pkg.flags.reverted_outer is reverted but contains flags in a conflicting state [InvalidFlagNesting]
-                    error: @FlaggedApi flag other.pkg.flags.kept_inner is not-finalized but is contained by a flag in a conflicting state [InvalidFlagNesting]
-                    error: Cannot revert method other.pkg.PlainBase.flaggedMethod() (or any other API item) as no previously released API has been provided [NoPreviouslyReleasedApi]
-                    MAIN_SRC/src/test/pkg/Sub.java:6: error: Cannot revert method test.pkg.Sub.flaggedMethod() (or any other API item) as no previously released API has been provided [NoPreviouslyReleasedApi]
-                """
+            assertSame(FlagState.NONE, flaggedBase.selectedApi.flagState, "flaggedBase.flagState")
+            assertSame(FlagState.NONE, nestedClass.selectedApi.flagState, "nestedClass.flagState")
+            assertSame(
+                FlagState.NONE,
+                mismatchedInner.selectedApi.flagState,
+                "mismatchedInner.flagState",
             )
+            assertSame(FlagState.NONE, baseMethod.selectedApi.flagState, "baseMethod.flagState")
+            assertSame(FlagState.NONE, subMethod.selectedApi.flagState, "subMethod.flagState")
+            assertSame(
+                FlagState.NONE,
+                baseMethod.selectedApi.codeReferenceFlagState,
+                "baseMethod.codeReferenceFlagState",
+            )
+            assertSame(
+                FlagState.NONE,
+                subMethod.selectedApi.codeReferenceFlagState,
+                "subMethod.codeReferenceFlagState",
+            )
+            assertNull(
+                flaggedBase.selectedApi.findDirectAdditionFlaggedApi(flaggedBase),
+                "flaggedBase.findDirectAdditionFlaggedApi",
+            )
+            assertNull(
+                nestedClass.selectedApi.findEffectiveAdditionFlaggedApi(nestedClass),
+                "nestedClass.findEffectiveAdditionFlaggedApi",
+            )
+            assertEquals(
+                ReferenceCheckResult.Valid,
+                referenceStrategy.checkReference(
+                    subClass,
+                    nestedClass,
+                    ReferenceKind.DOCUMENTATION
+                ),
+                "doc reference to nestedClass",
+            )
+            assertEquals(
+                ReferenceCheckResult.Valid,
+                referenceStrategy.checkReference(subClass, baseMethod, ReferenceKind.CODE),
+                "code reference to baseMethod",
+            )
+
+            assertAndRemoveReportedIssues("")
         }
     }
 
@@ -5207,39 +5239,22 @@ class CommonFlagTest : BaseModelTest() {
             val baseMethod = plainBase.assertMethod("flaggedMethod", emptyList())
             val referenceStrategy = codebase.apiSurfaces.referenceStrategy
 
-            // TODO(b/568477816): Classpath @FlaggedApi annotations should be ignored so flagState,
-            //  codeReferenceFlagState, and referenceStrategy treat classpath items as finalized and
-            //  do not propagate classpath flags onto source overrides.
-            assertEquals(
-                FlagState(
-                    addition = AdditionFlagState.Flagged(setOf("other.pkg.flags.reverted_outer")),
-                ),
-                flaggedBase.selectedApi.flagState,
-                "flaggedBase.flagState",
+            assertSame(FlagState.NONE, flaggedBase.selectedApi.flagState, "flaggedBase.flagState")
+            assertSame(FlagState.NONE, nestedClass.selectedApi.flagState, "nestedClass.flagState")
+            assertSame(FlagState.NONE, baseMethod.selectedApi.flagState, "baseMethod.flagState")
+            assertSame(FlagState.NONE, subMethod.selectedApi.flagState, "subMethod.flagState")
+            assertSame(
+                FlagState.NONE,
+                baseMethod.selectedApi.codeReferenceFlagState,
+                "baseMethod.codeReferenceFlagState",
+            )
+            assertSame(
+                FlagState.NONE,
+                subMethod.selectedApi.codeReferenceFlagState,
+                "subMethod.codeReferenceFlagState",
             )
             assertEquals(
-                FlagState(
-                    addition = AdditionFlagState.Flagged(setOf("other.pkg.flags.reverted_outer")),
-                ),
-                nestedClass.selectedApi.flagState,
-                "nestedClass.flagState",
-            )
-            assertEquals(
-                FlagState(
-                    addition = AdditionFlagState.Flagged(setOf("other.pkg.flags.method_flag")),
-                ),
-                baseMethod.selectedApi.flagState,
-                "baseMethod.flagState",
-            )
-            assertEquals(
-                FlagState(
-                    addition = AdditionFlagState.Flagged(setOf("other.pkg.flags.method_flag")),
-                ),
-                subMethod.selectedApi.flagState,
-                "subMethod.flagState",
-            )
-            assertEquals(
-                ReferenceCheckResult.UnguardedFlaggedApi(setOf("other.pkg.flags.reverted_outer")),
+                ReferenceCheckResult.Valid,
                 referenceStrategy.checkReference(
                     subClass,
                     nestedClass,
@@ -5248,7 +5263,7 @@ class CommonFlagTest : BaseModelTest() {
                 "doc reference to nestedClass",
             )
             assertEquals(
-                ReferenceCheckResult.UnguardedFlaggedApi(setOf("other.pkg.flags.method_flag")),
+                ReferenceCheckResult.Valid,
                 referenceStrategy.checkReference(subClass, baseMethod, ReferenceKind.CODE),
                 "code reference to baseMethod",
             )
