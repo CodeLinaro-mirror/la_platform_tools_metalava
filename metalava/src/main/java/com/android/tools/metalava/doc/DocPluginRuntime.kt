@@ -83,6 +83,9 @@ private constructor(
     /** Returns `true` if a documentation plugin with [pluginId] is active in this runtime. */
     fun hasPlugin(pluginId: String): Boolean = sessions.any { it.pluginId == pluginId }
 
+    /** Returns `true` if any active documentation plugin handles [qualifiedName]. */
+    fun handlesAnnotation(qualifiedName: String): Boolean = qualifiedName in sessionsByAnnotation
+
     /**
      * Dispatches [annotation] on [item] to all plugins registered for
      * [AnnotationItem.qualifiedName] in declared plugin order.

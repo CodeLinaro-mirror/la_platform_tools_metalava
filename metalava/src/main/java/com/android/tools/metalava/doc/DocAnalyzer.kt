@@ -283,7 +283,10 @@ internal constructor(
                             // The RequiresApi annotation can only be applied to SelectableItems,
                             // i.e. not ParameterItems, so ignore it on them.
                             if (item is SelectableItem) handleRequiresApi(annotation, item)
-                        "android.provider.Column" -> handleColumn(annotation, item)
+                        "android.provider.Column" ->
+                            if (!docPluginRuntime.handlesAnnotation(name)) {
+                                handleColumn(annotation, item)
+                            }
                         KOTLIN_DEPRECATED -> handleKotlinDeprecation(annotation, item)
                         "androidx.annotation.RestrictedForEnvironment" ->
                             handleRestrictedForEnvironment(annotation, item)

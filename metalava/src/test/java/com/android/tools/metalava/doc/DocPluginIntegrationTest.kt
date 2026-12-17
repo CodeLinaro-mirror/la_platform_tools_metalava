@@ -3613,8 +3613,6 @@ class DocPluginIntegrationTest : DriverTest() {
                     }
             }
 
-        // TODO(b/598111271): Built-in handleColumn currently runs alongside external plugins that
-        //  handle android.provider.Column, producing duplicate documentation and [MissingColumn].
         check(
             includeAndroidJar = true,
             docStubs = true,
@@ -3622,7 +3620,6 @@ class DocPluginIntegrationTest : DriverTest() {
             docPlugins = listOf(plugin),
             expectedIssues =
                 """
-                    src/test/pkg/ColumnTest.java:9: warning: Cannot find feature field for Cursor.NONEXISTENT required by field test.pkg.ColumnTest.BOGUS (may be hidden or removed) [MissingColumn]
                     src/test/pkg/ColumnTest.java:9: error: Plugin missing column for Cursor.NONEXISTENT [TestMissingColumn]
                 """,
             sourceFiles =
@@ -3660,11 +3657,7 @@ class DocPluginIntegrationTest : DriverTest() {
                             public class ColumnTest {
                             public ColumnTest() { throw new RuntimeException("Stub!"); }
                             @android.provider.Column(Cursor.NONEXISTENT) public static final java.lang.String BOGUS = "bogus";
-                            /**
-                             * This constant represents a column name that can be used with a {@link android.content.ContentProvider} through a {@link android.content.ContentValues} or {@link android.database.Cursor} object. The values stored in this column are {@link android.database.Cursor#FIELD_TYPE_STRING Cursor#FIELD_TYPE_STRING} .
-                             * <br>
-                             * Plugin column doc for FIELD_TYPE_STRING.
-                             */
+                            /** Plugin column doc for FIELD_TYPE_STRING. */
                             @android.provider.Column(android.database.Cursor.FIELD_TYPE_STRING) public static final java.lang.String DATA = "_data";
                             }
                         """,
