@@ -122,11 +122,6 @@ Usage: metalava help signature-file-formats
     default parameter values. If `yes` then it will use the pseudo modifier `optional` to indicate a parameter that has
     a default value.
 
-  * `include-receiver-keyword = yes|no` - Whether to include the `receiver` pseudo-modifier before receiver parameters
-    in the signature file.
-
-    This is a temporary option to allow rolling out the `receiver` pseudo-modifier incrementally.
-
   * `include-type-use-annotations = yes|no` - Whether to include type-use annotations in the signature file. Type-use
     annotations can only be included when `kotlin-name-type-order=true`, because the Java order makes it ambiguous
     whether an annotation is type-use.
@@ -256,7 +251,6 @@ Usage: metalava help signature-file-formats
   * `4.0` - Introduced support for improved Kotlin tracking. This is `2.0` plus the following properties:
 
       + include-default-parameter-values = yes
-      + include-receiver-keyword = yes
       + kotlin-style-nulls = yes
 
   * `5.0` - This is the first version that has full support for properties in the signature header. As such it does not

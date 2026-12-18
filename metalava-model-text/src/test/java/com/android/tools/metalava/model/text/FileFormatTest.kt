@@ -20,7 +20,6 @@ import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
-import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_RECEIVER_KEYWORD
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.KOTLIN_NAME_TYPE_ORDER
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.KOTLIN_STYLE_NULLS
@@ -49,7 +48,6 @@ import org.junit.Test
 val DEFAULTABLE_PROPERTY_NAMES =
     listOf(
         "add-additional-overrides",
-        "include-receiver-keyword",
         "java-record-classes",
         "java-sealed-classes",
         "normalize-abstract-modifier",
@@ -880,7 +878,6 @@ class FileFormatTest {
             """
                 add-additional-overrides=minimal
                 include-default-parameter-values=no
-                include-receiver-keyword=no
                 include-type-use-annotations=no
                 java-record-classes=no
                 java-sealed-classes=no
@@ -1289,19 +1286,5 @@ class FileFormatTest {
             "unexpected value for add-additional-overrides, found 'invalid', expected one of 'no', 'yes' or 'minimal'",
             e.message,
         )
-    }
-
-    @Test
-    fun `Check include-receiver-keyword defaults to true and supports --format-defaults`() {
-        assertFalse(FileFormat.V2[INCLUDE_RECEIVER_KEYWORD])
-        assertTrue(FileFormat.V4[INCLUDE_RECEIVER_KEYWORD])
-        assertTrue(FileFormat.V5[INCLUDE_RECEIVER_KEYWORD])
-        assertTrue(FileFormat.V6[INCLUDE_RECEIVER_KEYWORD])
-
-        val defaults = FileFormat.parseDefaults("include-receiver-keyword=yes")
-        val format = FileFormat.V5.copy(formatDefaults = defaults)
-        assertTrue(format[INCLUDE_RECEIVER_KEYWORD])
-        assertEquals("// Signature format: 5.0\n", format.header())
-        assertEquals("5.0", format.specifier())
     }
 }

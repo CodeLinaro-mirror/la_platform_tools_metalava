@@ -19,7 +19,6 @@ package com.android.tools.metalava.model.text
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
-import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_RECEIVER_KEYWORD
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_RECORD_CLASSES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.KOTLIN_NAME_TYPE_ORDER
@@ -153,7 +152,6 @@ data class FileFormat(
                     this[KOTLIN_STYLE_NULLS] = true
                     // This adds includeDefaultParameterValues = true
                     this[INCLUDE_DEFAULT_PARAMETER_VALUES] = true
-                    this[INCLUDE_RECEIVER_KEYWORD] = true
                 }
             },
             help =

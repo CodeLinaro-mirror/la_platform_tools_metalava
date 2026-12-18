@@ -270,20 +270,6 @@ private constructor(
                 """,
             )
 
-        /** include-receiver-keyword=[yes|no] */
-        val INCLUDE_RECEIVER_KEYWORD by
-            booleanProperty(
-                defaultable = true,
-                help =
-                    """
-                        Whether to include the `receiver` pseudo-modifier before receiver parameters
-                        in the signature file.
-
-                        This is a temporary option to allow rolling out the `receiver`
-                        pseudo-modifier incrementally.
-                    """,
-            )
-
         /** include-type-use-annotations=[yes|no] */
         val INCLUDE_TYPE_USE_ANNOTATIONS by
             booleanProperty(
