@@ -25,9 +25,16 @@ java_library_host {
     ],
     java_resource_dirs: ["src/main/resources/"],
     libs: [
+        "metalava-api-model",
         "metalava-model",
         "metalava-reporter",
         "metalava-model-source",
-        "metalava-tools-common-m2-deps",
+
+        "prebuilts-metalava-tracing",
+    ],
+    static_libs: [
+        // turbine-core (in external/turbine) statically links and exports guava
+        // and jspecify via exported_static_libs.
+        "turbine-core",
     ],
 }

@@ -16,9 +16,7 @@
 
 package com.android.tools.metalava
 
-import com.android.tools.metalava.cli.common.ARG_WARNING
-import com.android.tools.metalava.lint.DefaultLintErrorMessage
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.testing.KnownSourceFiles.sdkConstantSource
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 
@@ -26,7 +24,6 @@ class AndroidApiChecksTest : DriverTest() {
     @Test
     fun `Flag TODO documentation`() {
         check(
-            expectedFail = DefaultLintErrorMessage,
             expectedIssues =
                 """
                 src/android/pkg/Test.java:4: error: Documentation mentions 'TODO' [Todo]
@@ -72,11 +69,10 @@ class AndroidApiChecksTest : DriverTest() {
     @Test
     fun `Document Permissions`() {
         check(
-            expectedFail = DefaultLintErrorMessage,
             expectedIssues =
                 """
                 src/android/pkg/PermissionTest.java:14: error: Method 'test0' documentation mentions permissions without declaring @RequiresPermission [RequiresPermission]
-                src/android/pkg/PermissionTest.java:21: error: Method 'test1' documentation duplicates auto-generated documentation by @RequiresPermission. If the permissions are only required under certain circumstances use conditional=true to suppress the auto-documentation [RequiresPermission]
+                src/android/pkg/PermissionTest.java:21: warning: Method 'test1' documentation duplicates auto-generated documentation by @RequiresPermission. If the permissions are only required under certain circumstances use conditional=true to suppress the auto-documentation (ErrorWhenNew) [RequiresPermission]
                 src/android/pkg/PermissionTest.java:41: warning: Method 'conditionalBad' documentation does not explain when the conditional permission 'ACCESS_COARSE_LOCATION' is required. [ConditionalRequiresPermissionNotExplained]
                 """,
             sourceFiles =
@@ -137,6 +133,7 @@ class AndroidApiChecksTest : DriverTest() {
                             public static final String ACCESS_COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION";
                             public static final String ACCESS_FINE_LOCATION = "android.permission.ACCESS_FINE_LOCATION";
                             public static final String ACCOUNT_MANAGER = "android.permission.ACCOUNT_MANAGER";
+                            public static final String READ_PHONE_STATE = "android.permission.READ_PHONE_STATE";
                         }
                     }
                     """
@@ -144,7 +141,9 @@ class AndroidApiChecksTest : DriverTest() {
                     requiresPermissionSource
                 ),
             extraArguments =
-                arrayOf(ARG_WARNING, Issues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED.name),
+                warningIssues(
+                    AndroidApiCheckIssues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
+                ),
         )
     }
 
@@ -193,19 +192,20 @@ class AndroidApiChecksTest : DriverTest() {
                     ),
                 ),
             extraArguments =
-                arrayOf(ARG_WARNING, Issues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED.name),
+                warningIssues(
+                    AndroidApiCheckIssues.CONDITIONAL_REQUIRES_PERMISSION_NOT_EXPLAINED,
+                ),
         )
     }
 
     @Test
     fun `Document Intent Actions`() {
         check(
-            expectedFail = DefaultLintErrorMessage,
             expectedIssues =
                 """
-                src/android/pkg/IntentActionTest.java:19: error: Field 'FOO_BAR_ERROR_ACTION' is missing @BroadcastBehavior [BroadcastBehavior]
-                src/android/pkg/IntentActionTest.java:19: error: Field 'FOO_BAR_ERROR_ACTION' is missing @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION) [SdkConstant]
-                src/android/pkg/IntentActionTest.java:30: error: Field 'BAR_FOO_ERROR_ACTION' is missing @SdkConstant(SdkConstantType.ACTIVITY_INTENT_ACTION) [SdkConstant]
+                src/android/pkg/IntentActionTest.java:18: error: Field 'FOO_BAR_ERROR_ACTION' is missing @BroadcastBehavior [BroadcastBehavior]
+                src/android/pkg/IntentActionTest.java:18: error: Field 'FOO_BAR_ERROR_ACTION' is missing @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION) [SdkConstant]
+                src/android/pkg/IntentActionTest.java:29: error: Field 'BAR_FOO_ERROR_ACTION' is missing @SdkConstant(SdkConstantType.ACTIVITY_INTENT_ACTION) [SdkConstant]
                 """,
             sourceFiles =
                 arrayOf(
@@ -213,7 +213,6 @@ class AndroidApiChecksTest : DriverTest() {
                         """
                     package android.pkg;
 
-                    import android.Manifest;
                     import android.annotation.SdkConstant;
                     import android.annotation.SdkConstant.SdkConstantType;
                     import android.annotation.BroadcastBehavior;
@@ -259,7 +258,11 @@ class AndroidApiChecksTest : DriverTest() {
                 src/android/pkg/NullMentions.java:18: warning: Parameter 'param1' of 'method3' documentation mentions 'null' without declaring @NonNull or @Nullable [Nullable]
                 src/android/pkg/NullMentions.java:21: warning: Return value of 'method4' documentation mentions 'null' without declaring @NonNull or @Nullable [Nullable]
                 """,
-            extraArguments = arrayOf(ARG_WARNING, "Nullable"), // Hidden by default
+            extraArguments =
+                warningIssues(
+                    // Hidden by default
+                    AndroidApiCheckIssues.NULLABLE,
+                ),
             sourceFiles =
                 arrayOf(
                     java(
@@ -280,14 +283,14 @@ class AndroidApiChecksTest : DriverTest() {
                         /** Blah blah. Never null. */
                         public Object method2(Object param1) { return null; }
                         /** Blah blah. Never null.
-                         *  @param param1 Sometimes null. */
+                         *  @param param1 sometimes null */
                         public Object method3(Object param1) { return null; }
                         /** Blah blah. Never null.
-                         *  @return Sometimes null. */
+                         *  @return sometimes null */
                         public Object method4(Object param1) { return null; }
                         /** Blah blah. Never null.
-                         *  @param param1 Sometimes null.
-                         *  @return Sometimes null. */
+                         *  @param param1 sometimes null
+                         *  @return sometimes null */
                         public @Nullable Object method5(@Nullable Object param1) { return null; }
                     }
                     """
@@ -304,7 +307,11 @@ class AndroidApiChecksTest : DriverTest() {
                 """
                 src/android/pkg/NullMentions.java:16: warning: Field 'field1' documentation mentions constants without declaring an @IntDef [IntDef]
                 """,
-            extraArguments = arrayOf(ARG_WARNING, "IntDef"), // Hidden by default
+            extraArguments =
+                warningIssues(
+                    // Hidden by default
+                    AndroidApiCheckIssues.INT_DEF,
+                ),
             sourceFiles =
                 arrayOf(
                     java(

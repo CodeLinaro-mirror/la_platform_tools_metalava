@@ -38,19 +38,19 @@ class TextMethodItemTest : BaseTextCodebaseTest() {
             )
         ) {
             val cls = codebase.assertClass("test.pkg.Foo")
-            val ctorItem = cls.assertConstructor("")
-            val methodItem = cls.assertMethod("bar", "")
+            val ctorItem = cls.assertConstructor(emptyList())
+            val methodItem = cls.assertMethod("bar", emptyList())
 
-            assertNotNull(ctorItem.returnType())
+            assertNotNull(ctorItem.returnType)
             assertEquals(
                 "test.pkg.Foo",
-                ctorItem.returnType().toString(),
+                ctorItem.returnType.toString(),
                 "Return type of the constructor item must be the containing class."
             )
-            assertNotNull(methodItem.returnType())
+            assertNotNull(methodItem.returnType)
             assertEquals(
                 "void",
-                methodItem.returnType().toString(),
+                methodItem.returnType.toString(),
                 "Return type of an method item should match the expected value."
             )
         }

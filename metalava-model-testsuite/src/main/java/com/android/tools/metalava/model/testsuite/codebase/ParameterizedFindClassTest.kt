@@ -17,6 +17,7 @@
 package com.android.tools.metalava.model.testsuite.codebase
 
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.testing.forceResolveClasses
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -149,15 +150,15 @@ class ParameterizedFindClassTest : BaseModelTest() {
                 """
             ),
         ) {
-            val fooMethod = codebase.assertClass("test.pkg.Foo").methods().single()
+            val fooMethod = codebase.assertClass("test.pkg.Foo").methods.single()
 
             // Force loading of the Object classes by resolving the return type which is
             // java.lang.Object.
-            fooMethod.returnType().asClass()
+            fooMethod.returnType.forceResolveClasses(codebase)
 
             // Force loading of the Throwable classes by resolving the parameter's type which is
             // java.lang.Object.
-            fooMethod.parameters().single().type().asClass()
+            fooMethod.parameters.single().type.forceResolveClasses(codebase)
 
             val className = params.className
             val foundClass = codebase.findClass(className)

@@ -19,6 +19,8 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.model.AdditionalOverrides
+import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.testing.java
 import org.junit.Test
@@ -29,22 +31,32 @@ class AddAdditionalOverridesTest : DriverTest() {
         sourceFiles: Array<TestFile>,
         apiOriginal: String,
         apiWithAdditionalOverrides: String,
+        apiWithMinimalAdditionalOverrides: String = apiWithAdditionalOverrides,
         format: FileFormat = FileFormat.V2,
         extraArguments: Array<String> = emptyArray(),
     ) {
         // Signature content without additional overrides check
         check(
-            format = format,
+            format = format.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.NO },
             sourceFiles = sourceFiles,
-            api = apiOriginal,
+            expectedApiSignature = apiOriginal,
             extraArguments = extraArguments,
         )
 
         // Signature content with additional overrides check
         check(
-            format = format.copy(specifiedAddAdditionalOverrides = true),
+            format = format.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.YES },
             sourceFiles = sourceFiles,
-            api = apiWithAdditionalOverrides,
+            expectedApiSignature = apiWithAdditionalOverrides,
+            extraArguments = extraArguments,
+        )
+
+        // Signature content with minimal additional overrides check
+        check(
+            format =
+                format.buildCopy { this[ADD_ADDITIONAL_OVERRIDES] = AdditionalOverrides.MINIMAL },
+            sourceFiles = sourceFiles,
+            expectedApiSignature = apiWithMinimalAdditionalOverrides,
             extraArguments = extraArguments,
         )
     }
@@ -724,7 +736,7 @@ class AddAdditionalOverridesTest : DriverTest() {
                     ),
                 ),
             format = FileFormat.V2,
-            api =
+            expectedApiSignature =
                 """
                     // Signature format: 2.0
                     package test.pkg {
@@ -734,6 +746,233 @@ class AddAdditionalOverridesTest : DriverTest() {
                       }
                       public class PublicClass2 extends test.pkg.PublicClass1 {
                         ctor public PublicClass2();
+                      }
+                    }
+                """,
+        )
+    }
+
+    @Test
+    fun `Test abstract method override of concrete method that implements abstract method`() {
+        check(
+            sourceFiles =
+                arrayOf(
+                    // GrandParent defines `bar` as abstract, Parent implements `bar` concretely,
+                    // and Derived re-abstracts `bar`. The ElidingPredicate must not search past
+                    // `Parent.bar` (which is included in the API surface) to `GrandParent.bar` and
+                    // wrongly elide `Derived.bar`.
+                    java(
+                        """
+                            package test.pkg;
+
+                            public interface GrandParent<E> {
+                                Parent<E> bar(int i);
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class Parent<E> implements GrandParent<E> {
+                                public Parent<E> bar(int i) {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+
+                            public abstract class Derived<E> extends Parent<E> {
+                                public abstract Parent<E> bar(int i);
+                            }
+                        """
+                    ),
+                ),
+            format = FileFormat.V2,
+            expectedApiSignature =
+                """
+                    package test.pkg {
+                      public abstract class Derived<E> extends test.pkg.Parent<E> {
+                        ctor public Derived();
+                        method public abstract test.pkg.Parent<E> bar(int);
+                      }
+                      public interface GrandParent<E> {
+                        method public test.pkg.Parent<E> bar(int);
+                      }
+                      public abstract class Parent<E> implements test.pkg.GrandParent<E> {
+                        ctor public Parent();
+                        method public test.pkg.Parent<E> bar(int);
+                      }
+                    }
+                """,
+        )
+    }
+
+    @Test
+    fun `Minimal differs from yes and no on Object methods, final single default, and multiple abstract interfaces`() {
+        checkAddAdditionalOverrides(
+            sourceFiles =
+                arrayOf(
+                    java(
+                        """
+                            package test.pkg;
+                            public interface Named {
+                                @Override
+                                String toString();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class NamedImpl implements Named {
+                                public NamedImpl() {}
+                                @Override
+                                public String toString() { return ""; }
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface DefaultA {
+                                default void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public final class FinalDefaultImpl implements DefaultA {
+                                public FinalDefaultImpl() {}
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class OpenDefaultImpl implements DefaultA {
+                                public OpenDefaultImpl() {}
+                                @Override
+                                public void foo() {}
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface AbstractA {
+                                void m();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface AbstractB {
+                                void m();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public interface BothAbstract extends AbstractA, AbstractB {
+                                @Override
+                                void m();
+                            }
+                        """
+                    ),
+                ),
+            apiOriginal =
+                """
+                    package test.pkg {
+                      public interface AbstractA {
+                        method public void m();
+                      }
+                      public interface AbstractB {
+                        method public void m();
+                      }
+                      public interface BothAbstract extends test.pkg.AbstractA test.pkg.AbstractB {
+                      }
+                      public interface DefaultA {
+                        method public default void foo();
+                      }
+                      public final class FinalDefaultImpl implements test.pkg.DefaultA {
+                        ctor public FinalDefaultImpl();
+                      }
+                      public interface Named {
+                        method public String toString();
+                      }
+                      public class NamedImpl implements test.pkg.Named {
+                        ctor public NamedImpl();
+                      }
+                      public class OpenDefaultImpl implements test.pkg.DefaultA {
+                        ctor public OpenDefaultImpl();
+                      }
+                    }
+                """,
+            apiWithAdditionalOverrides =
+                """
+                    package test.pkg {
+                      public interface AbstractA {
+                        method public void m();
+                      }
+                      public interface AbstractB {
+                        method public void m();
+                      }
+                      public interface BothAbstract extends test.pkg.AbstractA test.pkg.AbstractB {
+                        method public void m();
+                      }
+                      public interface DefaultA {
+                        method public default void foo();
+                      }
+                      public final class FinalDefaultImpl implements test.pkg.DefaultA {
+                        ctor public FinalDefaultImpl();
+                        method public void foo();
+                      }
+                      public interface Named {
+                        method public String toString();
+                      }
+                      public class NamedImpl implements test.pkg.Named {
+                        ctor public NamedImpl();
+                        method public String toString();
+                      }
+                      public class OpenDefaultImpl implements test.pkg.DefaultA {
+                        ctor public OpenDefaultImpl();
+                        method public void foo();
+                      }
+                    }
+                """,
+            apiWithMinimalAdditionalOverrides =
+                """
+                    package test.pkg {
+                      public interface AbstractA {
+                        method public void m();
+                      }
+                      public interface AbstractB {
+                        method public void m();
+                      }
+                      public interface BothAbstract extends test.pkg.AbstractA test.pkg.AbstractB {
+                      }
+                      public interface DefaultA {
+                        method public default void foo();
+                      }
+                      public final class FinalDefaultImpl implements test.pkg.DefaultA {
+                        ctor public FinalDefaultImpl();
+                      }
+                      public interface Named {
+                        method public String toString();
+                      }
+                      public class NamedImpl implements test.pkg.Named {
+                        ctor public NamedImpl();
+                      }
+                      public class OpenDefaultImpl implements test.pkg.DefaultA {
+                        ctor public OpenDefaultImpl();
+                        method public void foo();
                       }
                     }
                 """,

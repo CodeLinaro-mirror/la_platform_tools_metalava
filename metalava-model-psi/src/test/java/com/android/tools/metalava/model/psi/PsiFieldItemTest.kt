@@ -17,6 +17,8 @@
 package com.android.tools.metalava.model.psi
 
 import com.android.tools.metalava.model.TypeNullability
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -27,16 +29,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class PsiFieldItemTest : BaseModelTest() {
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `backing fields have properties`() {
         runCodebaseTest(kotlin("class Foo(val bar: Int)")) {
-            val field = codebase.assertClass("Foo").fields().single()
+            val field = codebase.assertClass("Foo").fields.single()
 
             assertNotNull(field.property)
             assertSame(field, field.property?.backingField)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `no error for initializer of arrayOf`() {
         runCodebaseTest(
@@ -50,36 +54,39 @@ class PsiFieldItemTest : BaseModelTest() {
             )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val x = fooClass.fields().single()
-            assertNull(x.initialValue(false))
+            val x = fooClass.fields.single()
+            assertNull(x.constantValue)
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Duplicated field has correct nullability`() {
         runCodebaseTest(
-            java(
-                """
-                    package test.pkg;
-                    public class Foo {
-                        public final String foo = "string";
-                    }
-                """
-            ),
-            java(
-                """
-                    package test.pkg;
-                    public class Bar extends Foo {}
-                """
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Foo {
+                            public final String foo = "string";
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+                        public class Bar extends Foo {}
+                    """
+                )
             )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val fooField = fooClass.fields().single()
-            assertEquals(TypeNullability.NONNULL, fooField.type().modifiers.nullability)
+            val fooField = fooClass.fields.single()
+            assertEquals(TypeNullability.NONNULL, fooField.type.modifiers.nullability)
 
             val barClass = codebase.assertClass("test.pkg.Bar")
             val duplicated = fooField.duplicate(barClass)
-            assertEquals(TypeNullability.NONNULL, duplicated.type().modifiers.nullability)
+            assertEquals(TypeNullability.NONNULL, duplicated.type.modifiers.nullability)
         }
     }
 }

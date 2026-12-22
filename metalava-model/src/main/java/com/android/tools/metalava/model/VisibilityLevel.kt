@@ -15,6 +15,8 @@
  */
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiVisibility
+
 /**
  * The visibility levels for classes and class members.
  *
@@ -25,17 +27,46 @@ enum class VisibilityLevel(
     /** String representation in source code. */
     val javaSourceCodeModifier: String,
 
-    /** String representation in Kotlin source code. */
-    val kotlinSourceCodeModifier: String,
-
     /** String representation in user visible messages. */
     val userVisibleDescription: String,
+
     /** Representation in the internal flags. */
     internal val visibilityFlagValue: Int
 ) {
-    PACKAGE_PRIVATE("", "", "package private", ModifierFlags.PACKAGE_PRIVATE),
-    PRIVATE("private", "private", "private", ModifierFlags.PRIVATE),
-    INTERNAL("internal", "internal", "internal", ModifierFlags.INTERNAL),
-    PROTECTED("protected", "protected", "protected", ModifierFlags.PROTECTED),
-    PUBLIC("public", "", "public", ModifierFlags.PUBLIC)
+    PACKAGE_PRIVATE(
+        javaSourceCodeModifier = "",
+        userVisibleDescription = "package private",
+        visibilityFlagValue = ModifierFlags.PACKAGE_PRIVATE,
+    ),
+    PRIVATE(
+        javaSourceCodeModifier = "private",
+        userVisibleDescription = "private",
+        visibilityFlagValue = ModifierFlags.PRIVATE,
+    ),
+    INTERNAL(
+        javaSourceCodeModifier = "internal",
+        userVisibleDescription = "internal",
+        visibilityFlagValue = ModifierFlags.INTERNAL,
+    ),
+    PROTECTED(
+        javaSourceCodeModifier = "protected",
+        userVisibleDescription = "protected",
+        visibilityFlagValue = ModifierFlags.PROTECTED,
+    ),
+    PUBLIC(
+        javaSourceCodeModifier = "public",
+        userVisibleDescription = "public",
+        visibilityFlagValue = ModifierFlags.PUBLIC,
+    ),
+    ;
+
+    /** Converts this [VisibilityLevel] to its public [ApiVisibility] equivalent. */
+    fun toApiVisibility(): ApiVisibility =
+        when (this) {
+            PUBLIC -> ApiVisibility.PUBLIC
+            PROTECTED -> ApiVisibility.PROTECTED
+            INTERNAL -> ApiVisibility.INTERNAL
+            PACKAGE_PRIVATE -> ApiVisibility.PACKAGE_PRIVATE
+            PRIVATE -> ApiVisibility.PRIVATE
+        }
 }

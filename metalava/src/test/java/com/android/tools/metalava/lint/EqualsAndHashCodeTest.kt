@@ -17,12 +17,11 @@
 package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.androidxNullableSource
-import com.android.tools.metalava.reporter.Issues
+import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import org.junit.Test
 
-/** Tests for the [Issues.EQUALS_AND_HASH_CODE] issue. */
+/** Tests for the [ApiLintIssues.EQUALS_AND_HASH_CODE] issue. */
 class EqualsAndHashCodeTest : DriverTest() {
 
     @Suppress("EqualsWhichDoesntCheckParameterClass")
@@ -35,7 +34,6 @@ class EqualsAndHashCodeTest : DriverTest() {
                 src/android/pkg/MissingEquals.java:4: error: Must override both equals and hashCode; missing one in android.pkg.MissingEquals [EqualsAndHashCode]
                 src/android/pkg/MissingHashCode.java:6: error: Must override both equals and hashCode; missing one in android.pkg.MissingHashCode [EqualsAndHashCode]
                 """,
-            expectedFail = DefaultLintErrorMessage,
             sourceFiles =
                 arrayOf(
                     java(
@@ -83,7 +81,7 @@ class EqualsAndHashCodeTest : DriverTest() {
                     }
                     """
                     ),
-                    androidxNullableSource
+                    KnownSourceFiles.androidxNullableJavaSource
                 )
         )
     }

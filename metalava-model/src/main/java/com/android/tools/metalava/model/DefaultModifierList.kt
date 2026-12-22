@@ -24,16 +24,20 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.DATA
 import com.android.tools.metalava.model.ModifierFlags.Companion.DEFAULT
 import com.android.tools.metalava.model.ModifierFlags.Companion.DEPRECATED
 import com.android.tools.metalava.model.ModifierFlags.Companion.EQUIVALENCE_MASK
+import com.android.tools.metalava.model.ModifierFlags.Companion.EXHAUSTIVE
 import com.android.tools.metalava.model.ModifierFlags.Companion.EXPECT
 import com.android.tools.metalava.model.ModifierFlags.Companion.FINAL
 import com.android.tools.metalava.model.ModifierFlags.Companion.FUN
 import com.android.tools.metalava.model.ModifierFlags.Companion.INFIX
 import com.android.tools.metalava.model.ModifierFlags.Companion.INLINE
+import com.android.tools.metalava.model.ModifierFlags.Companion.INTERNAL
 import com.android.tools.metalava.model.ModifierFlags.Companion.NATIVE
+import com.android.tools.metalava.model.ModifierFlags.Companion.NON_SEALED
 import com.android.tools.metalava.model.ModifierFlags.Companion.OPERATOR
 import com.android.tools.metalava.model.ModifierFlags.Companion.PACKAGE_PRIVATE
 import com.android.tools.metalava.model.ModifierFlags.Companion.PRIVATE
 import com.android.tools.metalava.model.ModifierFlags.Companion.PROTECTED
+import com.android.tools.metalava.model.ModifierFlags.Companion.PUBLIC
 import com.android.tools.metalava.model.ModifierFlags.Companion.SEALED
 import com.android.tools.metalava.model.ModifierFlags.Companion.STATIC
 import com.android.tools.metalava.model.ModifierFlags.Companion.STRICT_FP
@@ -45,15 +49,20 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.VARARG
 import com.android.tools.metalava.model.ModifierFlags.Companion.VISIBILITY_LEVEL_ENUMS
 import com.android.tools.metalava.model.ModifierFlags.Companion.VISIBILITY_MASK
 import com.android.tools.metalava.model.ModifierFlags.Companion.VOLATILE
+import com.android.tools.metalava.model.value.Value
 import java.lang.annotation.Retention
 import java.lang.annotation.RetentionPolicy
+import java.util.concurrent.ConcurrentHashMap
 
 /** Default [BaseModifierList]. */
-internal abstract class DefaultBaseModifierList
-constructor(
+internal sealed class DefaultBaseModifierList(
     protected var flags: Int,
-    protected var annotations: List<AnnotationItem> = emptyList(),
+    annotations: List<AnnotationItem> = emptyList(),
 ) : BaseModifierList {
+    override var annotations: List<AnnotationItem> = annotations
+        protected set
+
+    override val keywordList = ModifierKeyword.entries.filter { it.isSetIn(flags) }
 
     protected operator fun set(mask: Int, set: Boolean) {
         flags =
@@ -64,135 +73,135 @@ constructor(
             }
     }
 
-    private fun isSet(mask: Int): Boolean {
-        return flags and mask != 0
-    }
+    private fun isSet(mask: Int) = flags and mask != 0
 
-    override fun annotations(): List<AnnotationItem> {
-        return annotations
-    }
-
-    override fun getVisibilityLevel(): VisibilityLevel {
-        val visibilityFlags = flags and VISIBILITY_MASK
-        val levels = VISIBILITY_LEVEL_ENUMS
-        if (visibilityFlags >= levels.size) {
-            throw IllegalStateException(
-                "Visibility flags are invalid, expected value in range [0, " +
-                    levels.size +
-                    ") got " +
-                    visibilityFlags
-            )
+    override val visibilityLevel: VisibilityLevel
+        get() {
+            val visibilityFlags = flags and VISIBILITY_MASK
+            val levels = VISIBILITY_LEVEL_ENUMS
+            if (visibilityFlags >= levels.size) {
+                throw IllegalStateException(
+                    "Visibility flags are invalid, expected value in range [0, " +
+                        levels.size +
+                        ") got " +
+                        visibilityFlags
+                )
+            }
+            return levels[visibilityFlags]
         }
-        return levels[visibilityFlags]
+
+    override val isPublic: Boolean
+        get() = visibilityLevel == VisibilityLevel.PUBLIC
+
+    override val isProtected: Boolean
+        get() = visibilityLevel == VisibilityLevel.PROTECTED
+
+    override val isInternal: Boolean
+        get() = visibilityLevel == VisibilityLevel.INTERNAL
+
+    override fun isPublishedApi(): Boolean {
+        return isInternal && hasPublishedApiAnnotation()
     }
 
-    override fun isPublic(): Boolean {
-        return getVisibilityLevel() == VisibilityLevel.PUBLIC
+    /**
+     * Check if the [BaseModifierList] is accessible as part of an API.
+     *
+     * If this has [VisibilityLevel.INTERNAL] then it is only accessible if it is annotated with the
+     * [PublishedApi] annotation.
+     */
+    override fun hasApiVisibility(): Boolean {
+        return when (visibilityLevel) {
+            VisibilityLevel.PUBLIC,
+            VisibilityLevel.PROTECTED -> true
+            VisibilityLevel.INTERNAL -> hasPublishedApiAnnotation()
+            else -> false
+        }
     }
 
-    override fun isProtected(): Boolean {
-        return getVisibilityLevel() == VisibilityLevel.PROTECTED
+    private fun hasPublishedApiAnnotation(): Boolean {
+        return annotations.any { it.qualifiedName == KOTLIN_PUBLISHED_API }
     }
 
-    override fun isPrivate(): Boolean {
-        return getVisibilityLevel() == VisibilityLevel.PRIVATE
-    }
+    override val isPrivate: Boolean
+        get() = visibilityLevel == VisibilityLevel.PRIVATE
 
-    override fun isStatic(): Boolean {
-        return isSet(STATIC)
-    }
+    override val isPackagePrivate: Boolean
+        get() = visibilityLevel == VisibilityLevel.PACKAGE_PRIVATE
 
-    override fun isAbstract(): Boolean {
-        return isSet(ABSTRACT)
-    }
+    override val isStatic: Boolean
+        get() = isSet(STATIC)
 
-    override fun isFinal(): Boolean {
-        return isSet(FINAL)
-    }
+    override val isAbstract: Boolean
+        get() = isSet(ABSTRACT)
 
-    override fun isNative(): Boolean {
-        return isSet(NATIVE)
-    }
+    override val isFinal: Boolean
+        get() = isSet(FINAL)
 
-    override fun isSynchronized(): Boolean {
-        return isSet(SYNCHRONIZED)
-    }
+    override val isNative: Boolean
+        get() = isSet(NATIVE)
 
-    override fun isStrictFp(): Boolean {
-        return isSet(STRICT_FP)
-    }
+    override val isSynchronized: Boolean
+        get() = isSet(SYNCHRONIZED)
 
-    override fun isTransient(): Boolean {
-        return isSet(TRANSIENT)
-    }
+    override val isStrictFp: Boolean
+        get() = isSet(STRICT_FP)
 
-    override fun isVolatile(): Boolean {
-        return isSet(VOLATILE)
-    }
+    override val isTransient: Boolean
+        get() = isSet(TRANSIENT)
 
-    override fun isDefault(): Boolean {
-        return isSet(DEFAULT)
-    }
+    override val isVolatile: Boolean
+        get() = isSet(VOLATILE)
 
-    override fun isDeprecated(): Boolean {
-        return isSet(DEPRECATED)
-    }
+    override val isDefault: Boolean
+        get() = isSet(DEFAULT)
 
-    override fun isVarArg(): Boolean {
-        return isSet(VARARG)
-    }
+    override val isDeprecated: Boolean
+        get() = isSet(DEPRECATED)
 
-    override fun isSealed(): Boolean {
-        return isSet(SEALED)
-    }
+    override val isVarArg: Boolean
+        get() = isSet(VARARG)
 
-    override fun isFunctional(): Boolean {
-        return isSet(FUN)
-    }
+    override val isSealed: Boolean
+        get() = isSet(SEALED)
 
-    override fun isInfix(): Boolean {
-        return isSet(INFIX)
-    }
+    override val isNonSealed: Boolean
+        get() = isSet(NON_SEALED)
 
-    override fun isConst(): Boolean {
-        return isSet(CONST)
-    }
+    override val isExhaustive: Boolean
+        get() = isSet(EXHAUSTIVE)
 
-    override fun isSuspend(): Boolean {
-        return isSet(SUSPEND)
-    }
+    override val isFunctional: Boolean
+        get() = isSet(FUN)
 
-    override fun isCompanion(): Boolean {
-        return isSet(COMPANION)
-    }
+    override val isInfix: Boolean
+        get() = isSet(INFIX)
 
-    override fun isOperator(): Boolean {
-        return isSet(OPERATOR)
-    }
+    override val isConst: Boolean
+        get() = isSet(CONST)
 
-    override fun isInline(): Boolean {
-        return isSet(INLINE)
-    }
+    override val isSuspend: Boolean
+        get() = isSet(SUSPEND)
 
-    override fun isValue(): Boolean {
-        return isSet(VALUE)
-    }
+    override val isCompanion: Boolean
+        get() = isSet(COMPANION)
 
-    override fun isData(): Boolean {
-        return isSet(DATA)
-    }
+    override val isOperator: Boolean
+        get() = isSet(OPERATOR)
 
-    override fun isExpect(): Boolean {
-        return isSet(EXPECT)
-    }
+    override val isInline: Boolean
+        get() = isSet(INLINE)
 
-    override fun isActual(): Boolean {
-        return isSet(ACTUAL)
-    }
+    override val isValue: Boolean
+        get() = isSet(VALUE)
 
-    override fun isPackagePrivate(): Boolean {
-        return flags and VISIBILITY_MASK == PACKAGE_PRIVATE
-    }
+    override val isData: Boolean
+        get() = isSet(DATA)
+
+    override val isExpect: Boolean
+        get() = isSet(EXPECT)
+
+    override val isActual: Boolean
+        get() = isSet(ACTUAL)
 
     override fun equivalentTo(owner: Item?, other: BaseModifierList): Boolean {
         other as DefaultBaseModifierList
@@ -202,29 +211,31 @@ constructor(
 
         val masked1 = flags and mask
         val masked2 = flags2 and mask
-        val same = masked1 xor masked2
-        if (same == 0) {
+        var diff = masked1 xor masked2
+        if (diff == 0) {
             return true
-        } else {
-            if (
-                same == FINAL &&
-                    // Only differ in final: not significant if implied by containing class
-                    isFinal() &&
-                    (owner as? MethodItem)?.containingClass()?.modifiers?.isFinal() == true
-            ) {
-                return true
-            } else if (
-                same == DEPRECATED &&
-                    // Only differ in deprecated: not significant if implied by containing class
-                    isDeprecated() &&
-                    (owner as? MethodItem)?.containingClass()?.effectivelyDeprecated == true
-            ) {
-                return true
-            }
         }
 
-        return false
+        val containingClass = (owner as? MethodItem)?.containingClass ?: return false
+        if ((diff and FINAL) != 0 && isFinal && containingClass.modifiers.isFinal) {
+            // Difference in final is not significant if implied by containing class.
+            diff = diff and FINAL.inv()
+        }
+        if ((diff and DEPRECATED) != 0 && isDeprecated && containingClass.effectivelyDeprecated) {
+            // Difference in deprecated is not significant if implied by containing class.
+            diff = diff and DEPRECATED.inv()
+        }
+
+        return diff == 0
     }
+
+    override fun mayBeSubtypeOfJavaSealedType() = flags and ModifierFlags.SEALED_SUBTYPE_MASK != 0
+
+    /**
+     * Returns the flags for the modifiers from this list which are considered significant, as
+     * defined by [EQUIVALENCE_MASK].
+     */
+    internal fun significantFlags(): Int = flags and EQUIVALENCE_MASK
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -242,10 +253,7 @@ constructor(
         return result
     }
 
-    override fun toString(): String {
-        val binaryFlags = Integer.toBinaryString(flags)
-        return "ModifierList(flags = 0b$binaryFlags, annotations = $annotations)"
-    }
+    override fun toString() = "ModifierList(flags = $keywordList, annotations = $annotations)"
 }
 
 interface ModifierFlags {
@@ -266,7 +274,7 @@ interface ModifierFlags {
          * An internal copy of VisibilityLevel.values() to avoid paying the cost of duplicating the
          * array on every call.
          */
-        internal val VISIBILITY_LEVEL_ENUMS = VisibilityLevel.values()
+        internal val VISIBILITY_LEVEL_ENUMS = VisibilityLevel.entries
 
         // Check that the constants above are consistent with the VisibilityLevel enum, i.e. the
         // mask is large enough
@@ -315,6 +323,11 @@ interface ModifierFlags {
         const val VALUE = 1 shl 23
         const val EXPECT = 1 shl 24
         const val ACTUAL = 1 shl 25
+        const val EXHAUSTIVE = 1 shl 26
+        const val NON_SEALED = 1 shl 27
+
+        // Add new flags before this line and make sure to add a corresponding enum to
+        // [ModifierKeyword].
 
         /**
          * Modifiers considered significant to include signature files (and similarly to consider
@@ -334,8 +347,71 @@ interface ModifierFlags {
                 INFIX or
                 OPERATOR or
                 SUSPEND or
-                COMPANION
+                COMPANION or
+                INLINE
+
+        /**
+         * The set of flags that if set indicate that a class could be a subtype of a `sealed`
+         * class.
+         */
+        internal const val SEALED_SUBTYPE_MASK = FINAL or SEALED or NON_SEALED
     }
+}
+
+/** An enumeration of all the modifier keywords. */
+enum class ModifierKeyword(
+    /** The bits that represent this keyword in [DefaultBaseModifierList.flags]. */
+    private val bitSet: Int,
+    /**
+     * The mask that selects the bits of [DefaultBaseModifierList.flags] to compare [bitSet]
+     * against.
+     */
+    private val mask: Int,
+) {
+    // Visibility accessors.
+    PACKAGE_PRIVATE_KEYWORD(PACKAGE_PRIVATE, VISIBILITY_MASK),
+    PRIVATE_KEYWORD(PRIVATE, VISIBILITY_MASK),
+    INTERNAL_KEYWORD(INTERNAL, VISIBILITY_MASK),
+    PROTECTED_KEYWORD(PROTECTED, VISIBILITY_MASK),
+    PUBLIC_KEYWORD(PUBLIC, VISIBILITY_MASK),
+
+    // Other flags.
+    STATIC_KEYWORD(STATIC),
+    ABSTRACT_KEYWORD(ABSTRACT),
+    FINAL_KEYWORD(FINAL),
+    NATIVE_KEYWORD(NATIVE),
+    SYNCHRONIZED_KEYWORD(SYNCHRONIZED),
+    STRICT_FP_KEYWORD(STRICT_FP),
+    TRANSIENT_KEYWORD(TRANSIENT),
+    VOLATILE_KEYWORD(VOLATILE),
+    DEFAULT_KEYWORD(DEFAULT),
+    DEPRECATED_KEYWORD(DEPRECATED),
+    VARARG_KEYWORD(VARARG),
+    SEALED_KEYWORD(SEALED),
+    FUN_KEYWORD(FUN),
+    INFIX_KEYWORD(INFIX),
+    OPERATOR_KEYWORD(OPERATOR),
+    INLINE_KEYWORD(INLINE),
+    SUSPEND_KEYWORD(SUSPEND),
+    COMPANION_KEYWORD(COMPANION),
+    CONST_KEYWORD(CONST),
+    DATA_KEYWORD(DATA),
+    VALUE_KEYWORD(VALUE),
+    EXPECT_KEYWORD(EXPECT),
+    ACTUAL_KEYWORD(ACTUAL),
+    EXHAUSTIVE_KEYWORD(EXHAUSTIVE),
+    ;
+
+    /** Special constructor for non-visibility related flags. */
+    constructor(bit: Int) : this(bit, bit)
+
+    /** The string representation of this keyword, used in [toString]. */
+    private val keyword = name.removeSuffix("_KEYWORD").lowercase()
+
+    /** Is this keyword set in [flags]. */
+    fun isSetIn(flags: Int) = (flags and mask == bitSet)
+
+    override fun toString() = keyword
 }
 
 /** Default [MutableModifierList]. */
@@ -344,13 +420,9 @@ internal class DefaultMutableModifierList(
     annotations: List<AnnotationItem> = emptyList(),
 ) : DefaultBaseModifierList(flags, annotations), MutableModifierList {
 
-    override fun toMutable(): MutableModifierList {
-        return this
-    }
+    override fun toMutable(): MutableModifierList = this
 
-    override fun toImmutable(): ModifierList {
-        return DefaultModifierList.create(flags, annotations)
-    }
+    override fun toImmutable() = DefaultModifierList.create(flags, annotations)
 
     override fun setVisibilityLevel(level: VisibilityLevel) {
         flags = (flags and VISIBILITY_MASK.inv()) or level.visibilityFlagValue
@@ -394,6 +466,14 @@ internal class DefaultMutableModifierList(
 
     override fun setSealed(sealed: Boolean) {
         set(SEALED, sealed)
+    }
+
+    override fun setNonSealed(nonSealed: Boolean) {
+        set(NON_SEALED, nonSealed)
+    }
+
+    override fun setExhaustive(exhaustive: Boolean) {
+        set(EXHAUSTIVE, exhaustive)
     }
 
     override fun setFunctional(functional: Boolean) {
@@ -444,10 +524,24 @@ internal class DefaultMutableModifierList(
         set(ACTUAL, actual)
     }
 
+    override fun setConst(const: Boolean) {
+        set(CONST, const)
+    }
+
     override fun mutateAnnotations(mutator: MutableList<AnnotationItem>.() -> Unit) {
         val mutable = annotations.toMutableList()
         mutable.mutator()
         annotations = mutable.toList()
+    }
+
+    override fun makeEquivalentTo(other: ModifierList) {
+        other as DefaultBaseModifierList
+        // For any flags in the equivalence mask, the new value should be the value from other.
+        val significantFlagsFromOther = other.significantFlags()
+        // For any flags not in the equivalence mask, the new value should be the same.
+        val insignificantFlagsFromThis = flags and EQUIVALENCE_MASK.inv()
+        // Combine the significant flags from other and the insignificant flags from this.
+        flags = significantFlagsFromOther or insignificantFlagsFromThis
     }
 }
 
@@ -458,25 +552,37 @@ private constructor(
     annotations: List<AnnotationItem>,
 ) : DefaultBaseModifierList(flags, annotations), ModifierList {
 
-    override fun toMutable(): MutableModifierList {
-        return DefaultMutableModifierList(flags, annotations)
-    }
+    override fun toMutable(): MutableModifierList = DefaultMutableModifierList(flags, annotations)
 
-    override fun toImmutable(): ModifierList {
-        return this
-    }
+    override fun toImmutable(): ModifierList = this
 
-    override fun snapshot(targetCodebase: Codebase): ModifierList {
-        if (annotations.isEmpty()) return this
+    override fun snapshot(
+        targetCodebase: Codebase,
+        revertFromModifiers: ModifierList?,
+    ): ModifierList {
+        // Find any annotations on the reverted item's modifiers that have targets (so are included
+        // in some output such as stubs or external annotations) but are not included in signature
+        // files.
+        val nonSignatureAnnotations =
+            revertFromModifiers?.annotations?.filter { annotation ->
+                val targets = annotation.targets
+                targets.isNotEmpty() && AnnotationTarget.SIGNATURE_FILE !in targets
+            } ?: emptyList()
 
-        val newAnnotations = annotations.map { it.snapshot(targetCodebase) }
+        if (annotations.isEmpty() && nonSignatureAnnotations.isEmpty()) return this
+
+        val newAnnotations =
+            (annotations + nonSignatureAnnotations).map { it.snapshot(targetCodebase) }
         return create(flags, newAnnotations)
     }
 
     companion object {
-        private var cache = mutableMapOf<Int, DefaultModifierList>()
+        private val cache = ConcurrentHashMap<Int, DefaultModifierList>()
 
-        /** Not thread-safe. */
+        /**
+         * Returns an immutable [ModifierList] for [flags] and [annotations], reusing a cached
+         * instance when [annotations] is empty.
+         */
         fun create(
             flags: Int,
             annotations: List<AnnotationItem> = emptyList(),
@@ -501,19 +607,22 @@ fun MutableModifierList.addDefaultRetentionPolicyAnnotation(
 ) {
     // By policy, include explicit retention policy annotation if missing
     val defaultRetentionPolicy = AnnotationRetention.getDefault(isKotlin)
-    addAnnotation(
-        codebase.createAnnotation(
-            buildString {
-                append('@')
-                append(Retention::class.qualifiedName)
-                append('(')
-                append(RetentionPolicy::class.qualifiedName)
-                append('.')
-                append(defaultRetentionPolicy.name)
-                append(')')
-            },
+    // Create a reference to the default retention policy enum value.
+    val policyValue =
+        Value.createFieldReferenceValue(
+            codebase,
+            RetentionPolicy::class.java.name,
+            defaultRetentionPolicy.name
         )
-    )
+    // Create a retention annotation.
+    val retentionAnnotation =
+        AnnotationItem.createSingleElementAnnotation(
+            codebase,
+            Retention::class.java.name,
+            policyValue,
+        )
+    // Add the retention annotation.
+    addAnnotation(retentionAnnotation)
 }
 
 /**
@@ -523,9 +632,7 @@ fun MutableModifierList.addDefaultRetentionPolicyAnnotation(
 fun createImmutableModifiers(
     visibility: VisibilityLevel,
     annotations: List<AnnotationItem> = emptyList(),
-): ModifierList {
-    return DefaultModifierList.create(visibility.visibilityFlagValue, annotations)
-}
+): ModifierList = DefaultModifierList.create(visibility.visibilityFlagValue, annotations)
 
 /**
  * Create a [MutableModifierList] with the [visibility] level and an optional list of
@@ -534,44 +641,7 @@ fun createImmutableModifiers(
 fun createMutableModifiers(
     visibility: VisibilityLevel,
     annotations: List<AnnotationItem> = emptyList(),
-): MutableModifierList {
-    return DefaultMutableModifierList(visibility.visibilityFlagValue, annotations)
-}
-
-/**
- * Modifies the modifier flags based on the `VisibleForTesting` annotation's `otherwise` value.
- *
- * @param otherwiseValue the value of the `otherwise` attribute, or `""` if no attribute is
- *   provided.
- */
-private fun useVisibilityFromVisibleForTesting(otherwiseValue: String, flags: Int): Int {
-    /** Check to see if this matches [visibility] or numeric [value]. */
-    fun String.matchesVisibility(visibility: String, value: Int) =
-        endsWith(visibility) || equals(value.toString())
-
-    val visibilityFlags =
-        when {
-            otherwiseValue.matchesVisibility("PROTECTED", VisibleForTesting.PROTECTED) -> {
-                PROTECTED
-            }
-            otherwiseValue.matchesVisibility(
-                "PACKAGE_PRIVATE",
-                VisibleForTesting.PACKAGE_PRIVATE
-            ) -> {
-                PACKAGE_PRIVATE
-            }
-            otherwiseValue.matchesVisibility("PRIVATE", VisibleForTesting.PRIVATE) ||
-                otherwiseValue.matchesVisibility("NONE", VisibleForTesting.NONE) -> {
-                PRIVATE
-            }
-            else -> {
-                // Return the flags without changes.
-                return flags
-            }
-        }
-
-    return (flags and VISIBILITY_MASK.inv()) or visibilityFlags
-}
+): MutableModifierList = DefaultMutableModifierList(visibility.visibilityFlagValue, annotations)
 
 /**
  * Create a [MutableModifierList] from a set of [flags] and an optional list of [AnnotationItem]s.
@@ -579,30 +649,4 @@ private fun useVisibilityFromVisibleForTesting(otherwiseValue: String, flags: In
 fun createMutableModifiers(
     flags: Int,
     annotations: List<AnnotationItem> = emptyList(),
-): MutableModifierList {
-    val actualFlags =
-        annotations
-            .find { it.qualifiedName == ANDROIDX_VISIBLE_FOR_TESTING }
-            ?.let { visibleForTesting ->
-                visibleForTesting.findAttribute(ATTR_OTHERWISE)?.value?.let { otherwiseValue ->
-                    useVisibilityFromVisibleForTesting(otherwiseValue.toSource(), flags)
-                }
-            }
-            ?: flags
-
-    return DefaultMutableModifierList(actualFlags, annotations)
-}
-
-private const val ANDROIDX_VISIBLE_FOR_TESTING = "androidx.annotation.VisibleForTesting"
-private const val ATTR_OTHERWISE = "otherwise"
-
-/** Defines the numeric values of the symbols used in tests that use numbers instead of symbols. */
-// TODO(b/387992791): Use a real VisibleForTesting annotation.
-interface VisibleForTesting {
-    companion object {
-        const val PRIVATE = 2
-        const val PACKAGE_PRIVATE = 3
-        const val PROTECTED = 4
-        const val NONE = 5
-    }
-}
+): MutableModifierList = DefaultMutableModifierList(flags, annotations)

@@ -16,9 +16,15 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiPackage
+import com.android.tools.metalava.api.model.ApiTypeAlias
 import com.android.tools.metalava.model.item.ResourceFile
+import com.android.tools.metalava.model.scope.QualifiedNameScope
 
-interface PackageItem : SelectableItem {
+interface PackageItem : SelectableItem, ReferencableItem, QualifiedNameScope, ApiPackage {
+    /** The optional [SourceFile] for packages created from `package-info.java` files. */
+    override val sourceFile: SourceFile?
+
     /**
      * The overview documentation associated with the package; retrieved from an `overview.html`
      * file listed in the source files.
@@ -30,7 +36,7 @@ interface PackageItem : SelectableItem {
         get() = null
 
     /** The qualified name of this package */
-    fun qualifiedName(): String
+    override val qualifiedName: String
 
     /**
      * All top level classes in this package.
@@ -38,17 +44,28 @@ interface PackageItem : SelectableItem {
      * This is a snapshot of the classes in this package and will not be affected by any additional
      * classes added to the package after the list is returned.
      */
-    fun topLevelClasses(): List<ClassItem>
+    val topLevelClasses: List<ClassItem>
 
     /**
      * All top level classes **and nested classes** in this package flattened into a single
      * [Sequence].
      */
     fun allClasses(): Sequence<ClassItem> {
-        return topLevelClasses().asSequence().flatMap { it.allClasses() }
+        return topLevelClasses.asSequence().flatMap { it.allClasses() }
     }
 
-    override fun type(): TypeItem? = null
+    override val allClasses: List<ClassItem>
+        get() = allClasses().filter { it.classKind != ClassKind.TYPEALIAS }.toList()
+
+    override val allTypeAliases: List<ApiTypeAlias>
+        get() =
+            allClasses()
+                .filter { it.emit && it.classKind == ClassKind.TYPEALIAS }
+                .map(::ClassItemTypeAliasAdapter)
+                .toList()
+
+    override val type: TypeItem?
+        get() = null
 
     override fun setType(type: TypeItem) =
         error("Cannot call setType(TypeItem) on PackageItem: $this")
@@ -57,15 +74,19 @@ interface PackageItem : SelectableItem {
         codebase: Codebase,
         superMethods: Boolean,
         duplicate: Boolean,
-    ) = codebase.findPackage(qualifiedName())
+    ) = codebase.findPackage(qualifiedName)
 
-    override fun parent(): PackageItem? =
-        if (qualifiedName().isEmpty()) null else containingPackage()
+    override val parent: PackageItem?
+        get() = if (qualifiedName.isEmpty()) null else containingPackage
+
+    fun addChildPackage(pkg: PackageItem)
+
+    fun childPackages(): List<PackageItem>
 
     override val effectivelyDeprecated: Boolean
         get() = originallyDeprecated
 
-    override fun baselineElementId() = qualifiedName()
+    override fun baselineElementId() = qualifiedName
 
     override fun accept(visitor: ItemVisitor) {
         visitor.visit(this)
@@ -75,19 +96,22 @@ interface PackageItem : SelectableItem {
         if (this === other) return true
         if (other !is PackageItem) return false
 
-        return qualifiedName() == other.qualifiedName()
+        return qualifiedName == other.qualifiedName
     }
 
     override fun hashCodeForItem(): Int {
-        return qualifiedName().hashCode()
+        return qualifiedName.hashCode()
     }
 
-    override fun toStringForItem() =
-        "package ${qualifiedName().let { if (it == "") "<root>" else it}}"
+    override fun describe(capitalize: Boolean) = buildString {
+        append(if (capitalize) "Package" else "package")
+        append(" ")
+        append(qualifiedName.let { if (it == "") "<root>" else it })
+    }
 
     companion object {
         val comparator: Comparator<PackageItem> = Comparator { a, b ->
-            a.qualifiedName().compareTo(b.qualifiedName())
+            a.qualifiedName.compareTo(b.qualifiedName)
         }
     }
 }

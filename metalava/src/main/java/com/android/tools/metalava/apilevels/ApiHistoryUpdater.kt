@@ -42,7 +42,18 @@ sealed interface ApiHistoryUpdater {
         deprecated: Boolean = apiElement.deprecatedIn != null,
     )
 
-    fun forExtension(): Boolean
+    /**
+     * Updates the [ApiElement.sdkExtensionApi] of [apiElement] with the [floor] of its
+     * `@SdkExtensionApi` annotation in the version being loaded, if any.
+     *
+     * @param apiElement the [ApiElement] to update.
+     * @param floor the value of the `@SdkExtensionApi` annotation, or `null` if not annotated.
+     */
+    fun updateSdkExtensionApi(apiElement: ApiElement, floor: Int?) {
+        apiElement.updateSdkExtensionApi(floor)
+    }
+
+    override fun toString(): String
 
     /** Updates the [ApiElement] by calling [ApiElement.update]. */
     private open class ApiVersionUpdater(override val apiVersion: ApiVersion) : ApiHistoryUpdater {
@@ -54,39 +65,72 @@ sealed interface ApiHistoryUpdater {
             apiElement.update(apiVersion, deprecated)
         }
 
-        override fun forExtension() = false
+        override fun toString() = "ApiVersionUpdater(version=$apiVersion)"
+    }
+
+    /**
+     * Extends [ApiVersionUpdater] to update [ApiElement.sdkExtensionApi] from the current API,
+     * which takes precedence over all other versions, see
+     * [ApiElement.updateSdkExtensionApiFromCurrent].
+     */
+    private class CurrentApiVersionUpdater(apiVersion: ApiVersion) : ApiVersionUpdater(apiVersion) {
+        override fun updateSdkExtensionApi(apiElement: ApiElement, floor: Int?) {
+            apiElement.updateSdkExtensionApiFromCurrent(floor)
+        }
+
+        override fun toString() = "CurrentApiVersionUpdater(version=$apiVersion)"
     }
 
     /**
      * Extends [ApiVersionUpdater] to also update the [ApiElement.sinceExtension] and
      * [ApiElement.mainlineModule] properties.
+     *
+     * This will only call the super class' [ApiVersionUpdater.update] method if
+     * [isLatestExtVersion] is `true`.
      */
     private class ExtensionUpdater(
         nextSdkVersion: ApiVersion,
         private val extVersion: ExtVersion,
-        private val module: String
+        private val module: String,
+        private val isLatestExtVersion: Boolean,
     ) : ApiVersionUpdater(nextSdkVersion) {
         override fun update(api: Api) {
-            // Do not update the Api with the next sdk version as that could cause all classes
-            // which are not provided by an extension to be treated as being removed as they
-            // may not have been recorded as being part of the next sdk version.
+            // Record the version in the Api so that it is known when computing removed versions,
+            // but do not update api.lastPresentIn with the next sdk version as that could cause
+            // all classes which are not provided by an extension to be treated as being removed as
+            // they may not have been recorded as being part of the next sdk version.
+            api.recordVersion(apiVersion)
         }
 
         override fun update(apiElement: ApiElement, deprecated: Boolean) {
-            super.update(apiElement, deprecated)
+            // Only update the ApiVersion if this is the latest extension version.
+            if (isLatestExtVersion) {
+                super.update(apiElement, deprecated)
+            }
             apiElement.updateExtension(extVersion)
             if (apiElement is ApiClass) {
                 apiElement.updateMainlineModule(module)
             }
         }
 
-        override fun forExtension() = true
+        override fun toString() =
+            "ExtensionUpdater(extVersion=$extVersion, module=$module, nextSdkVersion=$apiVersion)"
     }
 
     companion object {
         /** Create an [ApiHistoryUpdater] for [apiVersion]. */
         fun forApiVersion(apiVersion: ApiVersion): ApiHistoryUpdater {
             return ApiVersionUpdater(apiVersion)
+        }
+
+        /**
+         * Create an [ApiHistoryUpdater] for the current API whose version is [apiVersion].
+         *
+         * This behaves like [forApiVersion] except that an `@SdkExtensionApi` floor from the
+         * current API takes precedence over floors from all other versions.
+         */
+        fun forCurrentApiVersion(apiVersion: ApiVersion): ApiHistoryUpdater {
+            return CurrentApiVersionUpdater(apiVersion)
         }
 
         /**
@@ -98,9 +142,10 @@ sealed interface ApiHistoryUpdater {
         fun forExtVersion(
             nextSdkVersion: ApiVersion,
             extVersion: ExtVersion,
-            module: String
+            module: String,
+            isLatestExtVersion: Boolean,
         ): ApiHistoryUpdater {
-            return ExtensionUpdater(nextSdkVersion, extVersion, module)
+            return ExtensionUpdater(nextSdkVersion, extVersion, module, isLatestExtVersion)
         }
     }
 }

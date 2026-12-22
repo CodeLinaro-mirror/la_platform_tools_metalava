@@ -36,43 +36,58 @@ import java.nio.file.Files
  *   found.
  */
 class SourceSet(val sources: List<File>, val sourcePath: List<File>) {
-
-    val absoluteSources: List<File>
-        get() {
-            return sources.map { it.absoluteFile }
-        }
-
-    val absoluteSourcePaths: List<File>
-        get() {
-            return sourcePath.filter { it.path.isNotBlank() }.map { it.absoluteFile }
-        }
-
-    /** Creates a copy of [SourceSet], but with elements mapped with [File.getAbsoluteFile] */
-    fun absoluteCopy(): SourceSet {
-        return SourceSet(absoluteSources, absoluteSourcePaths)
-    }
-
     /**
      * Creates a new instance of [SourceSet], adding in source roots implied by the source files in
-     * the current [SourceSet]
+     * the current [SourceSet].
+     *
+     * This makes sure that all the [File]s in this [SourceSet] are made absolute, normalized, and
+     * deduplicated before extracting the roots as a mixture of relative and absolute files will not
+     * work.
      */
     fun extractRoots(reporter: Reporter): SourceSet {
-        val sourceRoots = extractRoots(reporter, sources, sourcePath.toMutableList())
-        return SourceSet(sources, sourceRoots)
+        val absoluteSources = sources.map { it.absoluteFile.normalize() }.distinct()
+        if (sourcePath.size == 1 && sourcePath[0].path.isBlank()) {
+            // A blank path means do not search the source path or extract roots from the source
+            // files.
+            return SourceSet(absoluteSources, emptyList())
+        }
+        val absoluteSourcePaths = normalizeSourcePath(sourcePath).toMutableList()
+
+        val sourceRoots = extractRoots(reporter, absoluteSources, absoluteSourcePaths)
+        return SourceSet(absoluteSources, sourceRoots)
     }
 
     companion object {
         fun empty(): SourceSet = SourceSet(emptyList(), emptyList())
 
-        /** * Creates [SourceSet] from the given [sourcePath] */
+        /**
+         * Creates a [SourceSet] from [sourcePath], normalizing and deduplicating non-blank entries
+         * and gathering distinct matching source files within them.
+         */
         fun createFromSourcePath(
             reporter: Reporter,
             sourcePath: List<File>,
             fileTester: (File) -> Boolean = ::isSupportedSource,
         ): SourceSet {
-            val sources = gatherSources(reporter, sourcePath, fileTester)
-            return SourceSet(sources, sourcePath)
+            val normalizedSourcePath = normalizeSourcePath(sourcePath)
+            val sources = gatherSources(reporter, normalizedSourcePath, fileTester)
+            return SourceSet(sources, normalizedSourcePath)
         }
+
+        /**
+         * Returns non-blank entries from [sourcePath] resolved to normalized absolute paths with
+         * duplicates removed while preserving first-seen order.
+         *
+         * Blank entries (such as `--source-path ""`) mean do not search the source path and are
+         * omitted.
+         */
+        private fun normalizeSourcePath(sourcePath: List<File>): List<File> =
+            sourcePath
+                .asSequence()
+                .filter { it.path.isNotBlank() }
+                .map { it.absoluteFile.normalize() }
+                .distinct()
+                .toList()
 
         private fun skippableDirectory(file: File): Boolean =
             file.path.endsWith(".git") && file.name == ".git"
@@ -95,7 +110,7 @@ class SourceSet(val sources: List<File>, val sourcePath: List<File>) {
                 }
                 if (Files.isSymbolicLink(file.toPath())) {
                     reporter.report(
-                        Issues.IGNORING_SYMLINK,
+                        SourceModelIssues.IGNORING_SYMLINK,
                         file,
                         "Ignoring symlink during source file discovery directory traversal"
                     )
@@ -114,6 +129,10 @@ class SourceSet(val sources: List<File>, val sourcePath: List<File>) {
             }
         }
 
+        /**
+         * Recursively collects distinct source files accepted by [fileTester] under the normalized
+         * [sourcePath] entries, sorted by file name.
+         */
         private fun gatherSources(
             reporter: Reporter,
             sourcePath: List<File>,
@@ -121,16 +140,12 @@ class SourceSet(val sources: List<File>, val sourcePath: List<File>) {
         ): List<File> {
             val sources = mutableListOf<File>()
             for (file in sourcePath) {
-                if (file.path.isBlank()) {
-                    // --source-path "" means don't search source path; use "." for pwd
-                    continue
-                }
-                addSourceFiles(reporter, sources, file.absoluteFile, fileTester)
+                addSourceFiles(reporter, sources, file, fileTester)
             }
-            return sources.sortedWith(compareBy { it.name })
+            return sources.distinct().sortedWith(compareBy { it.name })
         }
 
-        private fun extractRoots(
+        internal fun extractRoots(
             reporter: Reporter,
             sources: List<File>,
             sourceRoots: MutableList<File> = mutableListOf()
@@ -163,6 +178,7 @@ class SourceSet(val sources: List<File>, val sourcePath: List<File>) {
             if (path.endsWith(DOT_JAVA) || path.endsWith(DOT_KT)) {
                 val pkg = findPackage(file) ?: return null
                 val parent = file.parentFile ?: return null
+                if (pkg == "") return parent
                 val endIndex = parent.path.length - pkg.length
                 val before = path[endIndex - 1]
                 if (before == '/' || before == '\\') {

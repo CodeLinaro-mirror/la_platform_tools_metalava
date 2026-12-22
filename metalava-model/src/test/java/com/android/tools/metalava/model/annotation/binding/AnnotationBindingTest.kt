@@ -1,0 +1,164 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.tools.metalava.model.annotation.binding
+
+import com.android.tools.metalava.api.model.binding.ApiBindingConstructor
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class AnnotationBindingTest {
+    @Test
+    fun `Test no constructors`() {
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                AnnotationBinding(Runnable::class, null)
+            }
+
+        assertEquals(
+            "Cannot create an instance of java.lang.Runnable as it has no constructors",
+            exception.message
+        )
+    }
+
+    @Suppress("unused")
+    class MultipleConstructors(s: String) {
+        constructor() : this("")
+    }
+
+    @Test
+    fun `Test multiple constructors, none annotated`() {
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                AnnotationBinding(MultipleConstructors::class, null)
+            }
+
+        assertEquals(
+            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleConstructors; please annotate one with @ApiBindingConstructor",
+            exception.message
+        )
+    }
+
+    @Suppress("unused")
+    class MultipleAnnotatedConstructors @ApiBindingConstructor constructor(s: String) {
+        @ApiBindingConstructor constructor() : this("")
+    }
+
+    @Test
+    fun `Test multiple constructors, multiple annotated`() {
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                AnnotationBinding(MultipleAnnotatedConstructors::class, null)
+            }
+
+        assertEquals(
+            "Found multiple constructors in com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.MultipleAnnotatedConstructors that are annotated with @ApiBindingConstructor, please annotate only one",
+            exception.message
+        )
+    }
+
+    @Suppress("unused")
+    class OneAnnotatedConstructors(s: String) {
+        @ApiBindingConstructor constructor() : this("")
+    }
+
+    @Test
+    fun `Test multiple constructors, one annotated`() {
+        AnnotationBinding(OneAnnotatedConstructors::class, null)
+    }
+
+    private val outer = "outer"
+
+    inner class InnerClass {
+        override fun toString() = "$outer - inner"
+    }
+
+    @Test
+    fun `Test parameter with no name`() {
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                AnnotationBinding(InnerClass::class, null)
+            }
+
+        assertEquals(
+            "internal error: com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.InnerClass: Cannot get name for parameter 0",
+            exception.message
+        )
+    }
+
+    data class UnsupportedType(val p: Pair<Int, Int>)
+
+    @Test
+    fun `Test parameter with unsupported type`() {
+        // Just ignores the unsupported type for now.
+        AnnotationBinding(UnsupportedType::class, null)
+    }
+
+    @Suppress("ArrayInDataClass")
+    data class UnsupportedGenericArray(val arr: Array<Pair<Int, Int>>)
+
+    @Test
+    fun `Test parameter with generic array type is ignored`() {
+        AnnotationBinding(UnsupportedGenericArray::class, null)
+    }
+
+    @JvmInline value class InlineInt(val value: Int)
+
+    data class UnsupportedValueClassParameter(val inlineInt: InlineInt)
+
+    data class BoxedValueClassParameter(
+        val inlineInt: InlineInt? = InlineInt(8),
+        val value: String,
+    )
+
+    data class ListOfValueClassParameter(val values: List<InlineInt>)
+
+    @Test
+    fun `Test List of value class type is rejected`() {
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                AnnotationBinding(ListOfValueClassParameter::class, null)
+            }
+        assertTrue(exception.message!!.startsWith("unsupported element type: "))
+    }
+
+    @Test
+    fun `Test parameter with value class type`() {
+        val targetException =
+            assertThrows(IllegalStateException::class.java) {
+                AnnotationBinding(InlineInt::class, null)
+            }
+        assertEquals(
+            "Cannot create an instance of value class com.android.tools.metalava.model.annotation.binding.AnnotationBindingTest.InlineInt",
+            targetException.message,
+        )
+
+        for (kClass in
+            listOf(
+                UnsupportedValueClassParameter::class,
+                BoxedValueClassParameter::class,
+            )) {
+            val exception =
+                assertThrows(IllegalStateException::class.java) { AnnotationBinding(kClass, null) }
+            assertEquals(
+                "Cannot create an instance of ${kClass.java.canonicalName} as its binding constructor has value class parameters",
+                exception.message,
+            )
+        }
+    }
+}

@@ -16,63 +16,22 @@
 
 package com.android.tools.metalava.config
 
-import com.android.tools.metalava.reporter.FileLocation
-import com.android.tools.metalava.reporter.Issues
-import com.android.tools.metalava.reporter.Reporter
-import com.android.tools.metalava.reporter.Severity
 import java.io.File
-import java.net.URI
-import java.nio.file.Paths
-import javax.xml.XMLConstants
-import javax.xml.parsers.SAXParserFactory
-import javax.xml.validation.SchemaFactory
-import org.xml.sax.SAXParseException
-import org.xml.sax.helpers.DefaultHandler
+import org.xml.sax.InputSource
+
+const val CONFIG_NAMESPACE = "http://www.google.com/tools/metalava/config"
 
 /** Parser for XML configuration files. */
-class ConfigParser(private val reporter: Reporter) : DefaultHandler() {
-
-    private fun reportParseException(exception: SAXParseException, severity: Severity) {
-        val systemIdAsURI = URI.create(exception.systemId)
-        val location = FileLocation.createLocation(Paths.get(systemIdAsURI), exception.lineNumber)
-        reporter.report(
-            Issues.CONFIG_FILE_PROBLEM,
-            null,
-            "Problem parsing configuration file: ${exception.message}",
-            location,
-            // The issue has a severity of ERROR, this limits it to whatever is required by the
-            // caller.
-            maximumSeverity = severity,
-        )
+interface ConfigParser {
+    /** Parse a list of configuration files in order, returning a single [Config] object. */
+    fun parse(files: List<File>): Config {
+        return parseInputSources(files.map { InputSource(it.path) })
     }
 
-    override fun warning(exception: SAXParseException) {
-        reportParseException(exception, Severity.WARNING_ERROR_WHEN_NEW)
-    }
+    /**
+     * Parse a list of configuration [InputSource]s in order, returning a single [Config] object.
+     */
+    fun parseInputSources(inputSources: List<InputSource>): Config
 
-    override fun error(exception: SAXParseException) {
-        reportParseException(exception, Severity.ERROR)
-    }
-
-    override fun fatalError(exception: SAXParseException) {
-        reportParseException(exception, Severity.ERROR)
-    }
-
-    companion object {
-        /** Parse a list of configuration files in order, returning a single [Config] object. */
-        fun parse(reporter: Reporter, files: List<File>): Config {
-            val schemaUrl = ConfigParser::class.java.getResource("/schemas/config.xsd")
-            val schemafactory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
-            val schema = schemafactory.newSchema(schemaUrl)
-
-            val saxParserFactory = SAXParserFactory.newNSInstance()
-            saxParserFactory.schema = schema
-            val saxParser = saxParserFactory.newSAXParser()
-            val configParser = ConfigParser(reporter)
-            for (file in files) {
-                saxParser.parse(file, configParser)
-            }
-            return Config()
-        }
-    }
+    companion object : ConfigParser by StaxConfigParser
 }

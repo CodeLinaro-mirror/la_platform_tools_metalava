@@ -1,0 +1,123 @@
+// Signature format: 6.0
+package com.android.tools.metalava.api.reporter {
+
+  public interface ApiDiagnostic {
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiSeverity getEffectiveSeverity();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiFileLocation getFileLocation();
+    method @InaccessibleFromKotlin public String getFormattedMessage();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiIssue getIssue();
+    method @InaccessibleFromKotlin public String getMessage();
+    property public abstract com.android.tools.metalava.api.reporter.ApiSeverity effectiveSeverity;
+    property public abstract com.android.tools.metalava.api.reporter.ApiFileLocation fileLocation;
+    property public abstract String formattedMessage;
+    property public abstract com.android.tools.metalava.api.reporter.ApiIssue issue;
+    property public abstract String message;
+  }
+
+  public interface ApiFileLocation {
+    method @InaccessibleFromKotlin public int getCharacterPosition();
+    method @InaccessibleFromKotlin public String? getFilename();
+    method @InaccessibleFromKotlin public int getLine();
+    property public abstract int characterPosition;
+    property public abstract String? filename;
+    property public abstract int line;
+  }
+
+  public final class ApiIssue {
+    method public static com.android.tools.metalava.api.reporter.ApiIssue.Builder builder(String name, com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity, String summary);
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiIssueCategory getCategory();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiSeverity getDefaultSeverity();
+    method @InaccessibleFromKotlin public String? getDocUrl();
+    method @InaccessibleFromKotlin public String? getGuidelineUrl();
+    method @InaccessibleFromKotlin public String getName();
+    method @InaccessibleFromKotlin public String getSummary();
+    method @InaccessibleFromKotlin public com.android.tools.metalava.api.reporter.ApiSuppressionMode getSuppression();
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder toBuilder();
+    property public com.android.tools.metalava.api.reporter.ApiIssueCategory category;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity;
+    property public String? docUrl;
+    property public String? guidelineUrl;
+    property public String name;
+    property public String summary;
+    property public com.android.tools.metalava.api.reporter.ApiSuppressionMode suppression;
+    field public static final com.android.tools.metalava.api.reporter.ApiIssue.Companion Companion;
+  }
+
+  public static final class ApiIssue.Builder {
+    method public com.android.tools.metalava.api.reporter.ApiIssue build();
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setCategory(com.android.tools.metalava.api.reporter.ApiIssueCategory category);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setDefaultSeverity(com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setDocUrl(String? docUrl);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setGuidelineUrl(String? guidelineUrl);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setSummary(String summary);
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder setSuppression(com.android.tools.metalava.api.reporter.ApiSuppressionMode suppression);
+  }
+
+  public static final class ApiIssue.Companion {
+    method public com.android.tools.metalava.api.reporter.ApiIssue.Builder builder(String name, com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity, String summary);
+  }
+
+  public final class ApiIssueCategory {
+    method @InaccessibleFromKotlin public String getDescription();
+    method @InaccessibleFromKotlin public String getId();
+    property public String description;
+    property public String id;
+    field public static final com.android.tools.metalava.api.reporter.ApiIssueCategory.Companion Companion;
+    field public static final com.android.tools.metalava.api.reporter.ApiIssueCategory DOCUMENTATION;
+    field public static final com.android.tools.metalava.api.reporter.ApiIssueCategory UNKNOWN;
+  }
+
+  public static final class ApiIssueCategory.Companion {
+    property public com.android.tools.metalava.api.reporter.ApiIssueCategory DOCUMENTATION;
+    property public com.android.tools.metalava.api.reporter.ApiIssueCategory UNKNOWN;
+  }
+
+  public interface ApiIssueProvider {
+    method @InaccessibleFromKotlin public default String? getDocUrlTemplate();
+    method @InaccessibleFromKotlin public java.util.List<com.android.tools.metalava.api.reporter.ApiIssue> getIssues();
+    property public default String? docUrlTemplate;
+    property public abstract java.util.List<com.android.tools.metalava.api.reporter.ApiIssue> issues;
+  }
+
+  public abstract class ApiIssueSet implements com.android.tools.metalava.api.reporter.ApiIssueProvider {
+    ctor public ApiIssueSet();
+    method @InaccessibleFromKotlin public final java.util.List<com.android.tools.metalava.api.reporter.ApiIssue> getIssues();
+    method protected final kotlin.properties.PropertyDelegateProvider<com.android.tools.metalava.api.reporter.ApiIssueSet, kotlin.properties.ReadOnlyProperty<com.android.tools.metalava.api.reporter.ApiIssueSet, com.android.tools.metalava.api.reporter.ApiIssue>> issue(com.android.tools.metalava.api.reporter.ApiSeverity defaultSeverity, String summary, optional com.android.tools.metalava.api.reporter.ApiIssueCategory category, optional String? guidelineUrl, optional String? docUrl, optional com.android.tools.metalava.api.reporter.ApiSuppressionMode suppression);
+    method protected final com.android.tools.metalava.api.reporter.ApiIssue register(com.android.tools.metalava.api.reporter.ApiIssue issue);
+    property public final java.util.List<com.android.tools.metalava.api.reporter.ApiIssue> issues;
+  }
+
+  public final class ApiSeverity {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity.Companion Companion;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity ERROR;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity HIDDEN;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity INFO;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity WARNING;
+    field public static final com.android.tools.metalava.api.reporter.ApiSeverity WARNING_ERROR_WHEN_NEW;
+  }
+
+  public static final class ApiSeverity.Companion {
+    property public com.android.tools.metalava.api.reporter.ApiSeverity ERROR;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity HIDDEN;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity INFO;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity WARNING;
+    property public com.android.tools.metalava.api.reporter.ApiSeverity WARNING_ERROR_WHEN_NEW;
+  }
+
+  public final class ApiSuppressionMode {
+    method @InaccessibleFromKotlin public String getName();
+    property public String name;
+    field public static final com.android.tools.metalava.api.reporter.ApiSuppressionMode BASELINE_AND_CLI;
+    field public static final com.android.tools.metalava.api.reporter.ApiSuppressionMode.Companion Companion;
+    field public static final com.android.tools.metalava.api.reporter.ApiSuppressionMode STANDARD;
+  }
+
+  public static final class ApiSuppressionMode.Companion {
+    property public com.android.tools.metalava.api.reporter.ApiSuppressionMode BASELINE_AND_CLI;
+    property public com.android.tools.metalava.api.reporter.ApiSuppressionMode STANDARD;
+  }
+
+}
+

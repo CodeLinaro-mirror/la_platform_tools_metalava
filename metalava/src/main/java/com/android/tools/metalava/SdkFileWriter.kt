@@ -16,9 +16,10 @@
 
 package com.android.tools.metalava
 
+import com.android.tools.metalava.model.ANNOTATION_ATTR_VALUE
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.api.surface.ReferenceKind
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileWriter
@@ -64,6 +65,9 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
         val layoutParams = mutableListOf<ClassItem>()
 
         val classes = codebase.getPackages().allClasses()
+        // Cache the reference strategy to check whether each widget class is a valid code reference
+        // in the target API surface.
+        val referenceStrategy = codebase.apiSurfaces.referenceStrategy
 
         // The topmost LayoutParams class - android.view.ViewGroup.LayoutParams
         var topLayoutParams: ClassItem? = null
@@ -71,34 +75,45 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
         // Go through all the fields of all the classes, looking SDK stuff.
         for (clazz in classes) {
             // first check constant fields for the SdkConstant annotation.
-            val fields = clazz.fields()
+            val fields = clazz.fields
             for (field in fields) {
-                val value = field.initialValue() ?: continue
-                val annotations = field.modifiers.annotations()
-                for (annotation in annotations) {
-                    if (ANDROID_SDK_CONSTANT == annotation.qualifiedName) {
-                        val resolved =
-                            annotation.findAttribute(null)?.leafValues()?.firstOrNull()?.resolve()
-                                as? FieldItem
-                                ?: continue
-                        when (resolved.containingClass().qualifiedName() + "." + resolved.name()) {
-                            SDK_CONSTANT_TYPE_ACTIVITY_ACTION ->
-                                activityActions.add(value.toString())
-                            SDK_CONSTANT_TYPE_BROADCAST_ACTION ->
-                                broadcastActions.add(value.toString())
-                            SDK_CONSTANT_TYPE_SERVICE_ACTION -> serviceActions.add(value.toString())
-                            SDK_CONSTANT_TYPE_CATEGORY -> categories.add(value.toString())
-                            SDK_CONSTANT_TYPE_FEATURE -> features.add(value.toString())
-                        }
-                    }
+                // Only interested in ones annotated with SdkConstant.
+                val sdkConstantAnnotation =
+                    field.modifiers.findAnnotation(ANDROID_SDK_CONSTANT) ?: continue
+
+                // Get the value of the field, as a string even if it is defined in terms of another
+                // field. If it has no such value ignore the field.
+                val underlyingString = field.constantValue?.asString() ?: continue
+
+                // Get the SdkConstantType from the SdkConstant annotation's `value` attribute,
+                // if available.
+                val sdkConstantType =
+                    sdkConstantAnnotation.findAttribute(ANNOTATION_ATTR_VALUE)?.value ?: continue
+
+                // Add the field value to the appropriate collection for the SdkConstantType.
+                when (sdkConstantType.toValueString()) {
+                    SDK_CONSTANT_TYPE_ACTIVITY_ACTION -> activityActions.add(underlyingString)
+                    SDK_CONSTANT_TYPE_BROADCAST_ACTION -> broadcastActions.add(underlyingString)
+                    SDK_CONSTANT_TYPE_SERVICE_ACTION -> serviceActions.add(underlyingString)
+                    SDK_CONSTANT_TYPE_CATEGORY -> categories.add(underlyingString)
+                    SDK_CONSTANT_TYPE_FEATURE -> features.add(underlyingString)
                 }
             }
 
-            // Now check the class for @Widget or if its in the android.widget package
-            // (unless the class is hidden or abstract, or non public)
-            if (!clazz.isHiddenOrRemoved() && clazz.isPublic && !clazz.modifiers.isAbstract()) {
+            // Now check the class for @Widget or if it is in the android.widget package
+            // (unless the class is abstract, non-public, or not a valid code reference in the
+            // target API surface, e.g. hidden, removed, or @DocOnly).
+            if (
+                clazz.isPublic &&
+                    !clazz.modifiers.isAbstract &&
+                    referenceStrategy.isValidReference(
+                        from = null,
+                        to = clazz,
+                        kind = ReferenceKind.CODE,
+                    )
+            ) {
                 var annotated = false
-                val annotations = clazz.modifiers.annotations()
+                val annotations = clazz.modifiers.annotations
                 if (annotations.isNotEmpty()) {
                     for (annotation in annotations) {
                         if (SDK_WIDGET_ANNOTATION == annotation.qualifiedName) {
@@ -116,7 +131,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
                 if (!annotated) {
                     if (
                         topLayoutParams == null &&
-                            ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName()
+                            ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName
                     ) {
                         topLayoutParams = clazz
                     }
@@ -157,7 +172,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
         var i = 0
         while (i < layoutParams.size) {
             val clazz = layoutParams[i]
-            val containingClass = clazz.containingClass()
+            val containingClass = clazz.containingClass
             val remove =
                 containingClass == null ||
                     layouts.indexOf(containingClass) == -1 ||
@@ -181,7 +196,7 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
 
     /** Check if the clazz is in package android.view or android.widget */
     private fun isIncludedPackage(clazz: ClassItem): Boolean {
-        val pkgName = clazz.containingPackage().qualifiedName()
+        val pkgName = clazz.containingPackage.qualifiedName
         return "android.widget" == pkgName || "android.view" == pkgName
     }
 
@@ -265,9 +280,9 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
      * @throws IOException
      */
     private fun writeClass(writer: BufferedWriter, clazz: ClassItem, prefix: Char) {
-        writer.append(prefix).append(clazz.qualifiedName())
+        writer.append(prefix).append(clazz.qualifiedName)
         for (superClass in clazz.allSuperClasses()) {
-            writer.append(' ').append(superClass.qualifiedName())
+            writer.append(' ').append(superClass.qualifiedName)
         }
         writer.append('\n')
     }
@@ -283,11 +298,11 @@ class SdkFileWriter(val codebase: Codebase, private val outputDir: File) {
      */
     private fun checkInheritance(clazz: ClassItem): Int {
         return when {
-            ANDROID_VIEW_VIEW_GROUP == clazz.qualifiedName() -> TYPE_LAYOUT
-            ANDROID_VIEW_VIEW == clazz.qualifiedName() -> TYPE_WIDGET
-            ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName() -> TYPE_LAYOUT_PARAM
+            ANDROID_VIEW_VIEW_GROUP == clazz.qualifiedName -> TYPE_LAYOUT
+            ANDROID_VIEW_VIEW == clazz.qualifiedName -> TYPE_WIDGET
+            ANDROID_VIEW_VIEW_GROUP_LAYOUT_PARAMS == clazz.qualifiedName -> TYPE_LAYOUT_PARAM
             else -> {
-                val parent = clazz.superClass()
+                val parent = clazz.superClass
                 if (parent != null) {
                     checkInheritance(parent)
                 } else TYPE_NONE

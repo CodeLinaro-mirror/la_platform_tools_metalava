@@ -16,10 +16,10 @@
 
 package com.android.tools.metalava.model.testsuite
 
-import com.android.tools.metalava.model.junit4.CustomizableParameterizedRunner
 import com.android.tools.metalava.model.testing.BaseModelProviderRunner
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfigAware
+import com.android.tools.metalava.testing.junit4.CustomizableParameterizedRunner
 import java.util.ServiceLoader
 import kotlin.test.fail
 import org.junit.runners.Parameterized
@@ -47,8 +47,11 @@ class ModelTestSuiteRunner(clazz: Class<*>) :
 
     companion object {
         private fun getModelSuiteRunners(): List<CodebaseCreatorConfig<ModelSuiteRunner>> {
+            // Get the wrapper for the runners, may do nothing.
+            val wrapper = ModelSuiteRunnerWrapper.selectWrapper()
+
             val loader = ServiceLoader.load(ModelSuiteRunnerProvider::class.java)
-            val modelSuiteRunners = loader.flatMap { it.runners }.toList()
+            val modelSuiteRunners = loader.flatMap { it.runners }.map { wrapper.wrap(it) }.toList()
             if (modelSuiteRunners.isEmpty()) {
                 fail("No runners found")
             }

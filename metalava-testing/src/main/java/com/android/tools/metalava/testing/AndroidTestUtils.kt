@@ -18,44 +18,35 @@ package com.android.tools.metalava.testing
 
 import java.io.File
 
-private const val API_LEVEL = 31
-
-private fun getAndroidJarFromEnv(apiLevel: Int): File {
-    val sdkRoot =
-        System.getenv("ANDROID_SDK_ROOT")
-            ?: System.getenv("ANDROID_HOME") ?: error("Expected ANDROID_SDK_ROOT to be set")
-    val jar = File(sdkRoot, "platforms/android-$apiLevel/android.jar")
-    if (!jar.exists()) {
-        error("Missing ${jar.absolutePath} file in the SDK")
-    }
-    return jar
-}
-
 /**
- * Check to see if this file is the top level metalava directory by looking for a `metalava-model`
- * directory.
+ * The default API level used in tests.
+ *
+ * Set to 34 as that was the first version in which the `java.lang.Record` class was added.
  */
-private fun File.isMetalavaRootDir(): Boolean = resolve("metalava-model").isDirectory
+private const val API_LEVEL = 34
 
-/** Get a [File] for the public `android.jar` of the specified [apiLevel]. */
-fun getAndroidJar(apiLevel: Int = API_LEVEL): File {
-    val androidDir = getAndroidDir()
+/** Name of the environment variable pointing to `android.jar` for tests. */
+private const val ENV_VAR_ANDROID_JAR = "METALAVA_ANDROID_JAR"
 
-    val localFile = androidDir.resolve("prebuilts/sdk/$apiLevel/public/android.jar")
-    if (localFile.exists()) {
-        return localFile
-    } else {
-        val androidJar = File("../../prebuilts/sdk/$apiLevel/android.jar")
-        if (androidJar.exists()) return androidJar
-        return getAndroidJarFromEnv(apiLevel)
+/** Name of the environment variable pointing to the `prebuilts-sdk` directory for tests. */
+private const val ENV_VAR_PREBUILTS_SDK_DIR = "METALAVA_PREBUILTS_SDK_DIR"
+
+/** Get a [File] for the `android.jar` specified by [ENV_VAR_ANDROID_JAR]. */
+fun getAndroidJar(): File {
+    val envValue =
+        System.getenv(ENV_VAR_ANDROID_JAR)
+            ?: error("Environment variable $ENV_VAR_ANDROID_JAR was not set")
+    require(envValue.isNotBlank()) {
+        "Invalid environment variable $ENV_VAR_ANDROID_JAR: '$envValue'"
     }
+    val localFile = File(envValue).absoluteFile
+    require(localFile.isFile) { "android.jar not found: ${localFile.path}" }
+    return localFile
 }
 
 /** Get a [File] for the [apiSurface] `android.txt` of the specified [apiLevel]. */
 fun getAndroidTxt(apiLevel: Int = API_LEVEL, apiSurface: String = "public"): File {
-    val androidDir = getAndroidDir()
-
-    val localFile = androidDir.resolve("prebuilts/sdk/$apiLevel/$apiSurface/api/android.txt")
+    val localFile = getPrebuiltsSdkDir().resolve("$apiLevel/$apiSurface/api/android.txt")
     if (!localFile.exists()) {
         error("Missing ${localFile.absolutePath} file in the SDK")
     }
@@ -63,25 +54,15 @@ fun getAndroidTxt(apiLevel: Int = API_LEVEL, apiSurface: String = "public"): Fil
     return localFile
 }
 
-private fun getMetalavaDir(): File {
-    // This is either running in tools/metalava or tools/metalava/subproject-dir and we need to look
-    // in prebuilts/sdk, so first find tools/metalava then resolve relative to that.
-    val cwd = File("").absoluteFile
-    val metalavaDir =
-        if (cwd.isMetalavaRootDir()) cwd
-        else {
-            val parent = cwd.parentFile
-            if (parent.isMetalavaRootDir()) parent
-            else {
-                throw IllegalArgumentException("Could not find metalava-model in $cwd")
-            }
-        }
-    return metalavaDir
+/** The `prebuilts/sdk` directory used for testing, specified by [ENV_VAR_PREBUILTS_SDK_DIR]. */
+fun getPrebuiltsSdkDir(): File {
+    val envValue =
+        System.getenv(ENV_VAR_PREBUILTS_SDK_DIR)
+            ?: error("Environment variable $ENV_VAR_PREBUILTS_SDK_DIR was not set")
+    require(envValue.isNotBlank()) {
+        "Invalid environment variable $ENV_VAR_PREBUILTS_SDK_DIR: '$envValue'"
+    }
+    val dir = File(envValue).absoluteFile
+    require(dir.isDirectory) { "prebuilts-sdk directory not found: ${dir.path}" }
+    return dir
 }
-
-/**
- * The root directory containing the Android source.
- *
- * This is used to retrieve files from the `prebuilts` directory for testing.
- */
-fun getAndroidDir() = getMetalavaDir().resolve("../../")

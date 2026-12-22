@@ -16,68 +16,168 @@
 
 package com.android.tools.metalava.model
 
-interface BaseModifierList {
-    fun annotations(): List<AnnotationItem>
+import com.android.tools.metalava.api.model.ApiModifier
+import com.android.tools.metalava.api.model.ApiModifiers
+import com.android.tools.metalava.api.model.ApiVisibility
 
-    fun getVisibilityLevel(): VisibilityLevel
+interface BaseModifierList : ApiModifiers {
+    /**
+     * List of [ModifierList]s contained within this.
+     *
+     * Created on demand, useful for testing.
+     */
+    val keywordList: List<ModifierKeyword>
 
-    fun isPublic(): Boolean
+    override val annotations: List<AnnotationItem>
 
-    fun isProtected(): Boolean
+    /** The visibility level of this modifier list. */
+    val visibilityLevel: VisibilityLevel
 
-    fun isPrivate(): Boolean
+    override val visibility: ApiVisibility
+        get() = visibilityLevel.toApiVisibility()
 
-    @MetalavaApi fun isStatic(): Boolean
+    override val modifiers: Set<ApiModifier>
+        get() = buildSet {
+            if (isStatic) add(ApiModifier.STATIC)
+            if (isAbstract) add(ApiModifier.ABSTRACT)
+            if (isFinal) add(ApiModifier.FINAL)
+            if (isSynchronized) add(ApiModifier.SYNCHRONIZED)
+            if (isNative) add(ApiModifier.NATIVE)
+            if (isTransient) add(ApiModifier.TRANSIENT)
+            if (isVolatile) add(ApiModifier.VOLATILE)
+            if (isStrictFp) add(ApiModifier.STRICTFP)
+            if (isDefault) add(ApiModifier.DEFAULT)
+            if (isVarArg) add(ApiModifier.VARARG)
+            if (isDeprecated) add(ApiModifier.DEPRECATED)
+            if (isSealed) add(ApiModifier.SEALED)
+            if (isNonSealed) add(ApiModifier.NON_SEALED)
+            if (isConst) add(ApiModifier.CONST)
+            if (isInfix) add(ApiModifier.INFIX)
+            if (isOperator) add(ApiModifier.OPERATOR)
+            if (isInline) add(ApiModifier.INLINE)
+            if (isSuspend) add(ApiModifier.SUSPEND)
+            if (isValue) add(ApiModifier.VALUE)
+            if (isData) add(ApiModifier.DATA)
+            if (isFunctional) add(ApiModifier.FUN)
+            if (isCompanion) add(ApiModifier.COMPANION)
+            if (isExhaustive) add(ApiModifier.EXHAUSTIVE)
+            if (isExpect) add(ApiModifier.EXPECT)
+            if (isActual) add(ApiModifier.ACTUAL)
+        }
 
-    fun isAbstract(): Boolean
+    override fun hasModifier(modifier: ApiModifier): Boolean =
+        when (modifier) {
+            ApiModifier.STATIC -> isStatic
+            ApiModifier.ABSTRACT -> isAbstract
+            ApiModifier.FINAL -> isFinal
+            ApiModifier.SYNCHRONIZED -> isSynchronized
+            ApiModifier.NATIVE -> isNative
+            ApiModifier.TRANSIENT -> isTransient
+            ApiModifier.VOLATILE -> isVolatile
+            ApiModifier.STRICTFP -> isStrictFp
+            ApiModifier.DEFAULT -> isDefault
+            ApiModifier.VARARG -> isVarArg
+            ApiModifier.DEPRECATED -> isDeprecated
+            ApiModifier.SEALED -> isSealed
+            ApiModifier.NON_SEALED -> isNonSealed
+            ApiModifier.CONST -> isConst
+            ApiModifier.INFIX -> isInfix
+            ApiModifier.OPERATOR -> isOperator
+            ApiModifier.INLINE -> isInline
+            ApiModifier.SUSPEND -> isSuspend
+            ApiModifier.VALUE -> isValue
+            ApiModifier.DATA -> isData
+            ApiModifier.FUN -> isFunctional
+            ApiModifier.COMPANION -> isCompanion
+            ApiModifier.EXHAUSTIVE -> isExhaustive
+            ApiModifier.EXPECT -> isExpect
+            ApiModifier.ACTUAL -> isActual
+            else -> false
+        }
 
-    fun isFinal(): Boolean
+    val isPublic: Boolean
 
-    fun isNative(): Boolean
+    val isProtected: Boolean
 
-    fun isSynchronized(): Boolean
+    val isInternal: Boolean
 
-    fun isStrictFp(): Boolean
+    /** Whether the modifiers have internal visibility and the [PublishedApi] annotation. */
+    fun isPublishedApi(): Boolean
 
-    fun isTransient(): Boolean
+    val isPrivate: Boolean
 
-    fun isVolatile(): Boolean
+    val isPackagePrivate: Boolean
 
-    fun isDefault(): Boolean
+    val isPublicOrProtected: Boolean
+        get() = isPublic || isProtected
 
-    fun isDeprecated(): Boolean
+    /**
+     * Check if the [BaseModifierList] is accessible as part of an API.
+     *
+     * If this has [VisibilityLevel.INTERNAL] then it is only accessible if it is annotated with the
+     * [PublishedApi] annotation.
+     */
+    fun hasApiVisibility(): Boolean
+
+    val isStatic: Boolean
+
+    val isAbstract: Boolean
+
+    val isFinal: Boolean
+
+    val isNative: Boolean
+
+    val isSynchronized: Boolean
+
+    val isStrictFp: Boolean
+
+    val isTransient: Boolean
+
+    val isVolatile: Boolean
+
+    val isDefault: Boolean
+
+    val isDeprecated: Boolean
 
     // Modifier in Kotlin, separate syntax (...) in Java but modeled as modifier here
-    fun isVarArg(): Boolean = false
+    val isVarArg: Boolean
 
-    // Kotlin
-    fun isSealed(): Boolean = false
+    // Kotlin and Java
+    val isSealed: Boolean
 
-    fun isFunctional(): Boolean = false
+    // Java only
+    val isNonSealed: Boolean
 
-    fun isCompanion(): Boolean = false
+    /**
+     * A sealed class is exhaustive if all classes that inherit from it are publicly accessible, and
+     * a client can do an exhaustive match on an instance of that sealed class without the need for
+     * an else branch. This is being tracked because adding a new subclass to an exhaustive class
+     * can create breaking changes for clients, so we want to raise a compatibility issue if that is
+     * detected. For more information see b/447143803
+     */
+    val isExhaustive: Boolean
 
-    fun isInfix(): Boolean = false
+    val isFunctional: Boolean
 
-    fun isConst(): Boolean = false
+    val isCompanion: Boolean
 
-    fun isSuspend(): Boolean = false
+    val isInfix: Boolean
 
-    fun isOperator(): Boolean = false
+    val isConst: Boolean
 
-    fun isInline(): Boolean = false
+    val isSuspend: Boolean
 
-    fun isValue(): Boolean = false
+    val isOperator: Boolean
 
-    fun isData(): Boolean = false
+    val isInline: Boolean
 
-    fun isExpect(): Boolean = false
+    val isValue: Boolean
 
-    fun isActual(): Boolean = false
+    val isData: Boolean
 
-    fun isPackagePrivate() = !(isPublic() || isProtected() || isPrivate())
+    val isExpect: Boolean
 
-    fun isPublicOrProtected() = isPublic() || isProtected()
+    val isActual: Boolean
 
     /**
      * Check whether this [ModifierList]'s modifiers are equivalent to the [other] [ModifierList]'s
@@ -115,7 +215,7 @@ interface BaseModifierList {
      * Returns the annotation of the given qualified name (or equivalent) if found in this modifier
      * list
      */
-    fun findAnnotation(qualifiedName: String): AnnotationItem? {
+    override fun findAnnotation(qualifiedName: String): AnnotationItem? {
         return findAnnotation { qualifiedName == it.qualifiedName }
     }
 
@@ -124,8 +224,8 @@ interface BaseModifierList {
      * ones in the given [other] modifier list
      */
     fun asAccessibleAs(other: BaseModifierList): Boolean {
-        val otherLevel = other.getVisibilityLevel()
-        val thisLevel = getVisibilityLevel()
+        val otherLevel = other.visibilityLevel
+        val thisLevel = visibilityLevel
         // Generally the access level enum order determines relative visibility. However, there is
         // an exception because
         // package private and internal are not directly comparable.
@@ -139,7 +239,7 @@ interface BaseModifierList {
 
     /** User visible description of the visibility in this modifier list */
     fun getVisibilityString(): String {
-        return getVisibilityLevel().userVisibleDescription
+        return visibilityLevel.userVisibleDescription
     }
 
     /**
@@ -147,8 +247,16 @@ interface BaseModifierList {
      * to the source code for the visibility modifiers in the modifier list
      */
     fun getVisibilityModifiers(): String {
-        return getVisibilityLevel().javaSourceCodeModifier
+        return visibilityLevel.javaSourceCodeModifier
     }
+
+    /**
+     * Determines whether a class/interface with these modifiers could be a subtype of a sealed java
+     * type.
+     *
+     * Returns `true` if any of [isFinal], [isSealed] or [isNonSealed] return true.
+     */
+    fun mayBeSubtypeOfJavaSealedType(): Boolean
 
     /**
      * Get a [MutableModifierList] from this.
@@ -174,14 +282,14 @@ interface BaseModifierList {
 inline fun BaseModifierList.findAnnotation(
     predicate: (AnnotationItem) -> Boolean
 ): AnnotationItem? {
-    return annotations().firstOrNull(predicate)
+    return annotations.firstOrNull(predicate)
 }
 
 /**
  * Returns true iff the modifier list contains any annotation that matches the supplied predicate.
  */
 inline fun BaseModifierList.hasAnnotation(predicate: (AnnotationItem) -> Boolean): Boolean {
-    return annotations().any(predicate)
+    return annotations.any(predicate)
 }
 
 interface ModifierList : BaseModifierList {
@@ -190,7 +298,70 @@ interface ModifierList : BaseModifierList {
      *
      * Creates a deep snapshot, including snapshots of each annotation for use in [targetCodebase].
      *
+     * If [revertFromModifiers] is provided then any annotations on it that are not included in
+     * signature files (such as `@SdkConstant` or `@ExportedProperty`) are also snapshotted and
+     * merged into the returned [ModifierList].
+     *
      * @param targetCodebase The [Codebase] of which the snapshot will be part.
+     * @param revertFromModifiers The [ModifierList] of the item being reverted to the item owning
+     *   this [ModifierList], or `null` if the item is not being reverted.
      */
-    fun snapshot(targetCodebase: Codebase): ModifierList
+    fun snapshot(
+        targetCodebase: Codebase,
+        revertFromModifiers: ModifierList? = null,
+    ): ModifierList
+}
+
+/**
+ * Context within which modifiers will be processed.
+ *
+ * This ensures consistent creation of [ModifierList] instances across the different [ItemKind]s.
+ */
+class ModifierContext
+private constructor(
+    private val itemKind: ItemKind,
+    private val classKind: ClassKind?,
+) {
+    /**
+     * Normalize [flags] to make them suitable for this [ModifierContext].
+     *
+     * Where [flags] is a bit set containing values from [ModifierFlags].
+     *
+     * This ensures consistent handling of [flags] across the different [ItemKind]s.
+     */
+    fun normalizeFlags(flags: Int, sourceLanguage: SourceLanguage): Int {
+        // Remove any flags that are not appropriate for itemKind.
+        var normalizedFlags =
+            when (sourceLanguage) {
+                SourceLanguage.JAVA -> {
+                    flags and itemKind.javaModifierMask
+                }
+                else -> {
+                    flags
+                }
+            }
+
+        // Apply any ClassKind specific restrictions if appropriate.
+        if (itemKind == ItemKind.CLASS && classKind != null) {
+            normalizedFlags = normalizedFlags and classKind.javaModifierMask
+        }
+
+        return normalizedFlags
+    }
+
+    companion object {
+        /** List of [ModifierContext]s indexed by [ItemKind.ordinal]. */
+        private val modifierContextForItemKind =
+            ItemKind.entries.map { ModifierContext(it, classKind = null) }
+
+        /** List of [ModifierContext]s indexed by [ClassKind.ordinal]. */
+        private val modifierContextForClassKind =
+            ClassKind.entries.map { ModifierContext(ItemKind.CLASS, it) }
+
+        /** Get a [ModifierContext] instance for [itemKind]. */
+        fun forItemKind(itemKind: ItemKind) = modifierContextForItemKind[itemKind.ordinal]
+
+        /** Get a [ModifierContext] instance for [classKind]. */
+        fun forClassKind(classKind: ClassKind) = modifierContextForClassKind[classKind.ordinal]
+    }
 }

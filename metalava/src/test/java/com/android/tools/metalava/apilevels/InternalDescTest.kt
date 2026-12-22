@@ -25,7 +25,7 @@ import org.junit.Test
 class InternalDescTest : Assertions {
 
     @Test
-    fun `MethodItem internalDesc (psi)`() {
+    fun `MethodItem internalDesc - psi`() {
         val signatureFile =
             SignatureFile.fromText(
                 "test",
@@ -43,9 +43,7 @@ class InternalDescTest : Assertions {
         ApiFile.parseApi(listOf(signatureFile)).let {
             val testClass = it.assertClass("test.pkg.Test")
             val actual = buildString {
-                testClass.methods().forEach {
-                    append(it.name()).append(it.internalDesc()).append("\n")
-                }
+                testClass.methods.forEach { append(it.name).append(it.internalDesc()).append("\n") }
             }
             assertEquals(
                 """

@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model.psi
 
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.createAndroidModuleDescription
 import com.android.tools.metalava.testing.createCommonModuleDescription
@@ -30,12 +32,13 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class PsiParameterItemTest : BaseModelTest() {
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `primary constructor parameters have properties`() {
         runCodebaseTest(kotlin("class Foo(val property: Int, parameter: Int)")) {
-            val constructorItem = codebase.assertClass("Foo").constructors().single()
-            val propertyParameter = constructorItem.parameters().single { it.name() == "property" }
-            val regularParameter = constructorItem.parameters().single { it.name() == "parameter" }
+            val constructorItem = codebase.assertClass("Foo").constructors.single()
+            val propertyParameter = constructorItem.parameters.single { it.name == "property" }
+            val regularParameter = constructorItem.parameters.single { it.name == "parameter" }
 
             assertNull(regularParameter.property)
             assertNotNull(propertyParameter.property)
@@ -43,6 +46,7 @@ class PsiParameterItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `actuals get params from expects`() {
         val commonSource =
@@ -86,46 +90,45 @@ class PsiParameterItemTest : BaseModelTest() {
         ) {
             // Expect classes are ignored by UAST/Kotlin light classes, verify we test actual
             // classes.
-            val actualFile = codebase.assertClass("ActualKt").sourceFile()
+            val actualFile = codebase.assertClass("ActualKt").sourceFile
 
-            val functionItem = codebase.assertClass("ActualKt").methods().single()
+            val functionItem = codebase.assertClass("ActualKt").methods.single()
             with(functionItem) {
-                val parameters = parameters()
+                val parameters = parameters
                 assertEquals(3, parameters.size)
 
                 // receiver
-                assertFalse(parameters[0].hasDefaultValue())
+                assertFalse(parameters[0].hasDefaultValue)
 
                 val parameter = parameters[1]
-                assertTrue(parameter.hasDefaultValue())
-                assertEquals("\"\"", parameter.defaultValueAsString())
+                assertTrue(parameter.hasDefaultValue)
 
                 // continuation
-                assertFalse(parameters[2].hasDefaultValue())
+                assertFalse(parameters[2].hasDefaultValue)
             }
 
             val classItem = codebase.assertClass("Test")
-            assertEquals(actualFile, classItem.sourceFile())
+            assertSame(actualFile, classItem.sourceFile)
 
-            val constructorItem = classItem.constructors().single()
+            // When a default constructor has a single optional parameter the compiler generates a
+            // no-args constructor overload.
+            classItem.assertConstructor(emptyList())
+            val constructorItem = classItem.assertConstructor(listOf("java.lang.String"))
             with(constructorItem) {
-                val parameter = parameters().single()
-                assertTrue(parameter.hasDefaultValue())
-                assertEquals("\"\"", parameter.defaultValueAsString())
+                val parameter = parameters.single()
+                assertTrue(parameter.hasDefaultValue)
             }
 
-            val methodItem = classItem.methods().single()
+            val methodItem = classItem.methods.single()
             with(methodItem) {
-                val parameters = parameters()
+                val parameters = parameters
                 assertEquals(3, parameters.size)
 
-                assertTrue(parameters[0].hasDefaultValue())
-                assertEquals("\"\"", parameters[0].defaultValueAsString())
+                assertTrue(parameters[0].hasDefaultValue)
 
-                assertTrue(parameters[1].hasDefaultValue())
-                assertEquals("param + \"\"", parameters[1].defaultValueAsString())
+                assertTrue(parameters[1].hasDefaultValue)
 
-                assertFalse(parameters[2].hasDefaultValue())
+                assertFalse(parameters[2].hasDefaultValue)
             }
         }
     }

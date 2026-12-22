@@ -16,51 +16,55 @@
 
 package com.android.tools.metalava.model
 
-@MetalavaApi
-interface TypeParameterItem {
-    val codebase: Codebase
+import com.android.tools.metalava.api.model.ApiTypeParameter
 
+interface TypeParameterItem : ReferencableItem, ApiTypeParameter {
     /** Return the modifiers of this class */
-    @MetalavaApi val modifiers: ModifierList
+    override val modifiers: ModifierList
 
     /** The name of the type parameter. */
-    fun name(): String
+    override val name: String
 
     /** The [VariableTypeItem] representing the type of this type parameter. */
-    fun type(): VariableTypeItem
+    val type: VariableTypeItem
 
-    fun typeBounds(): List<BoundsTypeItem>
+    /**
+     * Get the type bounds for this [TypeParameterItem].
+     *
+     * The returned list will always contain at least one entry.
+     */
+    override val typeBounds: List<BoundsTypeItem>
 
     /**
      * Get the erased type of this, i.e. the type that would be used at runtime to represent
      * something of this type. That is either the first bound (the super class) or
      * `java.lang.Object` if there are no bounds.
      */
-    fun asErasedType(): BoundsTypeItem? =
-        typeBounds().firstOrNull() ?: codebase.resolveClass(JAVA_LANG_OBJECT)?.type()
+    fun asErasedType(): ClassTypeItem
 
-    fun isReified(): Boolean
+    /** Whether this type parameter is `reified` in Kotlin. */
+    override val isReified: Boolean
 
-    fun toSource(): String {
+    fun toSource(
+        configuration: TypeStringConfiguration = SOURCE_TYPE_STRING_CONFIGURATION
+    ): String {
         return buildString {
-            if (isReified()) {
+            if (isReified) {
                 append("reified ")
             }
-            append(name())
+            append(name)
             // If the only bound is Object, omit it because it is implied.
-            if (
-                typeBounds().isNotEmpty() && typeBounds().singleOrNull()?.isJavaLangObject() != true
-            ) {
+            if (typeBounds.isNotEmpty() && typeBounds.singleOrNull()?.isJavaLangObject() != true) {
                 append(" extends ")
                 var first = true
-                for (bound in typeBounds()) {
+                for (bound in typeBounds) {
                     if (!first) {
                         append(" ")
                         append("&")
                         append(" ")
                     }
                     first = false
-                    append(bound.toTypeString(SOURCE_TYPE_STRING_CONFIGURATION))
+                    append(bound.toTypeString(configuration))
                 }
             }
         }
@@ -68,7 +72,7 @@ interface TypeParameterItem {
 
     companion object {
         /** [TypeStringConfiguration] for use by [toSource]. */
-        private val SOURCE_TYPE_STRING_CONFIGURATION =
-            TypeStringConfiguration(spaceBetweenParameters = true)
+        internal val SOURCE_TYPE_STRING_CONFIGURATION =
+            TypeStringConfiguration(spaceBetweenTypeArguments = true)
     }
 }

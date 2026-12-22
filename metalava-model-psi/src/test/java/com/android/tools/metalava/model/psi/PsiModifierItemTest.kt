@@ -18,6 +18,8 @@ package com.android.tools.metalava.model.psi
 
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.noOpAnnotationManager
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.KnownSourceFiles.jetbrainsNullableTypeUseSource
 import com.android.tools.metalava.testing.java
@@ -29,6 +31,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PsiModifierItemTest : BaseModelTest() {
+    @SupportedInputFormats(InputFormat.JAVA, InputFormat.KOTLIN)
     @Test
     fun `Test type-use nullability annotation used from Java and Kotlin source`() {
         val javaSource =
@@ -39,7 +42,6 @@ class PsiModifierItemTest : BaseModelTest() {
                 public @org.jetbrains.annotations.Nullable String foo() {}
             }
         """
-                    .trimIndent()
             )
         val kotlinSource =
             kotlin(
@@ -49,7 +51,6 @@ class PsiModifierItemTest : BaseModelTest() {
                     fun foo(): String?
                 }
             """
-                    .trimIndent()
             )
 
         runCodebaseTest(
@@ -62,13 +63,14 @@ class PsiModifierItemTest : BaseModelTest() {
                     annotationManager = noOpAnnotationManager,
                 ),
         ) {
-            val method = codebase.assertClass("test.pkg.Foo").methods().single()
+            val method = codebase.assertClass("test.pkg.Foo").methods.single()
             // For now, the nullability annotation needs to be attached to the method.
             assertThat(method.annotationNames())
                 .containsExactly("org.jetbrains.annotations.Nullable")
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Kotlin implicit internal visibility inheritance`() {
         runCodebaseTest(
@@ -87,14 +89,15 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             val inherited = codebase.assertClass("Inherited")
-            val method = inherited.methods().first { it.name().startsWith("method") }
-            val property = inherited.properties().single()
+            val method = inherited.methods.first { it.name.startsWith("method") }
+            val property = inherited.properties.single()
 
-            assertEquals(VisibilityLevel.INTERNAL, method.modifiers.getVisibilityLevel())
-            assertEquals(VisibilityLevel.INTERNAL, property.modifiers.getVisibilityLevel())
+            assertEquals(VisibilityLevel.INTERNAL, method.modifiers.visibilityLevel)
+            assertEquals(VisibilityLevel.INTERNAL, property.modifiers.visibilityLevel)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Kotlin class visibility modifiers`() {
         runCodebaseTest(
@@ -110,7 +113,7 @@ class PsiModifierItemTest : BaseModelTest() {
                 """
             )
         ) {
-            assertTrue(codebase.assertResolvedClass("Internal").isInternal)
+            assertTrue(codebase.assertClass("Internal").isInternal)
             assertTrue(codebase.assertClass("Public").isPublic)
             assertTrue(codebase.assertClass("DefaultPublic").isPublic)
             assertTrue(codebase.assertClass("Outer.Private").isPrivate)
@@ -118,6 +121,7 @@ class PsiModifierItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Kotlin class abstract and final modifiers`() {
         runCodebaseTest(
@@ -134,44 +138,45 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             codebase.assertClass("Abstract").modifiers.let {
-                assertTrue(it.isAbstract())
-                assertFalse(it.isSealed())
-                assertFalse(it.isFinal())
+                assertTrue(it.isAbstract)
+                assertFalse(it.isSealed)
+                assertFalse(it.isFinal)
             }
 
             codebase.assertClass("Sealed").modifiers.let {
-                assertTrue(it.isAbstract())
-                assertTrue(it.isSealed())
-                assertFalse(it.isFinal())
+                assertTrue(it.isAbstract)
+                assertTrue(it.isSealed)
+                assertFalse(it.isFinal)
             }
 
             codebase.assertClass("Open").modifiers.let {
-                assertFalse(it.isAbstract())
-                assertFalse(it.isFinal())
+                assertFalse(it.isAbstract)
+                assertFalse(it.isFinal)
             }
 
             codebase.assertClass("Final").modifiers.let {
-                assertFalse(it.isAbstract())
-                assertTrue(it.isFinal())
+                assertFalse(it.isAbstract)
+                assertTrue(it.isFinal)
             }
 
             codebase.assertClass("FinalDefault").modifiers.let {
-                assertFalse(it.isAbstract())
-                assertTrue(it.isFinal())
+                assertFalse(it.isAbstract)
+                assertTrue(it.isFinal)
             }
 
             codebase.assertClass("Interface").modifiers.let {
-                assertTrue(it.isAbstract())
-                assertFalse(it.isFinal())
+                assertTrue(it.isAbstract)
+                assertFalse(it.isFinal)
             }
 
             codebase.assertClass("Annotation").modifiers.let {
-                assertTrue(it.isAbstract())
-                assertFalse(it.isFinal())
+                assertTrue(it.isAbstract)
+                assertFalse(it.isFinal)
             }
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Kotlin class type modifiers`() {
         runCodebaseTest(
@@ -190,14 +195,15 @@ class PsiModifierItemTest : BaseModelTest() {
                 """
             )
         ) {
-            assertTrue(codebase.assertClass("Inline").modifiers.isInline())
-            assertTrue(codebase.assertClass("Value").modifiers.isValue())
-            assertTrue(codebase.assertClass("Data").modifiers.isData())
-            assertTrue(codebase.assertClass("Data.Companion").modifiers.isCompanion())
-            assertTrue(codebase.assertClass("FunInterface").modifiers.isFunctional())
+            assertTrue(codebase.assertClass("Inline").modifiers.isInline)
+            assertTrue(codebase.assertClass("Value").modifiers.isValue)
+            assertTrue(codebase.assertClass("Data").modifiers.isData)
+            assertTrue(codebase.assertClass("Data.Companion").modifiers.isCompanion)
+            assertTrue(codebase.assertClass("FunInterface").modifiers.isFunctional)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Kotlin class static modifiers`() {
         runCodebaseTest(
@@ -214,17 +220,18 @@ class PsiModifierItemTest : BaseModelTest() {
                 """
             )
         ) {
-            assertFalse(codebase.assertClass("TopLevel").modifiers.isStatic())
-            assertFalse(codebase.assertClass("TopLevel.Inner").modifiers.isStatic())
-            assertFalse(codebase.assertClass("Object").modifiers.isStatic())
+            assertFalse(codebase.assertClass("TopLevel").modifiers.isStatic)
+            assertFalse(codebase.assertClass("TopLevel.Inner").modifiers.isStatic)
+            assertFalse(codebase.assertClass("Object").modifiers.isStatic)
 
-            assertTrue(codebase.assertClass("TopLevel.Nested").modifiers.isStatic())
-            assertTrue(codebase.assertClass("TopLevel.Interface").modifiers.isStatic())
-            assertTrue(codebase.assertClass("TopLevel.Annotation").modifiers.isStatic())
-            assertTrue(codebase.assertClass("TopLevel.Object").modifiers.isStatic())
+            assertTrue(codebase.assertClass("TopLevel.Nested").modifiers.isStatic)
+            assertTrue(codebase.assertClass("TopLevel.Interface").modifiers.isStatic)
+            assertTrue(codebase.assertClass("TopLevel.Annotation").modifiers.isStatic)
+            assertTrue(codebase.assertClass("TopLevel.Object").modifiers.isStatic)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Kotlin vararg parameters`() {
         runCodebaseTest(
@@ -237,12 +244,11 @@ class PsiModifierItemTest : BaseModelTest() {
             )
         ) {
             val facade = codebase.assertClass("FooKt")
-            val varArg = facade.methods().single { it.name() == "varArg" }.parameters().single()
-            val nonVarArg =
-                facade.methods().single { it.name() == "nonVarArg" }.parameters().single()
+            val varArg = facade.methods.single { it.name == "varArg" }.parameters.single()
+            val nonVarArg = facade.methods.single { it.name == "nonVarArg" }.parameters.single()
 
-            assertTrue(varArg.modifiers.isVarArg())
-            assertFalse(nonVarArg.modifiers.isVarArg())
+            assertTrue(varArg.modifiers.isVarArg)
+            assertFalse(nonVarArg.modifiers.isVarArg)
         }
     }
 }
