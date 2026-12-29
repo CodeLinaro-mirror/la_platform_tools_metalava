@@ -22,11 +22,12 @@ import com.android.tools.metalava.cli.common.commonOptions
 import com.android.tools.metalava.cli.common.stdout
 import com.android.tools.metalava.cli.common.stringToExistingFile
 import com.android.tools.metalava.cli.signature.ARG_USE_SAME_FORMAT_AS
+import com.android.tools.metalava.cli.signature.ComputedSignatureFormatOptions
 import com.android.tools.metalava.cli.signature.SignatureFormatOptions
 import com.android.tools.metalava.cli.signature.writeSignatureFile
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.Codebase.Config
-import com.android.tools.metalava.model.FlaggedApiInheritance
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.text.ApiFile
 import com.android.tools.metalava.model.text.CustomizableProperty
@@ -117,7 +118,8 @@ class SignatureMigrateCommand(
                     Short prefix for commit titles.
 
                     If supplied then it will be prepended on every commit title.
-                """,
+                """
+                    .trimIndent(),
         )
 
     private val commitProlog by
@@ -161,7 +163,8 @@ class SignatureMigrateCommand(
 
                         A file group is a list of files separated by a `:` that are migrated
                         together so that their formats are always in sync.
-                    """,
+                    """
+                        .trimIndent(),
             )
             // Split the string by `:` and map to a list of existing files.
             .convert(CompletionCandidates.Path) { string ->
@@ -177,12 +180,14 @@ class SignatureMigrateCommand(
 
     override fun run() {
         // Get the target format for the signature files.
-        val targetFormat = formatOptions.fileFormat
+        val computedFormatOptions = formatOptions.compute()
 
         // Iterate over the file groups, creating migration info for the files in each one, if
         // needed.
         val filesToMigrate =
-            fileGroups.flatMap { group -> createFileToMigrateForGroup(group, targetFormat) }
+            fileGroups.flatMap { group ->
+                createFileToMigrateForGroup(group, computedFormatOptions)
+            }
         if (filesToMigrate.isEmpty()) {
             stdout.println("No files need migrating")
             return
@@ -205,19 +210,45 @@ class SignatureMigrateCommand(
 
         // Build a list of [MigrationStep]s to perform.
         val migrationSteps = buildList {
-            // Add the initial reformat step. It will reformat all files that require migrating.
-            add(
-                createInitialMigrationStep(
-                    filesToMigrate,
-                    targetFormat,
-                    propertyChangeToAffectedFiles.size
+            // Add the initial reformat step if there are no follow-up property changes or if any
+            // file's initial output format differs from its original format in version, effective
+            // property values, or any emitted header property other than a sole follow-up property
+            // change. Skipping a no-op initial step avoids an empty commit when migrating only a
+            // single preserved property at the same format version while still keeping multi-step
+            // header changes isolated to their dedicated commits.
+            val singlePropertyChange = propertyChangeToAffectedFiles.keys.singleOrNull()?.property
+            val needsInitialStep =
+                propertyChangeToAffectedFiles.isEmpty() ||
+                    filesToMigrate.any { fileToMigrate ->
+                        fileToMigrate.outputFormat.version !=
+                            fileToMigrate.originalFormat.version ||
+                            CustomizableProperty.entries.any { property ->
+                                fileToMigrate.outputFormat[property] !=
+                                    fileToMigrate.originalFormat[property] ||
+                                    (property != singlePropertyChange &&
+                                        fileToMigrate.outputFormat.getAsString(property) !=
+                                            fileToMigrate.originalFormat.getAsString(property))
+                            }
+                    }
+            val targetFormat = computedFormatOptions.fileFormat
+            if (needsInitialStep) {
+                add(
+                    createInitialMigrationStep(
+                        filesToMigrate,
+                        targetFormat,
+                        propertyChangeToAffectedFiles.size,
+                    )
                 )
-            )
+            }
 
             // Create a MigrationStep for each property that moves the format towards the
             // target.
             propertyChangeToAffectedFiles.mapTo(this) { (propertyChange, files) ->
-                createMigrationStepForPropertyChange(propertyChange, files)
+                createMigrationStepForPropertyChange(
+                    propertyChange,
+                    files,
+                    targetFormat,
+                )
             }
         }
 
@@ -246,12 +277,12 @@ class SignatureMigrateCommand(
     /** Create a list of [FileToMigrate] instances for migrating [fileGroup] to [targetFormat]. */
     private fun createFileToMigrateForGroup(
         fileGroup: List<File>,
-        targetFormat: FileFormat
+        computedFormatOptions: ComputedSignatureFormatOptions,
     ): List<FileToMigrate> {
         // Create a FileToMigrate instance for each file in the group. If the resulting list is
         // empty, or only contains one instance, then return the list immediately as there are no
         // files to keep in sync.
-        val filesToMigrate = fileGroup.mapNotNull { createFileToMigrate(it, targetFormat) }
+        val filesToMigrate = fileGroup.mapNotNull { createFileToMigrate(it, computedFormatOptions) }
         if (filesToMigrate.size <= 1) return filesToMigrate
 
         // Compute the super-set of PropertyChanges that apply to all files in the group.
@@ -260,7 +291,7 @@ class SignatureMigrateCommand(
         // Compute the common initial output format by resetting all the properties that affect any
         // of the files in the group back to their original value.
         val initialOutputFormat =
-            targetFormat.buildCopy {
+            computedFormatOptions.fileFormat.buildCopy {
                 for (change in propertyChanges) {
                     change.setOldValueIn(this)
                 }
@@ -278,7 +309,11 @@ class SignatureMigrateCommand(
     }
 
     /** Create [FileToMigrate] for migrating [file] to [targetFormat]. */
-    private fun createFileToMigrate(file: File, targetFormat: FileFormat): FileToMigrate? {
+    private fun createFileToMigrate(
+        file: File,
+        computedFormatOptions: ComputedSignatureFormatOptions
+    ): FileToMigrate? {
+        val targetFormat = computedFormatOptions.fileFormat
         // Read the current format from the file header, if none could be found then the file is
         // empty and intentionally has no file format header so leave it unchanged.
         val fileFormat =
@@ -287,7 +322,7 @@ class SignatureMigrateCommand(
 
         // Make sure to apply any defaults provided to the file format to ensure it is the same
         // format as was used to create the signature file.
-        val currentFormat = formatOptions.applyDefaultsTo(fileFormat)
+        val currentFormat = computedFormatOptions.applyDefaultsTo(fileFormat)
 
         //  If the format is the same as the target format then there is nothing to do either.
         if (currentFormat == targetFormat) return null
@@ -397,12 +432,14 @@ class SignatureMigrateCommand(
         description: ChangeDescription,
         requiresRegeneratingFromSources: Boolean,
         optionalPropertyChange: PropertyChange<*>?,
+        targetFormat: FileFormat,
     ) =
         MigrationStep(
             filesToMigrate = filesToMigrate,
             description = createCommitDescription(description),
             requiresRegeneratingFromSources = requiresRegeneratingFromSources,
             optionalPropertyChange = optionalPropertyChange,
+            targetFormat = targetFormat,
         )
 
     /**
@@ -442,6 +479,7 @@ class SignatureMigrateCommand(
                 ),
             requiresRegeneratingFromSources = false,
             optionalPropertyChange = null,
+            targetFormat = targetFormat,
         )
     }
 
@@ -451,7 +489,8 @@ class SignatureMigrateCommand(
      */
     private fun <T> createMigrationStepForPropertyChange(
         propertyChange: PropertyChange<T>,
-        files: List<FileToMigrate>
+        files: List<FileToMigrate>,
+        targetFormat: FileFormat,
     ): MigrationStep {
         val migrationChange =
             propertyChangeToMigrationChange[propertyChange]
@@ -462,6 +501,7 @@ class SignatureMigrateCommand(
             description = migrationChange.description,
             requiresRegeneratingFromSources = migrationChange.requiresRegeneratingFromSources,
             optionalPropertyChange = propertyChange,
+            targetFormat = targetFormat,
         )
     }
 
@@ -479,6 +519,15 @@ class SignatureMigrateCommand(
         val out = outFactory()
         val changeCommitter = committerFactory()
         val signatureFileRegenerator = regeneratorFactory()
+
+        if (
+            signatureFileRegenerator == null &&
+                migrationSteps.any { it.requiresRegeneratingFromSources }
+        ) {
+            throw MetalavaCliException(
+                stderr = "No --regenerate-command provided so cannot regenerate the files"
+            )
+        }
 
         // Perform the migration steps in order.
         for ((index, step) in migrationSteps.withIndex()) {
@@ -509,7 +558,6 @@ class SignatureMigrateCommand(
         /** Contains the supported migration changes. */
         private fun createMigrationChanges(): List<MigrationChange> {
             /** Create a [ChangeDescription]. */
-            @Suppress("SameParameterValue")
             fun <T> migrationChange(
                 property: CustomizableProperty<T>,
                 oldValue: T,
@@ -526,26 +574,51 @@ class SignatureMigrateCommand(
 
             return listOf(
                 migrationChange(
-                    property = CustomizableProperty.FLAGGED_API_INHERITANCE,
-                    oldValue = FlaggedApiInheritance.NONE,
-                    newValue = FlaggedApiInheritance.NESTED_CLASSES,
-                    // Strictly speaking this change does not require regenerating signature files
-                    // from sources as the information is available in a signature file, it just may
-                    // not be the one that will be affected; i.e. when the containing class with the
-                    // @FlaggedApi annotation is in one signature file and the nested class that
-                    // inherits it is in another signature file that is a delta of the first.
+                    property = CustomizableProperty.ADD_ADDITIONAL_OVERRIDES,
+                    oldValue = AdditionalOverrides.NO,
+                    newValue = AdditionalOverrides.YES,
                     requiresRegeneratingFromSources = true,
-                    title = "Track inherited @FlaggedApi on nested classes",
+                    title = "Add additional overrides needed for stub compilation",
                     detail =
                         """
-                            An `@FlaggedApi` annotation on a class affects all of its members and
-                            nested classes that do not have their own `@FlaggedApi` annotation.
-                            Previously, inherited `@FlaggedApi` annotations were not tracked on
-                            nested classes which complicated the reviewing of signature file changes
-                            as it was difficult to determine which `@FlaggedApi` if any applied to
-                            the change.
+                            Previously, additional overriding methods needed to compile stubs from
+                            signature files were not included.
 
-                            This change sets `flagged-api-inheritance=nested-classes` to fix that.
+                            This change includes them by setting `add-additional-overrides=yes` and
+                            regenerating the signature files from sources.
+                        """,
+                ),
+                migrationChange(
+                    property = CustomizableProperty.ADD_ADDITIONAL_OVERRIDES,
+                    oldValue = AdditionalOverrides.NO,
+                    newValue = AdditionalOverrides.MINIMAL,
+                    requiresRegeneratingFromSources = true,
+                    title = "Add minimal additional overrides needed for stub compilation",
+                    detail =
+                        """
+                            Previously, additional overriding methods needed to compile stubs from
+                            signature files were not included.
+
+                            This change includes only the strictly required overrides by setting
+                            `add-additional-overrides=minimal` and regenerating the signature files
+                            from sources.
+                        """,
+                ),
+                migrationChange(
+                    property = CustomizableProperty.ADD_ADDITIONAL_OVERRIDES,
+                    oldValue = AdditionalOverrides.YES,
+                    newValue = AdditionalOverrides.MINIMAL,
+                    requiresRegeneratingFromSources = true,
+                    title = "Minimize additional overrides in signature files",
+                    detail =
+                        """
+                            Previously, `add-additional-overrides=yes` included some overriding
+                            methods that are not strictly required for compiling stubs or their
+                            reverse dependencies.
+
+                            This change removes those unnecessary overrides by setting
+                            `add-additional-overrides=minimal` and regenerating the signature files
+                            from sources.
                         """,
                 ),
                 migrationChange(
@@ -731,6 +804,9 @@ private class MigrationStep(
 
     /** Optional [PropertyChange] to apply to [FileToMigrate.outputFormat]. */
     private val optionalPropertyChange: PropertyChange<*>?,
+
+    /** The target [FileFormat] for the migration. */
+    private val targetFormat: FileFormat,
 ) {
     /** Print a summary of this as step numbered [stepNumber]. */
     fun summarize(stepNumber: Int) {
@@ -759,7 +835,7 @@ private class MigrationStep(
             val outputFormat = fileToMigrate.outputFormat
             val newOutputFormat =
                 optionalPropertyChange?.let { propertyChange ->
-                    outputFormat.buildCopy { propertyChange.setNewValueIn(this) }
+                    outputFormat.buildCopy { propertyChange.applyTargetValue(this, targetFormat) }
                 } ?: outputFormat
 
             // Write the file using the new output format.

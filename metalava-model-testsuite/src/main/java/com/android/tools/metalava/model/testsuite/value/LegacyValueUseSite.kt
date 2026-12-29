@@ -63,7 +63,7 @@ enum class LegacyValueUseSite(
         ValueUseSite.ANNOTATION,
         legacySourceGetter = {
             // Get the annotation to test.
-            val annotation = testClassItem.modifiers.annotations().first()
+            val annotation = testClassItem.modifiers.annotations.first()
 
             // Generate the whole annotation representation, not including default values.
             val annotationFormatter = AnnotationFormatter.legacyAnnotationFormatter()

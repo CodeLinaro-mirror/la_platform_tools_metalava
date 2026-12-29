@@ -19,6 +19,9 @@ package com.android.tools.metalava.model.testsuite.typealiasitem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.PrimitiveTypeItem
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.source.PackageFilter
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.createAndroidModuleDescription
 import com.android.tools.metalava.testing.createCommonModuleDescription
@@ -27,6 +30,7 @@ import com.android.tools.metalava.testing.kotlin
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
+@SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
 class CommonTypeAliasItemTest : BaseModelTest() {
     @Test
     fun `accessing type alias from codebase`() {
@@ -70,7 +74,7 @@ class CommonTypeAliasItemTest : BaseModelTest() {
         ) {
             val pkg = codebase.assertPackage("test.pkg")
 
-            val typeAlias = pkg.topLevelClasses().single { it.simpleName() == "Foo" }
+            val typeAlias = pkg.topLevelClasses.single { it.simpleName == "Foo" }
             assertThat(typeAlias.classKind).isEqualTo(ClassKind.TYPEALIAS)
 
             assertThat(pkg.allClasses().toList()).contains(typeAlias)
@@ -96,8 +100,8 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             ),
         ) {
             val typeAlias = codebase.assertTypeAlias("test.pkg.Foo")
-            assertThat(typeAlias.qualifiedName()).isEqualTo("test.pkg.Foo")
-            assertThat(typeAlias.simpleName()).isEqualTo("Foo")
+            assertThat(typeAlias.qualifiedName).isEqualTo("test.pkg.Foo")
+            assertThat(typeAlias.simpleName).isEqualTo("Foo")
         }
     }
 
@@ -127,11 +131,12 @@ class CommonTypeAliasItemTest : BaseModelTest() {
 
             val internalTypeAlias = codebase.assertTypeAlias("test.pkg.InternalTypeAlias")
             assertThat(internalTypeAlias.modifiers.getVisibilityString()).isEqualTo("internal")
-            assertThat(internalTypeAlias.modifiers.annotations().single().qualifiedName)
+            assertThat(internalTypeAlias.modifiers.annotations.single().qualifiedName)
                 .isEqualTo("kotlin.PublishedApi")
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `private type alias visibility`() {
         // No signature case: private APIs aren't written to signature files
@@ -182,9 +187,9 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             ),
         ) {
             val unannotated = codebase.assertTypeAlias("test.pkg.Unannotated")
-            assertThat(unannotated.modifiers.annotations()).isEmpty()
+            assertThat(unannotated.modifiers.annotations).isEmpty()
             val annotated = codebase.assertTypeAlias("test.pkg.Annotated")
-            val annotations = annotated.modifiers.annotations()
+            val annotations = annotated.modifiers.annotations
             assertThat(annotations).hasSize(2)
             assertThat(annotations.map { it.qualifiedName })
                 .containsExactly("test.pkg.AnnoA", "test.pkg.AnnoB")
@@ -229,6 +234,7 @@ class CommonTypeAliasItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `functional type alias type`() {
         // No signature case: functional types are just parsed as class types (b/169798041).
@@ -251,6 +257,7 @@ class CommonTypeAliasItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `type alias referencing other type alias`() {
         // type aliases should be expanded to the underlying type
@@ -306,39 +313,40 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             val oneTypeParameter = codebase.assertTypeAlias("test.pkg.OneTypeParameter")
             assertThat(oneTypeParameter.typeParameterList).hasSize(1)
             val t = oneTypeParameter.typeParameterList.single()
-            assertThat(t.name()).isEqualTo("T")
+            assertThat(t.name).isEqualTo("T")
             val listT = oneTypeParameter.aliasedType
             listT.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.util.List")
                 assertThat(arguments).hasSize(1)
                 arguments.single().assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(t)
-                    assertThat(t.type()).isEqualTo(this)
+                    assertThat(t.type).isEqualTo(this)
                 }
             }
 
             val twoTypeParameter = codebase.assertTypeAlias("test.pkg.TwoTypeParameter")
             assertThat(twoTypeParameter.typeParameterList).hasSize(2)
             val k = twoTypeParameter.typeParameterList[0]
-            assertThat(k.name()).isEqualTo("K")
+            assertThat(k.name).isEqualTo("K")
             val v = twoTypeParameter.typeParameterList[1]
-            assertThat(v.name()).isEqualTo("V")
+            assertThat(v.name).isEqualTo("V")
             val mapEntryKV = twoTypeParameter.aliasedType
             mapEntryKV.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.util.Map.Entry")
                 assertThat(arguments).hasSize(2)
                 arguments[0].assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(k)
-                    assertThat(k.type()).isEqualTo(this)
+                    assertThat(k.type).isEqualTo(this)
                 }
                 arguments[1].assertVariableTypeItem {
                     assertThat(asTypeParameter).isEqualTo(v)
-                    assertThat(v.type()).isEqualTo(this)
+                    assertThat(v.type).isEqualTo(this)
                 }
             }
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `expect actual typealias`() {
         val commonSource =
@@ -396,6 +404,7 @@ class CommonTypeAliasItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Origin for typealias`() {
         runCodebaseTest(
@@ -421,6 +430,37 @@ class CommonTypeAliasItemTest : BaseModelTest() {
             val errorAlias = codebase.assertResolvedClass("kotlin.Error", expectedEmit = false)
             assertThat(errorAlias.classKind).isEqualTo(ClassKind.TYPEALIAS)
             assertThat(errorAlias.origin).isEqualTo(ClassOrigin.CLASS_PATH)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.KOTLIN)
+    @Test
+    fun `Typealias excluded by package filter`() {
+        runCodebaseTest(
+            inputSet(
+                kotlin(
+                    """
+                        package test.pkg
+                        typealias Included = test.excluded.pkg.Excluded
+                    """
+                ),
+                kotlin(
+                    """
+                        package test.excluded.pkg
+                        typealias Excluded = String
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiPackages = PackageFilter.parse("test.pkg"),
+                ),
+        ) {
+            val included = codebase.assertTypeAlias("test.pkg.Included")
+            assertThat(included.aliasedType.isString()).isTrue()
+
+            assertThat(codebase.findClass("test.excluded.pkg.Excluded")).isNull()
+            assertThat(codebase.findPackage("test.excluded.pkg")).isNull()
         }
     }
 }

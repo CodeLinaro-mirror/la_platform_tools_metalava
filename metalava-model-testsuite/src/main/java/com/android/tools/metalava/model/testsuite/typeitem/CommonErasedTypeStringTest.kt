@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model.testsuite.typeitem
 
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertEquals
@@ -25,6 +27,7 @@ import org.junit.Test
 import org.junit.runners.Parameterized
 import org.junit.runners.Parameterized.Parameter
 
+@SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
 class CommonErasedTypeStringTest : BaseModelTest() {
 
     data class TypeStringParameters(
@@ -190,10 +193,10 @@ class CommonErasedTypeStringTest : BaseModelTest() {
     @Test
     fun `Erased type string`() {
         runCodebaseTest(javaTestFile(), signatureTestFile()) {
-            val fooMethod = codebase.assertClass("test.pkg.Foo").methods().single()
+            val fooMethod = codebase.assertClass("test.pkg.Foo").methods.single()
             val erasedParameters =
-                fooMethod.parameters().joinToString { parameter ->
-                    parameter.type().toErasedTypeString()
+                fooMethod.parameters.joinToString { parameter ->
+                    parameter.type.toErasedTypeString()
                 }
             assertEquals(
                 parameters.expectedErasedParameters,
@@ -207,14 +210,14 @@ class CommonErasedTypeStringTest : BaseModelTest() {
         runCodebaseTest(javaTestFile(), signatureTestFile()) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
-            val fooMethod = fooClass.methods().single()
+            val fooMethod = fooClass.methods.single()
             val foundMethod = fooClass.findBytecodeMethod("foo", parameters.searchParameters)
 
             if (foundMethod == null) {
                 Assert.fail(
                     "Searched for method with parameters (${parameters.searchParameters}) but method has erased parameters of (${
-                        fooMethod.parameters()
-                            .joinToString(", ") { it.type().toErasedTypeString() }
+                        fooMethod.parameters
+                            .joinToString(", ") { it.type.toErasedTypeString() }
                     })"
                 )
             } else {

@@ -18,6 +18,8 @@ package com.android.tools.metalava.model.testsuite.multiplatform
 
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.multiplatform.transformValues
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.createAndroidModuleDescription
 import com.android.tools.metalava.testing.createCommonModuleDescription
@@ -27,6 +29,7 @@ import com.android.tools.metalava.testing.kotlin
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
+@SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
 class CommonMultiplatformClassItemTest : BaseModelTest() {
     @Test
     fun `Definition of expect actual class`() {
@@ -338,7 +341,7 @@ class CommonMultiplatformClassItemTest : BaseModelTest() {
         ) {
             val fooClass = multiplatformCodebase.assertClass("test.pkg.Foo")
             fooClass.modifiers
-                .transformValues { modifiers -> modifiers.annotations().map { it.qualifiedName } }
+                .transformValues { modifiers -> modifiers.annotations.map { it.qualifiedName } }
                 .assertSourceSetValues(
                     "commonMain" to listOf("test.pkg.CommonAnnotation"),
                     "androidMain" to listOf("test.pkg.AndroidAnnotation"),
@@ -1197,6 +1200,37 @@ class CommonMultiplatformClassItemTest : BaseModelTest() {
             assertThat(commonCtor).isNotEqualTo(nativeCtor)
 
             assertThat(fooClass.constructors).containsExactly(commonCtor, androidCtor, nativeCtor)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.KOTLIN)
+    @Test
+    fun `Test nested and inner classes`() {
+        val commonSource =
+            kotlin(
+                "commonMain/src/test/pkg/Outer.kt",
+                """
+                package test.pkg
+                class Outer {
+                    inner class Inner
+                    class Nested
+                }
+                """
+            )
+        runMultiplatformCodebaseTest(
+            inputSet(commonSource),
+            projectDescription =
+                createProjectDescription(
+                    createCommonModuleDescription(arrayOf(commonSource)),
+                ),
+        ) {
+            val commonCodebase = multiplatformCodebase.sourceSetToCodebase["commonMain"]
+            val outerClass = commonCodebase!!.assertClass("test.pkg.Outer")
+            assertThat(outerClass.modifiers.isStatic).isFalse()
+            val innerClass = commonCodebase.assertClass("test.pkg.Outer.Inner")
+            assertThat(innerClass.modifiers.isStatic).isFalse()
+            val nestedClass = commonCodebase.assertClass("test.pkg.Outer.Nested")
+            assertThat(nestedClass.modifiers.isStatic).isTrue()
         }
     }
 }

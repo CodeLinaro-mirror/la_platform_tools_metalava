@@ -16,12 +16,8 @@
 
 package com.android.tools.metalava.model.text
 
-import com.android.tools.metalava.model.CallableItem
-import com.android.tools.metalava.model.FlaggedApiInheritance
 import com.android.tools.metalava.model.StripJavaLangPrefix
 import com.android.tools.metalava.model.TypeItem
-import com.android.tools.metalava.model.text.CustomizableProperty.Companion.ADD_ADDITIONAL_OVERRIDES
-import com.android.tools.metalava.model.text.CustomizableProperty.Companion.FLAGGED_API_INHERITANCE
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_DEFAULT_PARAMETER_VALUES
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.INCLUDE_TYPE_USE_ANNOTATIONS
 import com.android.tools.metalava.model.text.CustomizableProperty.Companion.JAVA_RECORD_CLASSES
@@ -96,21 +92,19 @@ data class FileFormat(
      *
      * This returns the first non-null value in the following:
      * 1. This [FileFormat]'s property value.
-     * 2. The [formatDefaults]'s property value
-     * 3. The [CustomizableProperty.defaultValue] which is always set.
+     * 2. The [formatDefaults]'s property value.
+     * 3. This [FileFormat]'s [version] [Version.overridableDefaults] property value.
+     * 4. The [CustomizableProperty.defaultValue] which is always set.
      *
      * @param property the property whose value is to be retrieved.
      */
     operator fun <T> get(property: CustomizableProperty<T>): T =
-        propertyMap[property] ?: formatDefaults?.get(property) ?: property.defaultValue
+        propertyMap[property]
+            ?: formatDefaults?.get(property)
+            ?: version.overridableDefaults[property]
+            ?: property.defaultValue
 
-    /**
-     * The base version of the file format.
-     *
-     * There is a cycle in the creation of [Version] and [FileFormat] and care must be taken not to
-     * initialize this class before [FileFormat] and its companion. That means you must not access
-     * [Version.entries] directly. Use [FileFormat.versions] instead.
-     */
+    /** The base version of the file format. */
     enum class Version(
         /** The version number of this as a string, e.g. "3.0". */
         val versionNumber: String,
@@ -122,16 +116,27 @@ data class FileFormat(
         internal val propertySupport: PropertySupport = PropertySupport.FOR_MIGRATING_ONLY,
 
         /**
-         * Factory used to create a [FileFormat] instance encapsulating the defaults of this
-         * version.
+         * Factory used by [FileFormat.Companion] to create the [FileFormat] instance encapsulating
+         * the defaults of this version from its optional base version defaults.
          */
-        factory: (Version) -> FileFormat,
+        private val factory: (Version, FileFormat?) -> FileFormat,
+
+        /**
+         * Factory used to create [overridableDefaults] from the optional [baseVersion]'s
+         * [overridableDefaults].
+         *
+         * Only [CustomizableProperty.defaultable] properties may be populated.
+         */
+        private val overridableDefaultsFactory: (PropertyMap?) -> PropertyMap = {
+            it ?: emptyPropertyMap()
+        },
+
         /** Help text to use on the command line. */
         val help: String,
     ) {
         V2(
             versionNumber = "2.0",
-            factory = { version -> FileFormat(version = version) },
+            factory = { version, _ -> FileFormat(version = version) },
             help =
                 """
                     This is the base version for all the others.
@@ -140,8 +145,8 @@ data class FileFormat(
         V4(
             versionNumber = "4.0",
             baseVersion = V2,
-            factory = { version ->
-                version.baseDefaults.buildCopy {
+            factory = { version, baseDefaults ->
+                baseDefaults!!.buildCopy {
                     this.version = version
                     // This adds kotlinStyleNulls = true
                     this[KOTLIN_STYLE_NULLS] = true
@@ -159,8 +164,8 @@ data class FileFormat(
             baseVersion = V4,
             // This adds full property support.
             propertySupport = PropertySupport.FULL,
-            factory = { version ->
-                version.baseDefaults.copy(
+            factory = { version, baseDefaults ->
+                baseDefaults!!.copy(
                     version = version,
                     // This does not add any property defaults, just full property support.
                 )
@@ -178,11 +183,9 @@ data class FileFormat(
             baseVersion = V5,
             // This adds full property support.
             propertySupport = PropertySupport.FULL,
-            factory = { version ->
-                version.baseDefaults.buildCopy {
+            factory = { version, baseDefaults ->
+                baseDefaults!!.buildCopy {
                     this.version = version
-                    this[ADD_ADDITIONAL_OVERRIDES] = true
-                    this[FLAGGED_API_INHERITANCE] = FlaggedApiInheritance.NESTED_CLASSES
                     this[JAVA_RECORD_CLASSES] = true
                     this[NORMALIZE_ABSTRACT_MODIFIER] = true
                     this[NORMALIZE_FINAL_MODIFIER] = true
@@ -203,19 +206,44 @@ data class FileFormat(
         ;
 
         /**
-         * The base [Version.defaults] for this version. Must only be called when [baseVersion] is
-         * non-null.
+         * Version-specific defaults that can be overridden by [FileFormat.formatDefaults]
+         * (`--format-defaults`).
+         *
+         * Unlike properties in [defaults]'s [FileFormat.propertyMap], properties here are
+         * overridden when supplied via `--format-defaults` and are preserved in [FileFormat.header]
+         * and [FileFormat.specifier] when explicitly set in a signature file or format specifier.
+         *
+         * Created lazily with default thread-safe synchronization so initializing [Version] does
+         * not trigger [CustomizableProperty] or [FileFormat] initialization during `<clinit>`.
          */
-        private val baseDefaults
-            get() = baseVersion!!.defaults
+        val overridableDefaults: PropertyMap by lazy {
+            overridableDefaultsFactory(baseVersion?.overridableDefaults).also { map ->
+                for (property in map) {
+                    check(property.defaultable) {
+                        "Version $versionNumber overridable default '${property.propertyName}' must be defaultable"
+                    }
+                }
+            }
+        }
 
         /**
-         * The defaults associated with this version.
+         * Creates the [FileFormat] defaults for this version from [baseDefaults].
          *
-         * It is initialized via a factory to break the cycle where the [Version] constructor
-         * depends on the [FileFormat] constructor and vice versa.
+         * Called from [FileFormat.Companion] so initializing [Version] does not trigger
+         * [FileFormat] class initialization, avoiding a `<clinit>` deadlock cycle.
          */
-        val defaults = factory(this)
+        internal fun createDefaults(baseDefaults: FileFormat?): FileFormat =
+            factory(this, baseDefaults)
+
+        /** The defaults associated with this version. */
+        val defaults: FileFormat
+            get() =
+                when (this) {
+                    V2 -> FileFormat.V2
+                    V4 -> FileFormat.V4
+                    V5 -> FileFormat.V5
+                    V6 -> FileFormat.V6
+                }
 
         /**
          * Get the version defaults plus any style defaults, if available.
@@ -268,15 +296,15 @@ data class FileFormat(
          * Created lazily to avoid a dependency cycle during creation of the [NamedStyle] property,
          * it is created before the other properties like [KOTLIN_STYLE_NULLS] that are set.
          */
-        val propertyMap: PropertyMap by lazy(LazyThreadSafetyMode.NONE) { createPropertyMap() }
+        val propertyMap: PropertyMap by lazy { createPropertyMap() }
     }
 
-    enum class OverloadedMethodOrder(val comparator: Comparator<CallableItem>) {
+    enum class OverloadedMethodOrder {
         /** Sort overloaded methods according to source order. */
-        SOURCE(CallableItem.sourceOrderForOverloadedMethodsComparator),
+        SOURCE,
 
         /** Sort overloaded methods by their signature. */
-        SIGNATURE(CallableItem.comparator)
+        SIGNATURE,
     }
 
     /** Different ways of spacing out type arguments in [TypeItem.toTypeString]. */
@@ -415,16 +443,16 @@ data class FileFormat(
         private val versionByNumber = Version.entries.associateBy { it.versionNumber }
 
         // The defaults associated with version 2.0.
-        val V2 = Version.V2.defaults
+        val V2 = Version.V2.createDefaults(baseDefaults = null)
 
         // The defaults associated with version 4.0.
-        val V4 = Version.V4.defaults
+        val V4 = Version.V4.createDefaults(baseDefaults = V2)
 
         // The defaults associated with version 5.0.
-        val V5 = Version.V5.defaults
+        val V5 = Version.V5.createDefaults(baseDefaults = V4)
 
         // The defaults associated with version 6.0.
-        val V6 = Version.V6.defaults
+        val V6 = Version.V6.createDefaults(baseDefaults = V5)
 
         /** The list of all [Version] instances. */
         val versions: List<Version> = Version.entries
@@ -489,14 +517,19 @@ data class FileFormat(
             // signature file.
             val prefixLength = SIGNATURE_FORMAT_PREFIX.length
             val buffer = CharArray(prefixLength)
-            val prefix =
-                reader.read(buffer, 0, prefixLength).let { count ->
-                    if (count == -1) {
-                        // An empty file.
-                        return null
-                    }
-                    String(buffer, 0, count)
+            var totalRead = 0
+            while (totalRead < prefixLength) {
+                val count = reader.read(buffer, totalRead, prefixLength - totalRead)
+                if (count == -1) {
+                    break
                 }
+                totalRead += count
+            }
+            if (totalRead == 0) {
+                // An empty file.
+                return null
+            }
+            val prefix = String(buffer, 0, totalRead)
 
             if (prefix != SIGNATURE_FORMAT_PREFIX) {
                 // If the prefix is blank then either the whole file is blank in which case it is
@@ -699,12 +732,27 @@ data class FileFormat(
         /** Type safe map from [CustomizableProperty] to value. */
         internal val mutablePropertyMap = mutablePropertyMap()
 
+        /** Properties explicitly removed from [base.propertyMap]. */
+        private var removedProperties: MutableSet<CustomizableProperty<*>>? = null
+
         /** Delegate to [mutablePropertyMap]. */
         operator fun <T> get(property: CustomizableProperty<T>): T? = mutablePropertyMap[property]
 
         /** Delegate to [mutablePropertyMap]. */
         operator fun <T> set(property: CustomizableProperty<T>, value: T) {
+            removedProperties?.remove(property)
             mutablePropertyMap[property] = value
+        }
+
+        /**
+         * Remove any explicit value for [property] inherited from [base] or previously set in this
+         * [Builder].
+         */
+        fun remove(property: CustomizableProperty<*>) {
+            mutablePropertyMap.remove(property)
+            (removedProperties
+                    ?: mutableSetOf<CustomizableProperty<*>>().also { removedProperties = it })
+                .add(property)
         }
 
         /** Build the [FileFormat] from the information in this [Builder]. */
@@ -716,6 +764,9 @@ data class FileFormat(
 
             // Then apply any properties from the base which includes version defaults.
             mutablePropertyMap.applyDefaultsFromOther(base.propertyMap)
+
+            // Remove any properties that were explicitly cleared in this builder.
+            removedProperties?.forEach { mutablePropertyMap.remove(it) }
 
             return base.copy(
                 version = this.version ?: base.version,

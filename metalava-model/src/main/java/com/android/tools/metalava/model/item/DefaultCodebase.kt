@@ -18,17 +18,21 @@ package com.android.tools.metalava.model.item
 
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.ClassItem
+import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.model.PackageItem
+import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.annotation.AnnotationDefaults
 import com.android.tools.metalava.model.annotation.binding.AnnotationBindingCache
 import com.android.tools.metalava.model.annotation.binding.AnnotationBindingFactory
+import com.android.tools.metalava.model.api.SelectedApi
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reporter
 import java.io.File
 import java.util.HashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KClass
 
 private const val CLASS_ESTIMATE = 15000
@@ -39,21 +43,28 @@ open class DefaultCodebase(
     description: String,
     override val preFiltered: Boolean,
     final override val config: Codebase.Config,
-    private val trustedApi: Boolean,
-    private val supportsDocumentation: Boolean,
+    final override val trustedApi: Boolean,
+    final override val supportsDocumentation: Boolean,
     val assembler: CodebaseAssembler,
+    /**
+     * Provide a single factory for creating [SelectedApi]s for the whole [DefaultCodebase] to
+     * ensure consistent behavior.
+     */
+    internal val selectedApiFactory: (SelectableItem) -> SelectedApi,
 ) : Codebase {
 
     final override val annotationManager: AnnotationManager = config.annotationManager
 
     final override val apiSurfaces: ApiSurfaces = config.apiSurfaces
 
+    /** Per-codebase monotonically increasing counter for [DefaultItem.sortingRank]. */
+    private val nextSortingRank = AtomicInteger()
+
+    /** Returns the next unique [DefaultItem.sortingRank] within this [DefaultCodebase]. */
+    internal fun nextSortingRank(): Int = nextSortingRank.getAndIncrement()
+
     final override var description: String = description
         private set
-
-    final override fun trustedApi() = trustedApi
-
-    final override fun supportsDocumentation() = supportsDocumentation
 
     final override fun toString() = description
 
@@ -75,7 +86,8 @@ open class DefaultCodebase(
 
     final override fun getPackages() = packageTracker.getPackages()
 
-    final override fun size() = packageTracker.size
+    final override val size: Int
+        get() = packageTracker.size
 
     final override fun findPackage(pkgName: String) = packageTracker.findPackage(pkgName)
 
@@ -95,18 +107,17 @@ open class DefaultCodebase(
      * A list of the top-level classes declared in the codebase's source (rather than on its
      * classpath).
      */
-    private val topLevelClassesFromSource: MutableList<ClassItem> = ArrayList(CLASS_ESTIMATE)
+    private val mutableTopLevelClassesFromSource: MutableList<ClassItem> = ArrayList(CLASS_ESTIMATE)
 
-    final override fun getTopLevelClassesFromSource(): List<ClassItem> {
-        return topLevelClassesFromSource
-    }
+    final override val topLevelClassesFromSource: List<ClassItem>
+        get() = mutableTopLevelClassesFromSource
 
     fun addTopLevelClassFromSource(classItem: ClassItem) {
-        topLevelClassesFromSource.add(classItem)
+        mutableTopLevelClassesFromSource.add(classItem)
     }
 
     override fun freezeClasses() {
-        for (classItem in topLevelClassesFromSource) {
+        for (classItem in mutableTopLevelClassesFromSource) {
             classItem.freeze()
         }
     }
@@ -131,11 +142,11 @@ open class DefaultCodebase(
      */
     fun registerClass(classItem: SkeletonClassItem): Boolean {
         // Check for duplicates, ignore the class if it is a duplicate.
-        val qualifiedName = classItem.qualifiedName()
+        val qualifiedName = classItem.qualifiedName
         val existing = allClassesByName[qualifiedName]
         if (existing != null) {
             reporter.report(
-                Issues.DUPLICATE_SOURCE_CLASS,
+                ModelIssues.DUPLICATE_SOURCE_CLASS,
                 classItem,
                 "Attempted to register $qualifiedName twice; once from ${existing.fileLocation.path} and this one from ${classItem.fileLocation.path}"
             )
@@ -151,6 +162,68 @@ open class DefaultCodebase(
 
         // The class was registered.
         return true
+    }
+
+    /**
+     * Replace a fabricated [ClassOrigin.CLASS_PATH] [stubClass] in this codebase with a real class
+     * created by [createReplacement].
+     *
+     * Detaches [stubClass] from its parent and unregisters it from [allClassesByName], invokes
+     * [createReplacement] to construct and register the real class, preserves [stubClass]'s parent
+     * attachment and position if it was previously attached, and transfers any nested classes from
+     * [stubClass] to the replacement.
+     */
+    fun replaceStubClass(
+        stubClass: SkeletonClassItem,
+        createReplacement: () -> SkeletonClassItem,
+    ): SkeletonClassItem {
+        val stub = stubClass as DefaultClassItem
+        val qualifiedName = stub.qualifiedName
+        require(allClassesByName[qualifiedName] === stub) {
+            "Stub class $qualifiedName is not registered in this codebase"
+        }
+        require(stub.origin == ClassOrigin.CLASS_PATH) {
+            "Cannot replace non-classpath class $qualifiedName (origin=${stub.origin})"
+        }
+        require(!stub.frozen) { "Cannot replace frozen stub class $qualifiedName" }
+        require(
+            stub.constructors.isEmpty() &&
+                stub.methods.isEmpty() &&
+                stub.fields.isEmpty() &&
+                stub.properties.isEmpty()
+        ) {
+            "Cannot replace stub class $qualifiedName that already has members"
+        }
+
+        stub.ensureNestedClassesNotFrozen()
+
+        // Capture the stub's parent hierarchy state before detaching and removing it.
+        val stubWasAttachedToPackage = stub.isAttachedToPackage()
+        val stubParentClass = stub.containingClass as? DefaultClassItem
+        val stubPackage = stub.containingPackage as DefaultPackageItem
+        val wasAddedToParent = stub.addedToParent
+        val parentIndex = stub.detachFromParent()
+
+        allClassesByName.remove(qualifiedName)
+
+        val replacement = createReplacement() as DefaultClassItem
+        check(replacement.qualifiedName == qualifiedName) {
+            "Replacement class ${replacement.qualifiedName} does not match stub class $qualifiedName"
+        }
+        check(allClassesByName[qualifiedName] === replacement) {
+            "Replacement class $qualifiedName was not registered in this codebase"
+        }
+
+        if (wasAddedToParent) {
+            replacement.attachOrMoveInParent(
+                parentIndex,
+                stubParentClass,
+                stubPackage,
+                stubWasAttachedToPackage,
+            )
+        }
+        stub.transferNestedClassesTo(replacement, stubWasAttachedToPackage)
+        return replacement
     }
 
     /** Map from name to an external class that was registered using [] */

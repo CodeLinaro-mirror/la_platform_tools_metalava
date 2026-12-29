@@ -16,12 +16,15 @@
 
 package com.android.tools.metalava.model.psi
 
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.kotlin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class PsiFileLocationTest : BaseModelTest() {
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Baseline key for top level KtProperty`() {
         runCodebaseTest(
@@ -43,7 +46,7 @@ class PsiFileLocationTest : BaseModelTest() {
                 )
             )
         ) {
-            val testKtPropertyItem = codebase.assertClass("test.pkg.TestKt").properties().single()
+            val testKtPropertyItem = codebase.assertClass("test.pkg.TestKt").properties.single()
             assertEquals(
                 "test.pkg.TestKt#propertyInTestKt",
                 testKtPropertyItem.baselineKey.elementId(),
@@ -54,7 +57,7 @@ class PsiFileLocationTest : BaseModelTest() {
                 testKtPropertyItem.fileLocation.baselineKey?.elementId(),
                 message = "from PropertyItem.fileLocation.baselineKey"
             )
-            val fooPropertyItem = codebase.assertClass("test.pkg.Foo").properties().single()
+            val fooPropertyItem = codebase.assertClass("test.pkg.Foo").properties.single()
             assertEquals(
                 "test.pkg.Foo#propertyInFoo",
                 fooPropertyItem.baselineKey.elementId(),
@@ -68,6 +71,7 @@ class PsiFileLocationTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Baseline key for KtFunction`() {
         runCodebaseTest(
@@ -80,7 +84,7 @@ class PsiFileLocationTest : BaseModelTest() {
                 """
             )
         ) {
-            val foo = codebase.assertClass("test.pkg.Foo").methods().single()
+            val foo = codebase.assertClass("test.pkg.Foo").methods.single()
             assertEquals(
                 "test.pkg.Foo#foo(String, java.util.List<? extends T>)",
                 foo.baselineKey.elementId(),

@@ -178,8 +178,10 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         val scope = GlobalSearchScope.allScope(project)
 
         for (qualifiedName in qualifiedClassNames) {
+            val classItem =
+                codebase.findClassInCodebase(qualifiedName) as? SkeletonClassItem ?: continue
+            if (!classItem.hasApiVisibility()) continue
             val psiClass = facade.findClass(qualifiedName, scope) ?: continue
-            val classItem = codebase.findClass(qualifiedName) as? SkeletonClassItem ?: continue
             // Find associated Kotlin metadata for the class. If there isn't any, this wasn't a
             // Kotlin source class and can be skipped.
             val metadataContainer = psiClass.getMetadataContainer() ?: continue
@@ -192,7 +194,8 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         for ((qualifiedName, classParts) in multiFileClassParts) {
             // Find the multi-file class itself in the codebase.
             val multiFileClassItem =
-                codebase.findClass(qualifiedName) as? SkeletonClassItem ?: continue
+                codebase.findClassInCodebase(qualifiedName) as? SkeletonClassItem ?: continue
+            if (!multiFileClassItem.hasApiVisibility()) continue
             for (classPartPath in classParts) {
                 // Find the psi and metadata corresponding to this part of the multi-file class.
                 val psiClassPart =
@@ -336,8 +339,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                         // is an extra copy because the source version had an optional parameter.
                         if (
                             hasDefaultConstructorMarker &&
-                                (it.parameters()[it.parameters().size - 2].type()
-                                        as? PrimitiveTypeItem)
+                                (it.parameters[it.parameters.size - 2].type as? PrimitiveTypeItem)
                                     ?.kind == PrimitiveTypeItem.Primitive.INT &&
                                 it.findMatchingConstructor(metadataContainer) == null
                         ) {
@@ -357,7 +359,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                         it.isEnumSyntheticMethod()
                     }
                     ?.also {
-                        if (it.name().endsWith(DEFAULT_MARKER)) {
+                        if (it.name.endsWith(DEFAULT_MARKER)) {
                             updateGeneratedDefaultCallable(it, classItem, isConstructor = false)
                         }
                     }
@@ -370,13 +372,13 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         if (potentialMatches.isNotEmpty()) {
             val parameterItemsForErasedSignature =
                 if (hasDefaultConstructorMarker) {
-                    callableItem.parameters().dropLast(1)
+                    callableItem.parameters.dropLast(1)
                 } else {
-                    callableItem.parameters()
+                    callableItem.parameters
                 }
             val erasedSignature =
-                parameterItemsForErasedSignature.joinToString { it.type().toErasedTypeString() }
-            val erasedReturn = callableItem.returnType().toErasedTypeString()
+                parameterItemsForErasedSignature.joinToString { it.type.toErasedTypeString() }
+            val erasedReturn = callableItem.returnType.toErasedTypeString()
             if (
                 erasedSignature != semiErasedSignature &&
                     checkForSignatureMatch(erasedSignature, erasedReturn, potentialMatches)
@@ -423,7 +425,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
     ) {
         // Remove the int and Object parameters added to the generated method, or the int and
         // DefaultConstructorMarker parameters added to the generated constructor.
-        var parametersForOriginal = callableItem.parameters().dropLast(2)
+        var parametersForOriginal = callableItem.parameters.dropLast(2)
         // For functions that aren't at the top level, the generated method has the class type as
         // the first parameter.
         if (!isConstructor && !containingClassItem.isFileFacade) {
@@ -431,13 +433,13 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         }
 
         // Find the source version of the callable.
-        val erasedParameters = parametersForOriginal.joinToString { it.type().toErasedTypeString() }
+        val erasedParameters = parametersForOriginal.joinToString { it.type.toErasedTypeString() }
         val originalCallableItem =
             if (isConstructor) {
                 containingClassItem.findBytecodeConstructor(erasedParameters)
             } else {
                 containingClassItem.findBytecodeMethod(
-                    callableItem.name().removeSuffix(DEFAULT_MARKER),
+                    callableItem.name.removeSuffix(DEFAULT_MARKER),
                     erasedParameters
                 )
             } ?: return
@@ -445,7 +447,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         // Add annotations from the source version, and update deprecation status and visibility as
         // needed.
         callableItem.mutateModifiers {
-            for (annotationItem in originalCallableItem.modifiers.annotations()) {
+            for (annotationItem in originalCallableItem.modifiers.annotations) {
                 addAnnotation(annotationItem)
                 if (annotationItem.qualifiedName == KOTLIN_DEPRECATED) {
                     setDeprecated(true)
@@ -505,9 +507,9 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
     ): List<Pair<CallableItem, String>> {
         val callables =
             if (psiMethod.isConstructor) {
-                classItem.constructors()
+                classItem.constructors
             } else {
-                classItem.methods()
+                classItem.methods
             }
         val parameterCount =
             if (hasDefaultConstructorMarker) {
@@ -518,15 +520,15 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
             }
         return callables
             .filter { callable ->
-                callable.name() == psiMethod.name &&
-                    callable.parameters().size == parameterCount &&
+                callable.name == psiMethod.name &&
+                    callable.parameters.size == parameterCount &&
                     // Only look for private matches of a default constructor-marked constructor
                     // because synthetic constructors generated for public constructors with
                     // optional parameters do need to be tracked.
-                    (!hasDefaultConstructorMarker || callable.modifiers.isPrivate())
+                    (!hasDefaultConstructorMarker || callable.modifiers.isPrivate)
             }
             .map { callable ->
-                callable to callable.parameters().joinToString { it.type().toErasedTypeString() }
+                callable to callable.parameters.joinToString { it.type.toErasedTypeString() }
             }
     }
 
@@ -554,14 +556,14 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
         // though these are present in bytecode, there's an error if they're actually used.
         if (
             callableItem.targetLanguages == TargetLanguageSet.KOTLIN_ONLY &&
-                callableItem.typeParameterList.none { it.isReified() }
+                callableItem.typeParameterList.none { it.isReified }
         ) {
             val jvmName = (callableItem as? MethodItem)?.findJvmNameFromAnnotation()
             if (
                 callableItem is ConstructorItem ||
-                    callableItem.returnType().toErasedTypeString() == erasedReturn &&
+                    callableItem.returnType.toErasedTypeString() == erasedReturn &&
                         // Make sure not to merge separate method definitions which use JvmName.
-                        (jvmName == null || jvmName == callableItem.name())
+                        (jvmName == null || jvmName == callableItem.name)
             ) {
                 callableItem.targetLanguages = TargetLanguageSet.NOT_JAVA
             } else {
@@ -662,9 +664,9 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
     private fun CallableItem.computeNameAndDescriptor(): Pair<String, String> {
         val initialDescriptor = internalDesc(voidConstructorTypes = true)
 
-        return if (name().endsWith(DEFAULT_MARKER)) {
+        return if (name.endsWith(DEFAULT_MARKER)) {
             // Search for compiler generated default overloads with the regular method name.
-            val name = name().removeSuffix(DEFAULT_MARKER)
+            val name = name.removeSuffix(DEFAULT_MARKER)
             // Remove the extra arguments added by the compiler to the end of the signature.
             val trailingArgs = "ILjava/lang/Object;)"
             val removeDefaults =
@@ -677,13 +679,13 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                 }
             // For regular classes, the compiler also adds an argument to the start of the signature
             // which is the containing class.
-            if (containingClass().isFileFacade) {
+            if (containingClass.isFileFacade) {
                 name to removeDefaults
             } else {
-                name to removeDefaults.replaceFirst(containingClass().type().internalName(), "")
+                name to removeDefaults.replaceFirst(containingClass.type.internalName(), "")
             }
         } else {
-            name() to initialDescriptor
+            name to initialDescriptor
         }
     }
 
@@ -698,7 +700,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
 
         // For constructors and functions generated from constructor definitions, check if there
         // is a constructor with the right signature.
-        return if (isConstructor() || name().startsWith("constructor-impl")) {
+        return if (isConstructor || name.startsWith("constructor-impl")) {
             findMatchingConstructor(container)
         } else {
             val (expectedName, expectedDescriptor) = computeNameAndDescriptor()
@@ -708,9 +710,9 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
                 ?.let { MetadataEntry.FunctionMetadataEntry(it) }
                 // No matching function, check if this is a property accessor.
                 ?: container.properties.firstNotNullOfOrNull {
-                    if (it.getterSignature.matches(name(), expectedDescriptor)) {
+                    if (it.getterSignature.matches(name, expectedDescriptor)) {
                         MetadataEntry.AccessorMetadataEntry(it.getter, it)
-                    } else if (it.setterSignature.matches(name(), expectedDescriptor)) {
+                    } else if (it.setterSignature.matches(name, expectedDescriptor)) {
                         MetadataEntry.AccessorMetadataEntry(it.setter!!, it)
                     } else {
                         null
@@ -767,7 +769,7 @@ internal class KotlinBytecodeApis(private val globalContext: PsiGlobalContext) :
 
         // Propagate deprecation from properties to accessors.
         if (
-            !modifiers.isDeprecated() &&
+            !modifiers.isDeprecated &&
                 annotationMethod.annotations.any { it.hasQualifiedName(KOTLIN_DEPRECATED) }
         ) {
             mutateModifiers { setDeprecated(true) }

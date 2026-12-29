@@ -16,11 +16,18 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiClassKind
+import com.android.tools.metalava.model.ModifierFlags.Companion.FINAL
+import com.android.tools.metalava.model.ModifierFlags.Companion.STATIC
+
 /**
  * The kind of class.
  *
  * Corresponds to similarly named values in [javax.lang.model.element.ElementKind].
  *
+ * @param apiClassKind the corresponding public [ApiClassKind] constant, or `null` for [TYPEALIAS]
+ *   (which is exposed as [com.android.tools.metalava.api.model.ApiTypeAlias] instead of
+ *   [com.android.tools.metalava.api.model.ApiClass]).
  * @param description the description of this [ClassKind] that can be used in issue messages.
  * @param supportsInitializerBlock `true` if the class kind supports initializer blocks, e.g. `{
  *   field = 0; }` or `static { FIELD = 0; }`.
@@ -42,8 +49,11 @@ package com.android.tools.metalava.model
  *   [ClassKind]s are not implicitly `final` so this defaults to `false`.
  * @param implicitlyStatic indicates whether this [ClassKind] is implicitly `static` or not. Most
  *   [ClassKind]s are not implicitly `static` so this defaults to `false`.
+ * @param javaModifierMask the modifier flags that are allowed on this [ClassKind]. Defaults to
+ *   `0.inv()`, i.e. allowing all flags.
  */
 enum class ClassKind(
+    val apiClassKind: ApiClassKind?,
     val description: String,
     val supportsInitializerBlock: Boolean,
     val signatureKeyword: String,
@@ -55,10 +65,11 @@ enum class ClassKind(
     val implicitlyAbstract: Boolean = false,
     val implicitlyFinal: Boolean = false,
     val implicitlyStatic: Boolean = false,
+    internal val javaModifierMask: Int = 0.inv(),
 ) {
-
     /** An interface. */
     INTERFACE(
+        apiClassKind = ApiClassKind.INTERFACE,
         description = "interface",
         supportsInitializerBlock = false,
         signatureKeyword = "interface",
@@ -72,6 +83,7 @@ enum class ClassKind(
 
     /** An enum class. */
     ENUM(
+        apiClassKind = ApiClassKind.ENUM,
         description = "enum class",
         supportsInitializerBlock = true,
         signatureKeyword = "enum",
@@ -83,10 +95,13 @@ enum class ClassKind(
         implicitlyFinal = true,
         // Enum classes are implicitly static, even when they are nested within another class.
         implicitlyStatic = true,
+        // Enum classes support final and static which are both implicitly true.
+        javaModifierMask = flagBits(FINAL, STATIC),
     ),
 
     /** An annotation class. */
     ANNOTATION_TYPE(
+        apiClassKind = ApiClassKind.ANNOTATION_TYPE,
         description = "annotation class",
         supportsInitializerBlock = false,
         signatureKeyword = "@interface",
@@ -102,6 +117,7 @@ enum class ClassKind(
 
     /** A normal class. */
     CLASS(
+        apiClassKind = ApiClassKind.CLASS,
         description = "class",
         supportsInitializerBlock = true,
         signatureKeyword = "class",
@@ -113,6 +129,7 @@ enum class ClassKind(
 
     /** A java record class */
     RECORD(
+        apiClassKind = ApiClassKind.RECORD,
         description = "record class",
         supportsInitializerBlock = false,
         signatureKeyword = "record",
@@ -126,6 +143,7 @@ enum class ClassKind(
 
     /** A typealias */
     TYPEALIAS(
+        apiClassKind = null,
         description = "typealias",
         supportsInitializerBlock = false,
         signatureKeyword = "typealias",
@@ -147,14 +165,24 @@ enum class ClassKind(
         }
     }
 
-    companion object {
-        /** Map from [ClassKind.signatureKeyword] to [ClassKind]. */
-        private val bySignatureKeyword = ClassKind.entries.associateBy { it.signatureKeyword }
-
-        /**
-         * Get the [ClassKind] whose [ClassKind.signatureKeyword] is equal to [keyword] or `null` if
-         * none could be found.
-         */
-        fun bySignatureKeyword(keyword: String) = bySignatureKeyword[keyword]
-    }
+    /**
+     * Get the implicit super class [ClassTypeItem] for a class of this [ClassKind] with
+     * [qualifiedName] and optional [containingClass].
+     */
+    fun implicitSuperClassType(
+        qualifiedName: String,
+        containingClass: ClassItem?,
+    ): ClassTypeItem? =
+        if (this == ENUM) {
+            val enumType =
+                TypeItem.createClassType(
+                    modifiers = TypeModifiers.emptyPlatformModifiers,
+                    qualifiedName = qualifiedName,
+                    arguments = emptyList(),
+                    outerClassType = containingClass?.type?.substitute(arguments = emptyList()),
+                )
+            implicitSuperClassType?.substitute(arguments = listOf(enumType))
+        } else {
+            implicitSuperClassType
+        }
 }

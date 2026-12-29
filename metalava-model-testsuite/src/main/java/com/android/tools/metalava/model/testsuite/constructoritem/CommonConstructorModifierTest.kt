@@ -17,6 +17,8 @@
 package com.android.tools.metalava.model.testsuite.constructoritem
 
 import com.android.tools.metalava.model.ModifierKeyword
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertEquals
@@ -47,13 +49,14 @@ class CommonConstructorModifierTest : BaseModelTest() {
                 """
             ),
         ) {
-            val testItem = codebase.assertClass("test.pkg.Foo").constructors().single()
+            val testItem = codebase.assertClass("test.pkg.Foo").constructors.single()
             val expectedListWithVisibility =
                 listOf(ModifierKeyword.PUBLIC_KEYWORD) + expectedModifierKeywords
             assertEquals(expectedListWithVisibility, testItem.modifiers.keywordList)
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test varargs`() {
         checkConstructorModifiers(

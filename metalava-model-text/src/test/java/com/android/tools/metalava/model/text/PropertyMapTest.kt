@@ -88,4 +88,22 @@ class PropertyMapTest {
 
         assertNotEquals(propertyMap1, propertyMap3)
     }
+
+    @Test
+    fun `Test remove clears entry completely`() {
+        val propertyMapWithout = buildPropertyMap { this[KOTLIN_STYLE_NULLS] = true }
+        val mutableMap =
+            buildPropertyMap {
+                    this[KOTLIN_STYLE_NULLS] = true
+                    this[SURFACE] = "public"
+                }
+                .toMutableMap()
+
+        mutableMap.remove(SURFACE)
+
+        assertNull(mutableMap[SURFACE])
+        assertEquals(propertyMapWithout, mutableMap.toMap())
+        assertEquals(propertyMapWithout.hashCode(), mutableMap.toMap().hashCode())
+        assertEquals("{kotlin-style-nulls=yes}", mutableMap.toString())
+    }
 }

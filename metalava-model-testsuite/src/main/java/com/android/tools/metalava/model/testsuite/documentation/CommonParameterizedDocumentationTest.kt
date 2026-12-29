@@ -18,6 +18,7 @@ package com.android.tools.metalava.model.testsuite.documentation
 
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -30,6 +31,7 @@ import org.junit.runners.Parameterized
 import org.junit.runners.model.Statement
 
 /** Common tests for implementations of [ItemDocumentation] */
+@SupportedInputFormats(InputFormat.JAVA, InputFormat.KOTLIN)
 class CommonParameterizedDocumentationTest : BaseModelTest() {
 
     @Parameterized.Parameter(0) lateinit var params: TestParams
@@ -41,6 +43,7 @@ class CommonParameterizedDocumentationTest : BaseModelTest() {
         val comment: String,
         val expectedText: String = comment,
         val expectedFullyQualified: String = expectedText,
+        val expectedIssues: String = "",
     ) {
         fun skipForInputFormat(inputFormat: InputFormat?) = inputFormat !in inputFormats
 
@@ -93,6 +96,22 @@ class CommonParameterizedDocumentationTest : BaseModelTest() {
                     comment = "/** {@link Random} */",
                     // Doc comments in Kotlin are not fully qualified as that is only needed for
                     // java stubs due to an issue with doclava. Kotlin stubs are not supported.
+                ),
+                TestParams(
+                    name = "doc comment with java.lang link - kotlin",
+                    inputFormats = kotlinOnly,
+                    comment = "/** {@link String} */",
+                ),
+                TestParams(
+                    name = "doc comment with java.lang throws - kotlin",
+                    inputFormats = kotlinOnly,
+                    comment = "/** @throws IllegalArgumentException if invalid */",
+                ),
+                TestParams(
+                    name = "doc comment with kdoc bracketed throws - kotlin",
+                    inputFormats = kotlinOnly,
+                    imports = listOf("java.io.IOException"),
+                    comment = "/** @throws [IOException] if failed */",
                 ),
             )
 
@@ -147,6 +166,7 @@ class CommonParameterizedDocumentationTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
             testClass.assertPrintedDocumentation(expectedOutput = params.expectedText)
+            assertAndRemoveReportedIssues(params.expectedIssues)
         }
     }
 
@@ -176,6 +196,7 @@ class CommonParameterizedDocumentationTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
 
             testClass.assertPrintedDocumentation(params.expectedFullyQualified + "\n")
+            assertAndRemoveReportedIssues(params.expectedIssues)
         }
     }
 }

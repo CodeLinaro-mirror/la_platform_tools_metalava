@@ -16,32 +16,29 @@
 
 package com.android.tools.metalava.model.psi
 
+import androidx.tracing.Tracer
 import com.android.tools.lint.UastEnvironment
-import com.android.tools.lint.annotations.Extractor
 import com.android.tools.metalava.model.AnnotationItem
-import com.android.tools.metalava.model.ApiVariantSelectors
 import com.android.tools.metalava.model.ArrayTypeItem
-import com.android.tools.metalava.model.BaseModifierList
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.JAVA_PACKAGE_INFO
 import com.android.tools.metalava.model.MethodItem
-import com.android.tools.metalava.model.MutableModifierList
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.SkeletonClassItem
 import com.android.tools.metalava.model.SourceLanguage
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterScope
-import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.item.DefaultCodebase
 import com.android.tools.metalava.model.item.DefaultItemFactory
 import com.android.tools.metalava.model.mapIfNotSameNotNull
 import com.android.tools.metalava.model.psi.kotlin.KaCodebaseAssembler
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.source.SourceCodebaseAssembler
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.source.SourcePackageInfo
 import com.android.tools.metalava.model.source.SourceSet
-import com.android.tools.metalava.reporter.Issues
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.StandardFileSystems
 import com.intellij.psi.JavaPsiFacade
 import com.intellij.psi.JavaRecursiveElementVisitor
 import com.intellij.psi.PsiClass
@@ -52,12 +49,13 @@ import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiImportStatement
 import com.intellij.psi.PsiJavaFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPackage
+import com.intellij.psi.PsiPackageStatement
 import com.intellij.psi.PsiTypeParameter
 import com.intellij.psi.javadoc.PsiDocComment
 import com.intellij.psi.search.GlobalSearchScope
-import kotlin.collections.forEach
-import kotlin.collections.set
+import java.io.File
 import org.jetbrains.kotlin.asJava.classes.KtLightClassForFacade
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtFile
@@ -67,7 +65,8 @@ import org.jetbrains.uast.UastFacade
 
 internal class PsiCodebaseAssembler(
     private val uastEnvironment: UastEnvironment,
-    codebaseFactory: (PsiCodebaseAssembler) -> PsiBasedCodebase
+    override val supportsMarkdownDocComments: Boolean,
+    codebaseFactory: (PsiCodebaseAssembler) -> PsiBasedCodebase,
 ) : SourceCodebaseAssembler(), PsiGlobalContext {
 
     override val psiCodebase = codebaseFactory(this)
@@ -80,9 +79,6 @@ internal class PsiCodebaseAssembler(
             codebase = codebase,
             // Psi can process Java and Kotlin so use unknown as the default.
             defaultSourceLanguage = SourceLanguage.UNKNOWN,
-            // Source files need to track which parts belong to which API surface variants, so they
-            // need to create an ApiVariantSelectors instance that can be used to track that.
-            defaultVariantSelectorsFactory = ApiVariantSelectors.MUTABLE_FACTORY,
         )
 
     override val globalTypeItemFactory = PsiTypeItemFactory(this, TypeParameterScope.empty)
@@ -96,21 +92,6 @@ internal class PsiCodebaseAssembler(
 
     /** Provides an interface for using the Kotlin analysis API. */
     private var kaCodebaseAssembler: KaCodebaseAssembler? = null
-
-    /**
-     * Map from qualified class name to the heavyweight [PsiClass] implementations corresponding to
-     * a source class.
-     *
-     * Psi can represent classes with a number of different implementations of [PsiClass] that have
-     * different capabilities and provide different, and inconsistent, information. This keeps track
-     * of the heavyweight [PsiClass] implementations for source classes which do not contribute
-     * directly to an API surface (and so do not have a [ClassItem] created in the initialization of
-     * the [PsiBasedCodebase]) but which may contribute indirectly, e.g. through inherited methods.
-     * If a [ClassItem] needs to be created during processing, e.g. because it is a super type, then
-     * the [PsiClass] corresponding to it will be removed from this map (if it exists) and used. If
-     * it does not exist then it will be looked up using [JavaPsiFacade].
-     */
-    private val deferredHeavyweightPsiClasses = mutableMapOf<String, PsiClass>()
 
     /** If [PsiSourceParser.mergeFromJar] is used, this is the environment used to load the jar. */
     var mergedJarEnvironment: UastEnvironment? = null
@@ -136,29 +117,44 @@ internal class PsiCodebaseAssembler(
         }
 
         val psiPackage = findPsiPackage(packageName) ?: return null
-        val annotations = PsiModifierItem.create(psiCodebase, psiPackage).annotations()
 
-        // Try and find a package-info.java file for the package in the project files.
+        // Try and find a package-info.java file for the package in the project files. Using the
+        // package statement from the resolved file rather than `psiPackage.annotationList` avoids
+        // PSI's default behavior of merging annotations across all `package-info.java` and
+        // `package-info.class` files in the project.
         val psiJavaFile =
             psiPackage.getFiles(projectSearchScope).find {
                 // Make sure that the file is a PsiJavaFile with the correct package name.
                 it is PsiJavaFile && it.name == JAVA_PACKAGE_INFO && it.packageName == packageName
             } as? PsiJavaFile
 
-        return if (psiJavaFile == null) {
-            SourcePackageInfo(
-                annotations = annotations,
-            )
-        } else {
-            val documentationFactory =
-                psiJavaFile.packageStatement?.let { it.createItemDocumentation(psiCodebase) }
+        if (psiJavaFile != null) {
+            val packageStatement = psiJavaFile.packageStatement
+            val annotations = packageStatement.createAnnotations()
+            val documentationFactory = packageStatement?.createItemDocumentation(psiCodebase)
             val sourceFile = PsiSourceFile(psiCodebase, psiJavaFile)
-            SourcePackageInfo(
+            return SourcePackageInfo(
                 sourceFile = sourceFile,
                 annotations = annotations,
                 commentFactory = documentationFactory,
             )
         }
+
+        // No package-info.java was found, so fall back to the first matching package-info.class
+        // on the classpath.
+        val packageInfoClass = findPsiClass("$packageName.${PsiPackage.PACKAGE_INFO_CLASS}")
+        val clsFile = packageInfoClass?.containingFile as? PsiJavaFile ?: return null
+        val annotations = clsFile.packageStatement.createAnnotations()
+        return SourcePackageInfo(
+            annotations = annotations,
+        )
+    }
+
+    /** Create [AnnotationItem]s for the annotations declared on this [PsiPackageStatement]. */
+    private fun PsiPackageStatement?.createAnnotations(): List<AnnotationItem> {
+        val psiAnnotations = this?.annotationList?.annotations ?: return emptyList()
+        if (psiAnnotations.isEmpty()) return emptyList()
+        return psiAnnotations.distinct().mapNotNull { PsiAnnotationItem.create(psiCodebase, it) }
     }
 
     override fun isValidPackage(packageName: String) = findPsiPackage(packageName) != null
@@ -166,47 +162,10 @@ internal class PsiCodebaseAssembler(
     override fun createClassFromUnderlyingModel(qualifiedName: String) =
         findOrCreateClass(qualifiedName)
 
-    /** Check if the [BaseModifierList] is accsssible. */
-    private val BaseModifierList.hasApiVisibilityOrShowAnnotation
-        get() =
-            when (getVisibilityLevel()) {
-                VisibilityLevel.PUBLIC,
-                VisibilityLevel.PROTECTED -> true
-                VisibilityLevel.INTERNAL -> annotations().any { it.showability.show() }
-                else -> false
-            }
-
-    /**
-     * Create a possible API class, i.e. a class that has a possibility of being part of an API
-     * surface.
-     *
-     * This will ignore any class that is inaccessible as it cannot be part of the API. A
-     * [ClassItem] may be created for it later if needed, e.g. if it is a super class of an
-     * accessible class.
-     */
-    private fun createPossibleApiClass(psiClass: PsiClass): ClassItem? {
-        if (psiClass.containingClass != null) error("$psiClass is not a top level class")
-
-        // Ignore inaccessible classes.
-        val modifiers = PsiModifierItem.create(psiCodebase, psiClass)
-        if (!modifiers.hasApiVisibilityOrShowAnnotation) {
-            deferredHeavyweightPsiClasses[psiClass.qualifiedName!!] = psiClass
-            return null
-        }
-
-        return createTopLevelClassAndContents(
-            psiClass,
-            // Sources always come from the command line.
-            ClassOrigin.COMMAND_LINE,
-            modifiers
-        )
-    }
-
     /** Create a top level class, their inner classes and all the other members. */
     private fun createTopLevelClassAndContents(
         psiClass: PsiClass,
         origin: ClassOrigin,
-        modifiers: MutableModifierList = PsiModifierItem.create(psiCodebase, psiClass),
     ): SkeletonClassItem {
         if (psiClass.containingClass != null) error("$psiClass is not a top level class")
         return createClass(
@@ -214,7 +173,6 @@ internal class PsiCodebaseAssembler(
             null,
             globalTypeItemFactory,
             origin,
-            modifiers = modifiers,
         )
     }
 
@@ -223,7 +181,6 @@ internal class PsiCodebaseAssembler(
         containingClassItem: ClassItem?,
         enclosingClassTypeItemFactory: PsiTypeItemFactory,
         origin: ClassOrigin,
-        modifiers: MutableModifierList = PsiModifierItem.create(psiCodebase, psiClass),
     ): SkeletonClassItem {
         val builder =
             PsiClassBuilder(
@@ -234,7 +191,6 @@ internal class PsiCodebaseAssembler(
         return builder.createClass(
             containingClassItem,
             enclosingClassTypeItemFactory,
-            modifiers,
         )
     }
 
@@ -244,19 +200,10 @@ internal class PsiCodebaseAssembler(
             return it
         }
 
-        return findPsiClass(qualifiedName)?.let {
-            // Remove it, if it was a heavyweight PsiClass.
-            deferredHeavyweightPsiClasses.remove(qualifiedName)
-            findOrCreateClass(it)
-        }
+        return findPsiClass(qualifiedName)?.let { findOrCreateClass(it) }
     }
 
     internal fun findPsiClass(qualifiedName: String): PsiClass? {
-        // Return a heavyweight PsiClass, if available.
-        deferredHeavyweightPsiClasses[qualifiedName]?.let {
-            return it
-        }
-
         // The following cannot find a class whose name does not correspond to the file name, e.g.
         // in Java a class that is a second top level class.
         val finder = JavaPsiFacade.getInstance(project)
@@ -357,9 +304,6 @@ internal class PsiCodebaseAssembler(
                 )
             }
 
-        // Add any Kotlin properties to the class.
-        kaCodebaseAssembler?.addPropertiesToClassFromClasspath(createdClassItem)
-
         // Select the class item to return.
         return if (missingPsiClass == psiClass) {
             // The created class item was what was requested so just return it.
@@ -369,6 +313,10 @@ internal class PsiCodebaseAssembler(
             // containing class was created.
             psiCodebase.findClass(psiClass)!!
         }
+    }
+
+    override fun addPropertiesToClassFromClasspath(classItem: SkeletonClassItem) {
+        kaCodebaseAssembler?.addPropertiesToClassFromClasspath(classItem)
     }
 
     /** Lists all packages in the psi project. */
@@ -381,28 +329,37 @@ internal class PsiCodebaseAssembler(
         return listPackages(rootPackage).toSet()
     }
 
+    private fun createUnitsForFiles(project: Project, files: List<File>): List<PsiFile> {
+        val fileSystem = StandardFileSystems.local()
+        val manager = PsiManager.getInstance(project)
+        return files.mapNotNull { file ->
+            fileSystem.findFileByPath(file.path)?.let { manager.findFile(it) }
+        }
+    }
+
     internal fun initializeFromSources(
         sourceSet: SourceSet,
         apiPackages: PackageFilter?,
-        includeKotlinInCodebase: Boolean,
+        tracer: Tracer,
     ) {
         // Get the list of `PsiFile`s from the `SourceSet`.
-        val psiFiles = Extractor.createUnitsForFiles(uastEnvironment.ideaProject, sourceSet.sources)
+        val psiFiles = createUnitsForFiles(uastEnvironment.ideaProject, sourceSet.sources)
 
         // Get the `PsiClass`es from the `PsiFile`s.
-        val psiClasses = getPsiClassesFromPsiFiles(psiFiles)
+        val psiClasses =
+            tracer.trace("getPsiClassesFromPsiFiles") {
+                getPsiClassesFromPsiFiles(psiFiles, apiPackages)
+            }
 
         // Create the initial set of packages that were found in the source files.
-        createInitialPackages(sourceSet)
+        tracer.trace("createInitialPackages") { createInitialPackages(sourceSet, apiPackages) }
 
         // Add type aliases.
         val kotlinFiles = psiFiles.filterIsInstance<KtFile>()
-        if (includeKotlinInCodebase) {
-            kaCodebaseAssembler =
-                psiCodebase.mainAnalysisModule?.let {
-                    KaCodebaseAssembler(kotlinFiles, psiCodebase)
-                }
-        }
+        kaCodebaseAssembler =
+            psiCodebase.mainAnalysisModule?.let {
+                KaCodebaseAssembler(kotlinFiles, psiCodebase, apiPackages)
+            }
 
         kaCodebaseAssembler?.apply {
             // Provide a list of all packages when all typealiases are needed in order to inline
@@ -413,91 +370,32 @@ internal class PsiCodebaseAssembler(
                 } else {
                     null
                 }
-            createTypeAliases(allPackages)
+            tracer.trace("createTypeAliases") { createTypeAliases(allPackages) }
         }
 
         // Tracker for which source files of `@JvmMultifileClass`es have already been processed.
         val multiFileClasses = HashMap<FqName, Set<PsiFile>>()
         // Process the `PsiClass`es.
-        for (psiClass in psiClasses) {
-            initializeClassFromSources(psiClass, multiFileClasses, apiPackages)
+        tracer.trace("initializeClassFromSources") {
+            for (psiClass in psiClasses) {
+                initializeClassFromSources(psiClass, multiFileClasses, apiPackages)
+            }
         }
 
-        // Determining sealed class exhaustivity is done here because it requires looking at
-        // classes that are private and won't be turned into ClassItems, and these classes are
-        // only all available here during codebase assembly. Doing this at a later stage (for
-        // example in ApiAnalyzer) wouldn't be possible because non-visible classes are no longer
-        // accessible from there.
-        determineIfInaccessibleClassesMakeSuperClassesNonExhaustive(psiClasses)
-
         // Copy type use only nullness annotations to items.
-        copyTypeUseOnlyNullnessAnnotationsToItems()
+        tracer.trace("copyTypeUseOnlyNullnessAnnotationsToItems") {
+            copyTypeUseOnlyNullnessAnnotationsToItems()
+        }
 
         // Psi does not correctly track annotations in some cases so fix them up. Done here as it
         // cannot fix them up earlier because it requires resolving annotation classes and doing it
         // earlier would result in annotation classes being loaded multiple times.
-        correctIncorrectlyAppliedAnnotations()
+        tracer.trace("correctIncorrectlyAppliedAnnotations") {
+            correctIncorrectlyAppliedAnnotations()
+        }
 
         // Add kotlin-only APIs.
-        kaCodebaseAssembler?.assemble()
-    }
-
-    // Instances of sealed classes can be matched using `when` statements. If all the subclasses
-    // of a sealed class are available to API consumers, then new subclasses can't be added
-    // to the sealed class because doing so would be a breaking change (clients' `when`
-    // statements would no longer be exhaustive). In this case, we label the sealed class as
-    // exhaustive. If there is an inaccessible class that extends a sealed class, however, then
-    // the sealed class is not exhaustive. For more details, see b/447143803
-    private fun determineIfInaccessibleClassesMakeSuperClassesNonExhaustive(
-        psiClasses: List<PsiClass>
-    ) {
-        psiClasses.forEach { psiClass -> sealedClassExhaustivityHelper(psiClass, false) }
-    }
-
-    /**
-     * Recursively traverses the inner classes of [psiClass] to determine if any sealed super
-     * classes should be marked as non-exhaustive.
-     *
-     * A sealed class is considered non-exhaustive if it has at least one inaccessible subclass.
-     *
-     * @param psiClass The current [PsiClass] being checked.
-     * @param parentWasNotVisible True if any containing class of [psiClass] was not visible.
-     */
-    private fun sealedClassExhaustivityHelper(
-        psiClass: PsiClass,
-        parentWasNotVisible: Boolean,
-    ) {
-        val qualifiedName = psiClass.qualifiedName
-        if (qualifiedName != null) {
-
-            // If a ClassItem already exists for this psiClass, use its modifiers. Otherwise, create
-            // new ones.
-            val modifiers =
-                psiCodebase.findClass(psiClass)?.modifiers
-                    ?: PsiModifierItem.create(psiCodebase, psiClass)
-            val curClassNotVisible =
-                modifiers.annotations().any { it.showability.hide() } ||
-                    !modifiers.hasApiVisibilityOrShowAnnotation
-
-            if (curClassNotVisible || parentWasNotVisible) {
-                val superClassName = psiClass.superClass?.qualifiedName
-                if (superClassName != null) {
-                    codebase.findClass(superClassName)?.mutateModifiers { setExhaustive(false) }
-                }
-                psiClass.interfaces
-                    .mapNotNull { it?.qualifiedName }
-                    .forEach { name ->
-                        codebase.findClass(name)?.mutateModifiers { setExhaustive(false) }
-                    }
-            }
-
-            psiClass.innerClasses.forEach { innerClass ->
-                sealedClassExhaustivityHelper(
-                    innerClass,
-                    parentWasNotVisible || curClassNotVisible,
-                )
-            }
-        }
+        tracer.trace("kaCodebaseAssembler?.assemble()") { kaCodebaseAssembler?.assemble() }
     }
 
     /**
@@ -509,20 +407,33 @@ internal class PsiCodebaseAssembler(
      * non-type use annotations from the type.
      */
     fun correctIncorrectlyAppliedAnnotations() {
-        // Iterate over all the classes in all the packages.
-        for (classItem in codebase.getPackages().allClasses()) {
-            // Ignore any Kotlin classes as Kotlin syntax unambiguously differentiates between
-            // type use and declaration annotations so does not have the problem of incorrectly
-            // applied annotations.
-            if (classItem.sourceLanguage == SourceLanguage.KOTLIN) continue
+        for (pkg in codebase.getPackages().packages) {
+            if (!pkg.emit) continue
+            for (classItem in pkg.topLevelClasses) {
+                correctIncorrectlyAppliedAnnotations(classItem)
+            }
+        }
+    }
 
-            // Iterate over all the methods in each class.
-            for (methodItem in classItem.methods()) {
+    private fun correctIncorrectlyAppliedAnnotations(classItem: ClassItem) {
+        // Skip non-emitted classes and classes without API visibility (e.g. private,
+        // package-private, or non-@PublishedApi internal) so that their nested classes, methods,
+        // and return types are not traversed or modified.
+        if (!classItem.emit || !classItem.modifiers.hasApiVisibility()) return
+
+        // Ignore any Kotlin classes as Kotlin syntax unambiguously differentiates between
+        // type use and declaration annotations so does not have the problem of incorrectly
+        // applied annotations.
+        if (classItem.sourceLanguage != SourceLanguage.KOTLIN) {
+            // Iterate over all the methods in the class.
+            for (methodItem in classItem.methods) {
+                if (!methodItem.modifiers.hasApiVisibility()) continue
+
                 // Ignore methods that have no type parameters.
                 if (methodItem.typeParameterList.isEmpty()) continue
 
                 // Get the return type.
-                val returnType = methodItem.returnType()
+                val returnType = methodItem.returnType
 
                 // Add any declaration annotations in the closest part of the return type to method
                 // item and remove any non-type use annotations. The closest part of the return type
@@ -535,6 +446,10 @@ internal class PsiCodebaseAssembler(
                     methodItem.setType(newReturnType)
                 }
             }
+        }
+
+        for (nestedClass in classItem.nestedClasses) {
+            correctIncorrectlyAppliedAnnotations(nestedClass)
         }
     }
 
@@ -562,7 +477,7 @@ internal class PsiCodebaseAssembler(
                         // If the annotation should be copied to the item, and it does not already
                         // exist in its annotations then add it to them.
                         if (shouldCopyTypeAnnotationToMethodItem(annotation)) {
-                            val itemAnnotations = item.modifiers.annotations()
+                            val itemAnnotations = item.modifiers.annotations
                             if (annotation !in itemAnnotations) {
                                 item.mutateModifiers { mutateAnnotations { add(annotation) } }
                             }
@@ -611,6 +526,12 @@ internal class PsiCodebaseAssembler(
         multiFileClasses: HashMap<FqName, Set<PsiFile>>,
         apiPackages: PackageFilter?
     ) {
+        // If a package filter is supplied then ignore any classes that do not match it.
+        if (apiPackages != null) {
+            val packageName = psiClass.packageName
+            if (!apiPackages.matches(packageName)) return
+        }
+
         // Multi file classes appear from each file they're defined in. When the class parts are
         // defined in the same source set, the PsiClass from each file is identical, but if the
         // class parts are in different source sets, the members of each PsiClass will contain
@@ -653,26 +574,34 @@ internal class PsiCodebaseAssembler(
             }
         }
 
-        // If a package filter is supplied then ignore any classes that do not match it.
-        if (apiPackages != null) {
-            val packageName = psiClass.packageName
-            if (!apiPackages.matches(packageName)) return
-        }
-
-        val classItem = createPossibleApiClass(psiClass) ?: return
+        val classItem =
+            createTopLevelClassAndContents(
+                psiClass,
+                // Sources always come from the command line.
+                ClassOrigin.COMMAND_LINE,
+            )
         codebase.addTopLevelClassFromSource(classItem)
     }
 
     /**
      * Extract all the top level classes from [psiFiles].
      *
-     * During the processing this checks each [PsiFile] for unresolved imports and syntax errors.
+     * During the processing this checks each [PsiFile] that matches [apiPackages] for unresolved
+     * imports and syntax errors.
      */
-    private fun getPsiClassesFromPsiFiles(psiFiles: List<PsiFile>): List<PsiClass> {
+    private fun getPsiClassesFromPsiFiles(
+        psiFiles: List<PsiFile>,
+        apiPackages: PackageFilter?,
+    ): List<PsiClass> {
         // Make sure we only process the files once; sometimes there's overlap in the source lists
         return psiFiles
             .asSequence()
             .distinct()
+            .filter { psiFile ->
+                apiPackages == null ||
+                    (psiFile as? PsiClassOwner)?.let { apiPackages.matches(it.packageName) } !=
+                        false
+            }
             .flatMap { psiFile ->
                 // Check for syntax errors across the whole file.
                 checkForSyntaxErrors(psiFile)
@@ -696,7 +625,7 @@ internal class PsiCodebaseAssembler(
                         super.visitImportStatement(element)
                         if (element.resolve() == null) {
                             reporter.report(
-                                Issues.UNRESOLVED_IMPORT,
+                                SourceModelIssues.UNRESOLVED_IMPORT,
                                 element,
                                 "Unresolved import: `${element.qualifiedName}`"
                             )
@@ -723,7 +652,7 @@ internal class PsiCodebaseAssembler(
                 override fun visitErrorElement(element: PsiErrorElement) {
                     super.visitErrorElement(element)
                     reporter.report(
-                        Issues.INVALID_SYNTAX,
+                        SourceModelIssues.INVALID_SYNTAX,
                         element,
                         "Syntax error: `${element.errorDescription}`"
                     )

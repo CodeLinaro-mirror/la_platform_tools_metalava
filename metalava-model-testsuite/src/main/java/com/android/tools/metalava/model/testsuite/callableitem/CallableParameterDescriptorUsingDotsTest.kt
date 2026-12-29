@@ -20,6 +20,8 @@ import com.android.tools.metalava.model.Assertions.Companion.assertClass
 import com.android.tools.metalava.model.CallableItem
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.getCallableParameterDescriptorUsingDots
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import org.intellij.lang.annotations.Language
@@ -36,7 +38,7 @@ class CallableParameterDescriptorUsingDotsTest : BaseModelTest() {
         val constructor: Boolean = false,
         val callableGetter: (Codebase) -> CallableItem = {
             val classItem = it.assertClass("test.pkg.Foo")
-            val callables = if (constructor) classItem.constructors() else classItem.methods()
+            val callables = if (constructor) classItem.constructors else classItem.methods
             callables.single()
         },
         val expectedResult: String?,
@@ -92,7 +94,7 @@ class CallableParameterDescriptorUsingDotsTest : BaseModelTest() {
                             }
                         """,
                     constructor = true,
-                    callableGetter = { it.assertClass("test.pkg.Foo.Bar").constructors().single() },
+                    callableGetter = { it.assertClass("test.pkg.Foo.Bar").constructors.single() },
                     // This is `null` because the PSI helper cannot resolve Bar to a class.
                     expectedResult = null,
                 ),
@@ -108,7 +110,7 @@ class CallableParameterDescriptorUsingDotsTest : BaseModelTest() {
                             }
                         """,
                     constructor = true,
-                    callableGetter = { it.assertClass("test.pkg.Foo.Bar").constructors().single() },
+                    callableGetter = { it.assertClass("test.pkg.Foo.Bar").constructors.single() },
                     expectedResult = "(Ljava.util.Map.Entry;)",
                 ),
             )
@@ -116,6 +118,7 @@ class CallableParameterDescriptorUsingDotsTest : BaseModelTest() {
         @JvmStatic @Parameterized.Parameters fun params() = params
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test getCallableParameterDescriptorUsingDots`() {
         runCodebaseTest(java(params.inputSource)) {

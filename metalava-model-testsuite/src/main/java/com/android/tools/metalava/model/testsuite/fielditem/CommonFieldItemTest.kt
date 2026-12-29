@@ -17,6 +17,8 @@
 package com.android.tools.metalava.model.testsuite.fielditem
 
 import com.android.tools.metalava.model.FieldItem
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.testTypeString
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.model.testsuite.assertHasNonNullNullability
@@ -34,7 +36,7 @@ import org.junit.Test
 
 /** Common tests for implementations of [FieldItem]. */
 class CommonFieldItemTest : BaseModelTest() {
-
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test access type parameter of outer class`() {
         runCodebaseTest(
@@ -72,7 +74,7 @@ class CommonFieldItemTest : BaseModelTest() {
         ) {
             val oTypeParameter = codebase.assertClass("test.pkg.Outer").typeParameterList.single()
             val fieldType =
-                codebase.assertClass("test.pkg.Outer.Middle.Inner").assertField("field").type()
+                codebase.assertClass("test.pkg.Outer.Middle.Inner").assertField("field").type
 
             fieldType.assertReferencesTypeParameter(oTypeParameter)
         }
@@ -120,10 +122,10 @@ class CommonFieldItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val enumConstant = codebase.assertClass("test.pkg.Foo").fields().single()
+            val enumConstant = codebase.assertClass("test.pkg.Foo").fields.single()
 
             // Annotations should not be added as it is implicitly non-null.
-            enumConstant.type().assertHasNonNullNullability(false)
+            enumConstant.type.assertHasNonNullNullability(false)
         }
     }
 
@@ -173,10 +175,11 @@ class CommonFieldItemTest : BaseModelTest() {
         ) {
             val stringConstant = codebase.assertClass("test.pkg.Foo").assertField("CONST")
 
-            stringConstant.type().assertHasNonNullNullability(false)
+            stringConstant.type.assertHasNonNullNullability(false)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test implicit nullability of companion object`() {
         runCodebaseTest(
@@ -192,9 +195,9 @@ class CommonFieldItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val companionObject = codebase.assertClass("test.pkg.Foo").fields().single()
+            val companionObject = codebase.assertClass("test.pkg.Foo").fields.single()
 
-            companionObject.type().assertHasNonNullNullability(false)
+            companionObject.type.assertHasNonNullNullability(false)
         }
     }
 
@@ -246,10 +249,11 @@ class CommonFieldItemTest : BaseModelTest() {
 
             // Do not check the annotation as type use annotations are ambiguous in signature files
             // that do not specify `kotlin-name-type-order=yes`
-            field.type().assertHasNonNullNullability()
+            field.type.assertHasNonNullNullability()
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test nullability of field annotated with @not-type-use-NonNull`() {
         runCodebaseTest(
@@ -297,20 +301,21 @@ class CommonFieldItemTest : BaseModelTest() {
                     "field4" to "T",
                     "field5" to "java.util.Map.Entry<T,java.lang.String!>",
                 )
-            val fields = codebase.assertClass("test.pkg.Foo").fields()
+            val fields = codebase.assertClass("test.pkg.Foo").fields
             assertEquals(expectedTypes.size, fields.size, message = "field count")
             for (field in fields) {
-                val name = field.name()
+                val name = field.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the field to ensure that only the outermost
                 // type is affected by the not-type-use nullability annotation.
                 assertWithMessage(name)
-                    .that(field.type().testTypeString(kotlinStyleNulls = true))
+                    .that(field.type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
             }
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test nullability of field annotated with @not-type-use-Nullable`() {
         runCodebaseTest(
@@ -358,15 +363,15 @@ class CommonFieldItemTest : BaseModelTest() {
                     "field4" to "T?",
                     "field5" to "java.util.Map.Entry<T,java.lang.String!>?",
                 )
-            val fields = codebase.assertClass("test.pkg.Foo").fields()
+            val fields = codebase.assertClass("test.pkg.Foo").fields
             assertEquals(expectedTypes.size, fields.size, message = "field count")
             for (field in fields) {
-                val name = field.name()
+                val name = field.name
                 val expectedType = expectedTypes[name]!!
                 // Compare the kotlin style format of the field to ensure that only the outermost
                 // type is affected by the not-type-use nullability annotation.
                 assertWithMessage(name)
-                    .that(field.type().testTypeString(kotlinStyleNulls = true))
+                    .that(field.type.testTypeString(kotlinStyleNulls = true))
                     .isEqualTo(expectedType)
             }
         }
@@ -422,10 +427,11 @@ class CommonFieldItemTest : BaseModelTest() {
 
             // Do not check the annotation as type use annotations are ambiguous in signature files
             // that do not specify `kotlin-name-type-order=yes`
-            stringConstant.type().assertHasNullableNullability()
+            stringConstant.type.assertHasNullableNullability()
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA, InputFormat.KOTLIN)
     @Test
     fun `Test implicit nullability of constant field initialized from @NonNull method`() {
         runCodebaseTest(
@@ -461,10 +467,11 @@ class CommonFieldItemTest : BaseModelTest() {
         ) {
             val stringConstant = codebase.assertClass("test.pkg.Foo").assertField("CONST")
 
-            stringConstant.type().assertHasNonNullNullability(false)
+            stringConstant.type.assertHasNonNullNullability(false)
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test handling of Float MIN_NORMAL`() {
         runCodebaseTest(
@@ -497,7 +504,7 @@ class CommonFieldItemTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
 
             val minNormalBits = java.lang.Float.MIN_NORMAL.toBits()
-            val fields = testClass.fields()
+            val fields = testClass.fields
             assertEquals(3, fields.size, message = "field count")
             for (field in fields) {
                 val value = field.constantValue?.asFloat()!!
@@ -506,7 +513,7 @@ class CommonFieldItemTest : BaseModelTest() {
                     minNormalBits,
                     valueBits,
                     message =
-                        "field ${field.name()} - constantValue - expected ${Integer.toHexString(minNormalBits)}, found ${Integer.toHexString(valueBits)}"
+                        "field ${field.name} - constantValue - expected ${Integer.toHexString(minNormalBits)}, found ${Integer.toHexString(valueBits)}"
                 )
 
                 val written =
@@ -516,11 +523,12 @@ class CommonFieldItemTest : BaseModelTest() {
                         }
                         .toString()
 
-                assertEquals(" = 1.17549435E-38f;", written, message = "field ${field.name()}")
+                assertEquals(" = 1.17549435E-38f;", written, message = "field ${field.name}")
             }
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test private const in interface companion`() {
         runCodebaseTest(

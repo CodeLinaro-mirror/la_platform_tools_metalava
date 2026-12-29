@@ -16,8 +16,12 @@
 
 package com.android.tools.metalava.reporter
 
+import com.android.tools.metalava.api.reporter.ApiFileLocation
+import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import org.junit.Test
 
@@ -106,6 +110,56 @@ class FileLocationTest {
             base.adjustForLineAndCharOffset(lineOffset = 2, charOffset = 4),
             message = "lineOffset = 2, charOffset = 4"
         )
+    }
+
+    @Test
+    fun `detached returns self for fixed locations and snapshots lazy locations symmetrically`() {
+        assertSame(FileLocation.UNKNOWN, FileLocation.UNKNOWN.detached())
+
+        val fixed = FileLocation.createLocation(testPath, line = 9, characterPosition = 3)
+        assertSame(fixed, fixed.detached())
+
+        var evaluations = 0
+        val lazyLocation =
+            object : FileLocation() {
+                override val path: Path = testPath
+                override val line: Int
+                    get() {
+                        evaluations++
+                        return 12
+                    }
+
+                override val characterPosition: Int = 4
+            }
+
+        val detached = lazyLocation.detached()
+        assertNotSame(lazyLocation, detached)
+        assertEquals(testPath, detached.path)
+        assertEquals(12, detached.line)
+        assertEquals(4, detached.characterPosition)
+        assertSame(detached, detached.detached())
+
+        // Re-reading the detached snapshot must not re-query the lazy location.
+        assertEquals(1, evaluations)
+
+        // Equality and hashCode must be symmetric between lazy subclasses and FixedFileLocation.
+        assertEquals(lazyLocation, detached)
+        assertEquals(detached, lazyLocation)
+        assertEquals(lazyLocation.hashCode(), detached.hashCode())
+    }
+
+    @Test
+    fun `FileLocation implements ApiFileLocation`() {
+        val unknown: ApiFileLocation = FileLocation.UNKNOWN
+        assertNull(unknown.filename)
+        assertEquals(0, unknown.line)
+        assertEquals(0, unknown.characterPosition)
+
+        val located: ApiFileLocation =
+            FileLocation.createLocation(testPath, line = 14, characterPosition = 5)
+        assertEquals(testPath.toString(), located.filename)
+        assertEquals(14, located.line)
+        assertEquals(5, located.characterPosition)
     }
 
     companion object {

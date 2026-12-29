@@ -19,6 +19,7 @@ package com.android.tools.metalava.model.testsuite.classitem
 import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.TypeArgumentTypeItem
+import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeParameterBindings
 import com.android.tools.metalava.model.TypeParameterItem
 import com.android.tools.metalava.model.TypeParameterList
@@ -84,7 +85,7 @@ class CommonParameterizedMapTypeVariablesTest : BaseModelTest() {
          * [descendantClass]'s [ClassItem.typeParameterList].
          */
         infix fun String.shouldBeBoundTo(descendantName: String) =
-            shouldBeBoundTo(descendantClass.typeParameterList[descendantName].type())
+            shouldBeBoundTo(descendantClass.typeParameterList[descendantName].type)
 
         /**
          * Add an expected binding of the type parameter called [this] in [ancestorTypeParameters]
@@ -97,7 +98,7 @@ class CommonParameterizedMapTypeVariablesTest : BaseModelTest() {
          * Find the [TypeParameterItem] called [name] in this list, or null if no such
          * [TypeParameterItem] exists.
          */
-        private operator fun TypeParameterList.get(name: String) = single { it.name() == name }
+        private operator fun TypeParameterList.get(name: String) = single { it.name == name }
 
         /** Get the built [TypeParameterBindings]. */
         internal fun bindings(): TypeParameterBindings = mutableMap.toMap()
@@ -562,7 +563,22 @@ class CommonParameterizedMapTypeVariablesTest : BaseModelTest() {
             builderContext.expectedBindingsBuilder()
             val expectedBindings = builderContext.bindings()
             val actualBindings = descendantClass.mapTypeVariables(ancestorClass)
-            assertEquals(expectedBindings, actualBindings)
+            assertEquals(
+                expectedBindings.keys,
+                actualBindings.keys,
+                message = "bound type parameter keys"
+            )
+            for (key in expectedBindings.keys) {
+                // Ignore nullability when comparing types because the expected types created by
+                // test helpers do not specify nullability, while the actual types from the codebase
+                // may have model-specific nullability.
+                assertTypeComparison(
+                    expectedBindings[key],
+                    actualBindings[key],
+                    TypeComparator.IGNORE_NULLABILITY,
+                    message = "binding for $key",
+                )
+            }
         }
     }
 }

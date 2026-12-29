@@ -16,10 +16,7 @@
 
 package com.android.tools.metalava.model.item
 
-import com.android.tools.metalava.model.ApiVariantSelectorsFactory
 import com.android.tools.metalava.model.BaseModifierList
-import com.android.tools.metalava.model.CallableBody
-import com.android.tools.metalava.model.CallableBodyFactory
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.ClassTypeItem
@@ -29,47 +26,46 @@ import com.android.tools.metalava.model.ExceptionTypeItem
 import com.android.tools.metalava.model.ItemDocumentation
 import com.android.tools.metalava.model.ItemDocumentationFactory
 import com.android.tools.metalava.model.SourceLanguage
+import com.android.tools.metalava.model.SourcePosition
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TargetLanguageSet
+import com.android.tools.metalava.model.TypeComparator
 import com.android.tools.metalava.model.TypeItem
 import com.android.tools.metalava.model.TypeParameterList
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.createImmutableModifiers
-import com.android.tools.metalava.reporter.FileLocation
 
 internal class DefaultConstructorItem(
     codebase: Codebase,
-    fileLocation: FileLocation,
+    fileLocationSource: FileLocationSource,
+    sourcePosition: SourcePosition,
     sourceLanguage: SourceLanguage,
     targetLanguages: Set<TargetLanguage>,
     modifiers: BaseModifierList,
     documentationFactory: ItemDocumentationFactory,
-    variantSelectorsFactory: ApiVariantSelectorsFactory,
     name: String,
     containingClass: ClassItem,
     typeParameterList: TypeParameterList,
     returnType: ClassTypeItem,
     parameterItemsFactory: ParameterItemsFactory,
     throwsTypes: List<ExceptionTypeItem>,
-    callableBodyFactory: CallableBodyFactory,
-    private val implicitConstructor: Boolean,
+    implicitConstructor: Boolean,
     isPrimary: Boolean = false,
 ) :
     DefaultCallableItem(
         codebase = codebase,
-        fileLocation = fileLocation,
+        fileLocationSource = fileLocationSource,
+        sourcePosition = sourcePosition,
         sourceLanguage = sourceLanguage,
         targetLanguages = targetLanguages,
         modifiers = modifiers,
         documentationFactory = documentationFactory,
-        variantSelectorsFactory = variantSelectorsFactory,
         name = name,
         containingClass = containingClass,
         typeParameterList = typeParameterList,
         returnType = returnType,
         parameterItemsFactory = parameterItemsFactory,
         throwsTypes = throwsTypes,
-        callableBodyFactory = callableBodyFactory,
     ),
     ConstructorItem {
 
@@ -77,43 +73,42 @@ internal class DefaultConstructorItem(
     override val isPrimary: Boolean = isPrimary || isCanonicalRecordConstructor()
 
     /** Override to specialize the return type. */
-    override fun returnType() = super.returnType() as ClassTypeItem
+    override val returnType: ClassTypeItem
+        get() = super<DefaultCallableItem>.returnType as ClassTypeItem
 
     /** Override to make sure that [type] is a [ClassTypeItem]. */
     override fun setType(type: TypeItem) {
         super.setType(type as ClassTypeItem)
     }
 
-    override fun isImplicitConstructor() = implicitConstructor
+    override val isImplicitConstructor: Boolean = implicitConstructor
 
     companion object {
         fun createImplicitDefaultConstructor(
             codebase: Codebase,
             sourceLanguage: SourceLanguage,
-            variantSelectorsFactory: ApiVariantSelectorsFactory,
-            containingClass: ClassItem,
+            containingClass: DefaultClassItem,
             visibility: VisibilityLevel,
         ): ConstructorItem {
-            val name = containingClass.simpleName()
+            val name = containingClass.simpleName
             val modifiers = createImmutableModifiers(visibility)
 
             val ctorItem =
                 DefaultConstructorItem(
                     codebase = codebase,
                     // Use the location of the containing class for the default constructor.
-                    fileLocation = containingClass.fileLocation,
+                    fileLocationSource = containingClass.fileLocationSource,
+                    sourcePosition = containingClass.sourcePosition,
                     sourceLanguage = sourceLanguage,
                     targetLanguages = TargetLanguageSet.ALL,
                     modifiers = modifiers,
                     documentationFactory = ItemDocumentation.NONE_FACTORY,
-                    variantSelectorsFactory = variantSelectorsFactory,
                     name = name,
                     containingClass = containingClass,
                     typeParameterList = TypeParameterList.NONE,
-                    returnType = containingClass.type(),
+                    returnType = containingClass.type,
                     parameterItemsFactory = { emptyList() },
                     throwsTypes = emptyList(),
-                    callableBodyFactory = CallableBody.UNAVAILABLE_FACTORY,
                     // This is an implicit constructor as it was not found in the source.
                     implicitConstructor = true,
                 )
@@ -127,11 +122,11 @@ internal class DefaultConstructorItem(
          * the record components.
          */
         private fun ConstructorItem.isCanonicalRecordConstructor(): Boolean {
-            val containingClass = containingClass()
+            val containingClass = this.containingClass
             if (containingClass.classKind != ClassKind.RECORD) {
                 return false
             }
-            val parameters = parameters()
+            val parameters = parameters
             val components = containingClass.recordComponents
             val count = components.size
             if (count != parameters.size) {
@@ -141,7 +136,7 @@ internal class DefaultConstructorItem(
             for (index in 0..<count) {
                 val component = components[index]
                 val parameter = parameters[index]
-                if (component.type != parameter.type()) {
+                if (!TypeComparator.IGNORE_NULLABILITY.compare(component.type, parameter.type)) {
                     return false
                 }
             }

@@ -20,13 +20,17 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.model.BaseItemVisitor
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
+import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.ClassPathResolver
 import com.android.tools.metalava.model.Codebase
 import com.android.tools.metalava.model.SelectableItem
 import com.android.tools.metalava.model.TargetLanguageSet
+import com.android.tools.metalava.model.api.surface.ApiSurfacePredicate
 import com.android.tools.metalava.model.api.surface.ApiSurfaces
+import com.android.tools.metalava.model.testOrTrue
 import com.android.tools.metalava.model.testing.value.literalValue
-import com.android.tools.metalava.testing.getAndroidJar
+import com.android.tools.metalava.model.visitors.ApiFiltersVisitor
+import com.android.tools.metalava.model.visitors.ApiType
 import com.google.common.truth.Truth.assertThat
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -105,7 +109,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val throwable = codebase.assertClass("java.lang.Throwable")
 
             // Get the super class to force it to be loaded.
-            val throwableSuperClass = throwable.superClass()
+            val throwableSuperClass = throwable.superClass
 
             // Now get the object class.
             val objectClass = codebase.assertClass("java.lang.Object", expectedEmit = false)
@@ -117,7 +121,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", emptyList())
-                    .throwsTypes()
+                    .throwsTypes
                     .first()
             assertSame(throwable, exception.asErasedClass(codebase))
         }
@@ -144,7 +148,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val error = codebase.assertClass("java.lang.Error")
 
             // Get the super class to force it to be loaded.
-            val errorSuperClass = error.superClassType()?.resolveClass(codebase)
+            val errorSuperClass = error.superClassType?.resolveClass(codebase)
 
             // Now get the throwable class.
             val throwable = codebase.assertClass("java.lang.Throwable", expectedEmit = false)
@@ -156,7 +160,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", emptyList())
-                    .throwsTypes()
+                    .throwsTypes
                     .first()
             assertSame(error, exception.asErasedClass(codebase))
         }
@@ -178,14 +182,14 @@ class ApiFileTest : BaseTextCodebaseTest() {
         ) {
             val throwable = codebase.assertResolvedClass("java.lang.Throwable")
             // This should probably be Object.
-            assertNull(throwable.superClass())
+            assertNull(throwable.superClass)
 
             // Make sure the stub Throwable is used in the throws types.
             val exception =
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", emptyList())
-                    .throwsTypes()
+                    .throwsTypes
                     .first()
             assertSame(throwable, exception.asErasedClass(codebase))
         }
@@ -208,7 +212,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val throwable = codebase.assertResolvedClass("java.lang.Throwable")
 
             val exceptionType =
-                codebase.assertClass("test.pkg.Foo").methods().single().throwsTypes().single()
+                codebase.assertClass("test.pkg.Foo").methods.single().throwsTypes.single()
 
             // Force the unknown exception class to be resolved, creating a stub in the process. It
             // is checked below.
@@ -217,14 +221,14 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val unknownExceptionClass =
                 codebase.assertClass("other.UnknownException", expectedEmit = false)
             // Make sure the stub UnknownException is initialized correctly.
-            assertSame(throwable, unknownExceptionClass.superClass())
+            assertSame(throwable, unknownExceptionClass.superClass)
 
             // Make sure the stub UnknownException is used in the throws types.
             val exception =
                 codebase
                     .assertClass("test.pkg.Foo")
                     .assertMethod("foo", emptyList())
-                    .throwsTypes()
+                    .throwsTypes
                     .first()
             assertSame(unknownExceptionClass, exception.asErasedClass(codebase))
         }
@@ -264,7 +268,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             codebase
                 .assertClass("test.pkg.Foo")
                 .assertMethod("foo", emptyList())
-                .throwsTypes()
+                .throwsTypes
                 .first()
         assertSame(unknownExceptionClass, exception.asErasedClass(codebase))
     }
@@ -336,9 +340,9 @@ class ApiFileTest : BaseTextCodebaseTest() {
         for (packageItem in codebase.getPackages().packages) {
             // Ignore packages that will not be emitted.
             if (!packageItem.emit) continue
-            append("${packageItem.qualifiedName().let {if (it == "") "<root>" else it}}\n")
+            append("${packageItem.qualifiedName.let {if (it == "") "<root>" else it}}\n")
             for (classItem in packageItem.allClasses()) {
-                append("    ${classItem.qualifiedName()}\n")
+                append("    ${classItem.qualifiedName}\n")
             }
         }
     }
@@ -499,7 +503,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             ),
         ) {
             // Make sure that duplicate methods loaded from multiple files are de-duped.
-            assertThat(codebase.assertClass("test.pkg.Foo").methods().size).isEqualTo(1)
+            assertThat(codebase.assertClass("test.pkg.Foo").methods.size).isEqualTo(1)
         }
     }
 
@@ -519,38 +523,8 @@ class ApiFileTest : BaseTextCodebaseTest() {
             ),
         ) {
             // Make sure that duplicate methods loaded from multiple files are not de-duped.
-            assertThat(codebase.assertClass("test.pkg.Foo").methods().size).isEqualTo(2)
+            assertThat(codebase.assertClass("test.pkg.Foo").methods.size).isEqualTo(2)
         }
-    }
-
-    @Test
-    fun `Test classes split across multiple files`() {
-        runSignatureTest(
-            signature(
-                "current.txt",
-                """
-                    // Signature format: 2.0
-                    package test.pkg {
-                        public class Foo {
-                        }
-                    }
-                """
-            ),
-            signature(
-                "system.txt",
-                """
-                    // Signature format: 2.0
-                    package test.pkg {
-                        @test.pkg.Anno(12) public class Foo {
-                        }
-
-                        public @interface Anno {
-                            method public int value();
-                        }
-                    }
-                """
-            ),
-        ) {}
     }
 
     @Test
@@ -569,11 +543,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             // Resolve the class. Even though it does not exist, the text model will fabricate an
             // instance.
             val unknownInterfaceClass =
-                codebase
-                    .assertClass("test.pkg.Foo")
-                    .interfaceTypes()
-                    .single()
-                    .resolveClass(codebase)
+                codebase.assertClass("test.pkg.Foo").interfaceTypes.single().resolveClass(codebase)
             assertNotNull(unknownInterfaceClass)
 
             // Make sure that the fabricated instance is of the correct structure.
@@ -615,13 +585,13 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val barClass = codebase.assertClass("test.pkg.Bar")
 
             // Implements lists should drop blah1 and be an unbounded wildcard.
-            assertThat(fooClass.interfaceTypes().map { it.toString() })
+            assertThat(fooClass.interfaceTypes.map { it.toString() })
                 .isEqualTo(listOf("java.lang.Comparable<?>"))
-            assertThat(barClass.interfaceTypes().map { it.toString() })
+            assertThat(barClass.interfaceTypes.map { it.toString() })
                 .isEqualTo(listOf("java.lang.Comparable<?>"))
 
             // The type of Foo.FIELD1 should just be `int`.
-            assertThat(fooClass.assertField("FIELD1").type().toString()).isEqualTo("int")
+            assertThat(fooClass.assertField("FIELD1").type.toString()).isEqualTo("int")
         }
     }
 
@@ -646,31 +616,8 @@ class ApiFileTest : BaseTextCodebaseTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // The type of FIELD1 should just be `int`.
-            assertThat(fooClass.assertField("FIELD1").type().toString()).isEqualTo("int")
+            assertThat(fooClass.assertField("FIELD1").type.toString()).isEqualTo("int")
         }
-    }
-
-    @Test
-    fun testTypeParameterNames() {
-        assertThat(ApiFile.extractTypeParameterBoundsStringList(null).toString()).isEqualTo("[]")
-        assertThat(ApiFile.extractTypeParameterBoundsStringList("").toString()).isEqualTo("[]")
-        assertThat(ApiFile.extractTypeParameterBoundsStringList("X").toString()).isEqualTo("[]")
-        assertThat(ApiFile.extractTypeParameterBoundsStringList("DEF extends T").toString())
-            .isEqualTo("[T]")
-        assertThat(
-                ApiFile.extractTypeParameterBoundsStringList(
-                        "T extends java.lang.Comparable<? super T>"
-                    )
-                    .toString()
-            )
-            .isEqualTo("[java.lang.Comparable<? super T>]")
-        assertThat(
-                ApiFile.extractTypeParameterBoundsStringList(
-                        "T extends java.util.List<Number> & java.util.RandomAccess"
-                    )
-                    .toString()
-            )
-            .isEqualTo("[java.util.List<Number>, java.util.RandomAccess]")
     }
 
     @Test
@@ -763,7 +710,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             Codebase.Config(
                 apiSurfaces = apiSurfaces,
             )
-        val classPathResolver = ClassLoaderBasedClassPathResolver(listOf(getAndroidJar()))
+        val classPathResolver = ClassLoaderBasedClassPathResolver()
         val codebase =
             ApiFile.parseApi(
                 signatureFiles,
@@ -771,14 +718,20 @@ class ApiFileTest : BaseTextCodebaseTest() {
                 classPathResolver = classPathResolver,
             )
 
-        // Check the parts of the codebase that will be emitted.
-        val currentEmit = buildList {
+        // Construct filters for accessing the surface items only.
+        val apiSurface = apiSurfaces.main
+        val apiFilters = ApiSurfacePredicate.forSurfaceFilters(ApiType.CORE, apiSurface)
+
+        // Check the parts of the codebase that will be visited during traversal.
+        val currentTraversal = buildList {
             codebase.accept(
-                object : BaseItemVisitor(visitParameterItems = false) {
+                object :
+                    ApiFiltersVisitor(
+                        visitParameterItems = false,
+                        apiFilters = apiFilters,
+                    ) {
                     override fun visitSelectableItem(item: SelectableItem) {
-                        if (item.emit) {
-                            add(item)
-                        }
+                        add(item)
                     }
                 }
             )
@@ -787,13 +740,48 @@ class ApiFileTest : BaseTextCodebaseTest() {
             """
                 package test.pkg
                 class test.pkg.Foo
-                constructor test.pkg.Foo.Foo(String)
-                constructor test.pkg.Foo.Foo(int)
+                constructor test.pkg.Foo(String)
+                constructor test.pkg.Foo(int)
                 method test.pkg.Foo.extensibleMethod(int)
                 method test.pkg.Foo.currentMethod(int)
                 property test.pkg.Foo#prop
-                field Foo.currentField
+                field test.pkg.Foo.currentField
                 class test.pkg.Outer.Middle.Inner
+                method test.pkg.Outer.Middle.Inner.currentInnerMethod()
+            """
+                .trimIndent(),
+            currentTraversal.joinToString("\n"),
+            "traversal items"
+        )
+
+        // Check the parts of the codebase that will be emitted.
+        val currentEmit = buildList {
+            codebase.accept(
+                object :
+                    ApiFiltersVisitor(
+                        visitParameterItems = false,
+                        apiFilters = apiFilters,
+                    ) {
+                    override fun visitSelectableItem(item: SelectableItem) {
+                        if (filterEmit.testOrTrue(item)) {
+                            add(item)
+                        }
+                    }
+                }
+            )
+        }
+
+        // Note: This does not include class test.pkg.Foo or class test.pkg.Outer.Middle.Inner as
+        // they do not belong to the main API surface as they were defined in the system API.
+        assertEquals(
+            """
+                package test.pkg
+                constructor test.pkg.Foo(String)
+                constructor test.pkg.Foo(int)
+                method test.pkg.Foo.extensibleMethod(int)
+                method test.pkg.Foo.currentMethod(int)
+                property test.pkg.Foo#prop
+                field test.pkg.Foo.currentField
                 method test.pkg.Outer.Middle.Inner.currentInnerMethod()
             """
                 .trimIndent(),
@@ -801,8 +789,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
             "emittable items"
         )
 
-        // Check the entire codebase, to make sure there are no incorrect elements that aren't part
-        // of the emittable codebase.
+        // Check the entire codebase, to make sure there are no incorrect items.
         val currentAll = buildList {
             codebase.accept(
                 object : BaseItemVisitor(visitParameterItems = false) {
@@ -816,15 +803,15 @@ class ApiFileTest : BaseTextCodebaseTest() {
             """
                 package test.pkg
                 class test.pkg.Foo
-                constructor test.pkg.Foo.Foo()
-                constructor test.pkg.Foo.Foo(String)
-                constructor test.pkg.Foo.Foo(int)
+                constructor test.pkg.Foo()
+                constructor test.pkg.Foo(String)
+                constructor test.pkg.Foo(int)
                 method test.pkg.Foo.method(int)
                 method test.pkg.Foo.extensibleMethod(int)
                 method test.pkg.Foo.currentMethod(int)
                 property test.pkg.Foo#prop
-                field Foo.field
-                field Foo.currentField
+                field test.pkg.Foo.field
+                field test.pkg.Foo.currentField
                 class test.pkg.Outer
                 class test.pkg.Outer.Middle
                 class test.pkg.Outer.Middle.Inner
@@ -984,6 +971,71 @@ class ApiFileTest : BaseTextCodebaseTest() {
         }
     }
 
+    @Test
+    fun `Test classOrigin on SignatureFile`() {
+        val classPathFile =
+            SignatureFile.fromText(
+                "classpath.txt",
+                """
+                    // Signature format: 5.0
+                    package classpath.pkg {
+                      public class ClassPathClass {
+                        ctor public ClassPathClass();
+                      }
+                      public typealias ClassPathAlias = String;
+                    }
+                    package shared.pkg {
+                      public class SharedClassPathClass {
+                        ctor public SharedClassPathClass();
+                      }
+                    }
+                """,
+                classOrigin = ClassOrigin.CLASS_PATH,
+            )
+        val commandLineFile =
+            SignatureFile.fromText(
+                "command-line.txt",
+                """
+                    // Signature format: 5.0
+                    package shared.pkg {
+                      public class CommandLineClass {
+                        ctor public CommandLineClass();
+                      }
+                      public typealias CommandLineAlias = String;
+                    }
+                """,
+                classOrigin = ClassOrigin.COMMAND_LINE,
+            )
+
+        val codebase = ApiFile.parseApi(listOf(classPathFile, commandLineFile))
+
+        val classPathPkg = codebase.findPackage("classpath.pkg")!!
+        assertThat(classPathPkg.emit).isFalse()
+
+        val classPathClass =
+            codebase.assertClass("classpath.pkg.ClassPathClass", expectedEmit = false)
+        assertThat(classPathClass.origin).isEqualTo(ClassOrigin.CLASS_PATH)
+
+        val classPathAlias =
+            codebase.assertClass("classpath.pkg.ClassPathAlias", expectedEmit = false)
+        assertThat(classPathAlias.origin).isEqualTo(ClassOrigin.CLASS_PATH)
+
+        val sharedPkg = codebase.findPackage("shared.pkg")!!
+        assertThat(sharedPkg.emit).isTrue()
+
+        val sharedClassPathClass =
+            codebase.assertClass("shared.pkg.SharedClassPathClass", expectedEmit = false)
+        assertThat(sharedClassPathClass.origin).isEqualTo(ClassOrigin.CLASS_PATH)
+
+        val commandLineClass =
+            codebase.assertClass("shared.pkg.CommandLineClass", expectedEmit = true)
+        assertThat(commandLineClass.origin).isEqualTo(ClassOrigin.COMMAND_LINE)
+
+        val commandLineAlias =
+            codebase.assertClass("shared.pkg.CommandLineAlias", expectedEmit = true)
+        assertThat(commandLineAlias.origin).isEqualTo(ClassOrigin.COMMAND_LINE)
+    }
+
     class TestClassItem private constructor(delegate: ClassItem) : ClassItem by delegate {
         companion object {
             fun create(name: String): TestClassItem {
@@ -1003,7 +1055,7 @@ class ApiFileTest : BaseTextCodebaseTest() {
         companion object {
             fun create(vararg names: String): ClassPathResolver {
                 return TestClassPathResolver(
-                    names.map { TestClassItem.create(it) }.associateBy { it.qualifiedName() }
+                    names.map { TestClassItem.create(it) }.associateBy { it.qualifiedName }
                 )
             }
         }

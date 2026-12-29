@@ -19,4 +19,9 @@ package com.android.tools.metalava.reporter
 /** Formats a [Report] object suitable for outputting, e.g. to a terminal or file. */
 interface ReportFormatter {
     fun format(report: Report): String
+
+    /**
+     * Resolves the optional documentation URL associated with [report], or `null` if none applies.
+     */
+    fun resolveDocUrl(report: Report): String? = null
 }

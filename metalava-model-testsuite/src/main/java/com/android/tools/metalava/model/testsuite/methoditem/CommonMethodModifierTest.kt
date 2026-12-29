@@ -17,11 +17,14 @@
 package com.android.tools.metalava.model.testsuite.methoditem
 
 import com.android.tools.metalava.model.ModifierKeyword
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertEquals
 import org.junit.Test
 
+@SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
 class CommonMethodModifierTest : BaseModelTest() {
     private fun checkMethodModifiers(
         javaClassModifiers: String = "",
@@ -50,7 +53,7 @@ class CommonMethodModifierTest : BaseModelTest() {
                 """
             ),
         ) {
-            val testItem = codebase.assertClass("test.pkg.Foo").methods().single()
+            val testItem = codebase.assertClass("test.pkg.Foo").methods.single()
             val expectedListWithVisibility =
                 listOf(ModifierKeyword.PUBLIC_KEYWORD) + expectedModifierKeywords
             assertEquals(expectedListWithVisibility, testItem.modifiers.keywordList)

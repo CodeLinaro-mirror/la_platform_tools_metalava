@@ -19,8 +19,8 @@ package com.android.tools.metalava.model.testsuite.methoditem
 import com.android.tools.metalava.model.JAVA_LANG_THROWABLE
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.PrimitiveTypeItem
-import com.android.tools.metalava.model.provider.Capability
-import com.android.tools.metalava.model.testing.RequiresCapabilities
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.classTypeItem
 import com.android.tools.metalava.model.testing.value.annotationValue
 import com.android.tools.metalava.model.testing.value.arrayValueFromAny
@@ -28,6 +28,7 @@ import com.android.tools.metalava.model.testing.value.classObjectValue
 import com.android.tools.metalava.model.testing.value.fieldReferenceValue
 import com.android.tools.metalava.model.testing.value.literalValue
 import com.android.tools.metalava.model.testsuite.BaseModelTest
+import com.android.tools.metalava.model.testsuite.assertHasNonNullNullability
 import com.android.tools.metalava.testing.createAndroidModuleDescription
 import com.android.tools.metalava.testing.createCommonModuleDescription
 import com.android.tools.metalava.testing.createProjectDescription
@@ -97,12 +98,13 @@ class CommonMethodItemTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.Outer.Middle.Inner")
                     .assertMethod("method", emptyList())
-                    .type()
+                    .type
 
             methodType.assertReferencesTypeParameter(oTypeParameter)
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `MethodItem type`() {
         runCodebaseTest(
@@ -134,16 +136,16 @@ class CommonMethodItemTest : BaseModelTest() {
             val testClass = codebase.assertClass("test.pkg.Test")
 
             val actual = buildString {
-                testClass.methods().forEach {
-                    append(it.returnType())
+                testClass.methods.forEach {
+                    append(it.returnType)
                     append(" ")
-                    append(it.name())
+                    append(it.name)
                     append("(")
-                    it.parameters().forEachIndexed { i, p ->
+                    it.parameters.forEachIndexed { i, p ->
                         if (i > 0) {
                             append(", ")
                         }
-                        append(p.type())
+                        append(p.type)
                     }
                     append(")\n")
                 }
@@ -160,6 +162,7 @@ class CommonMethodItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `MethodItem superMethods() on simple method`() {
         runCodebaseTest(
@@ -206,13 +209,14 @@ class CommonMethodItemTest : BaseModelTest() {
             val baseClass = codebase.assertClass("test.pkg.Base")
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            val baseFoo = baseClass.methods().single()
-            val testFoo = testClass.methods().single()
+            val baseFoo = baseClass.methods.single()
+            val testFoo = testClass.methods.single()
 
             assertEquals(listOf(baseFoo), testFoo.superMethods())
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test equality of methods with type parameters`() {
         runCodebaseTest(
@@ -237,7 +241,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 """
             )
         ) {
-            val methods = codebase.assertClass("test.pkg.Foo").methods()
+            val methods = codebase.assertClass("test.pkg.Foo").methods
             assertEquals(methods.size, 2)
 
             val numBounds = methods[0]
@@ -247,6 +251,48 @@ class CommonMethodItemTest : BaseModelTest() {
         }
     }
 
+    @Test
+    fun `Test throws type nullability`() {
+        runCodebaseTest(
+            java(
+                """
+                    package test.pkg;
+
+                    public final class Test {
+                        private Test() {}
+                        public void throwsException() throws IllegalStateException {
+                        }
+                    }
+                """
+            ),
+            kotlin(
+                """
+                    package test.pkg
+
+                    class Test private constructor() {
+                        @Throws(IllegalStateException::class)
+                        fun throwsException() {}
+                    }
+                """
+            ),
+            signature(
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public final class Test {
+                        method public void throwsException() throws java.lang.IllegalStateException;
+                      }
+                    }
+                """
+            ),
+        ) {
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
+            val throwsType = methodItem.throwsTypes.single()
+            throwsType.assertHasNonNullNullability()
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test throws method type parameter extends Throwable`() {
         runCodebaseTest(
@@ -274,14 +320,15 @@ class CommonMethodItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
             val typeParameterItem = methodItem.typeParameterList.single()
-            val throwsType = methodItem.throwsTypes().single()
+            val throwsType = methodItem.throwsTypes.single()
             throwsType.assertReferencesTypeParameter(typeParameterItem)
-            assertEquals(throwsType.asErasedClass(codebase)!!.qualifiedName(), JAVA_LANG_THROWABLE)
+            assertEquals(throwsType.asErasedClass(codebase)!!.qualifiedName, JAVA_LANG_THROWABLE)
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test throws method type parameter does not extend Throwable`() {
         // This is an error but Metalava should try not to fail on an error.
@@ -310,15 +357,16 @@ class CommonMethodItemTest : BaseModelTest() {
                 """
             ),
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
             val typeParameterItem = methodItem.typeParameterList.single()
-            val throwsType = methodItem.throwsTypes().single()
+            val throwsType = methodItem.throwsTypes.single()
             throwsType.assertReferencesTypeParameter(typeParameterItem)
             // The type parameter does not extend a throwable type.
             assertFalse(throwsType.asErasedClass(codebase)!!.extends(JAVA_LANG_THROWABLE))
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test throws method class does not exist`() {
         // This is an error but Metalava should try not to fail on an error.
@@ -338,13 +386,14 @@ class CommonMethodItemTest : BaseModelTest() {
             ),
             // No signature test as that will just fabricate an UnknownException.
         ) {
-            val methodItem = codebase.assertClass("test.pkg.Test").methods().single()
-            val throwsType = methodItem.throwsTypes().single()
+            val methodItem = codebase.assertClass("test.pkg.Test").methods.single()
+            val throwsType = methodItem.throwsTypes.single()
             // Neither the class nor throwable class is available.
             assertNull(throwsType.asErasedClass(codebase))
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test throws type on kotlin only constructor`() {
         runCodebaseTest(
@@ -369,7 +418,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.SingleThrowsType")
                     .assertConstructor(listOf("int"))
-                    .throwsTypes()
+                    .throwsTypes
                     .single()
                     .toTypeString(),
                 "java.lang.IllegalStateException"
@@ -378,7 +427,7 @@ class CommonMethodItemTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.MultipleThrowsTypes")
                     .assertConstructor(listOf("int"))
-                    .throwsTypes()
+                    .throwsTypes
                     .map { it.toTypeString() },
                 listOf("java.lang.IllegalStateException", "java.lang.IllegalArgumentException")
             )
@@ -386,12 +435,13 @@ class CommonMethodItemTest : BaseModelTest() {
                 codebase
                     .assertClass("test.pkg.NoThrowsTypes")
                     .assertConstructor(listOf("int"))
-                    .throwsTypes()
+                    .throwsTypes
                     .isEmpty()
             )
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test method default values`() {
         runSourceCodebaseTest(
@@ -452,11 +502,11 @@ class CommonMethodItemTest : BaseModelTest() {
                     classObjectValue(classTypeItem("java.lang.Integer")),
                     fieldReferenceValue("test.pkg.TestAnnotation.InnerEnum", "ENUM1"),
                 )
-            assertEquals(values, classItem.methods().map { it.defaultValue })
+            assertEquals(values, classItem.methods.map { it.defaultValue })
         }
     }
 
-    @RequiresCapabilities(Capability.KOTLIN)
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `JvmOverloads methods`() {
         val commonSource =
@@ -515,11 +565,11 @@ class CommonMethodItemTest : BaseModelTest() {
             )
 
             // check that there aren't any other methods present
-            assertEquals(fooClass.methods().size, 7)
+            assertEquals(fooClass.methods.size, 7)
         }
     }
 
-    @RequiresCapabilities(Capability.KOTLIN)
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `JvmOverloads with initial vararg parameter`() {
         val commonSource =
@@ -557,24 +607,24 @@ class CommonMethodItemTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             // Overload with both parameters: parameter is not varargs because it is not final.
-            val withArrayType = fooClass.methods().single { it.parameters().size == 2 }
-            withArrayType.parameters()[0].type().assertArrayTypeItem {
+            val withArrayType = fooClass.methods.single { it.parameters.size == 2 }
+            withArrayType.parameters[0].type.assertArrayTypeItem {
                 assertFalse(isVarargs)
                 assertTrue(componentType.isString())
             }
-            withArrayType.parameters()[1].type().assertPrimitiveTypeItem {
+            withArrayType.parameters[1].type.assertPrimitiveTypeItem {
                 assertEquals(kind, PrimitiveTypeItem.Primitive.BOOLEAN)
             }
 
             // Overload with single parameter: parameter is varargs because it is final.
-            val withVarargsType = fooClass.methods().single { it.parameters().size == 1 }
-            withVarargsType.parameters()[0].type().assertArrayTypeItem {
+            val withVarargsType = fooClass.methods.single { it.parameters.size == 1 }
+            withVarargsType.parameters[0].type.assertArrayTypeItem {
                 assertTrue(isVarargs)
                 assertTrue(componentType.isString())
             }
 
             // Check there are no other methods.
-            assertEquals(fooClass.methods().size, 2)
+            assertEquals(fooClass.methods.size, 2)
         }
     }
 }

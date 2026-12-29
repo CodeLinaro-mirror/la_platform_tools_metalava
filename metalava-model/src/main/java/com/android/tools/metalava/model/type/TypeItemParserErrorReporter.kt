@@ -17,13 +17,14 @@
 package com.android.tools.metalava.model.type
 
 import com.android.tools.metalava.model.Codebase
+import com.android.tools.metalava.model.ModelIssues
 import com.android.tools.metalava.reporter.Issues
 
 /**
  * Provides support for reporting recoverable errors while parsing type items.
  *
  * A recoverable error is one that is not caused by syntax issues and there is an obvious way of
- * moving past after reporting the problem, e.g. an [Issues.UNQUALIFIED_TYPE_ERROR] could be
+ * moving past after reporting the problem, e.g. a [ModelIssues.UNQUALIFIED_TYPE_ERROR] could be
  * bypassed by assuming that it is a valid class and creating a stub in the [Codebase].
  *
  * This is primarily for testing and reading historical versions which may not quite match the
@@ -32,11 +33,25 @@ import com.android.tools.metalava.reporter.Issues
  * specified on the command line.
  */
 interface TypeItemParserErrorReporter {
-    /** Report recoverable errors encountered while parsing. */
-    fun report(issue: Issues.Issue, message: String)
+    /**
+     * Report recoverable errors encountered while parsing.
+     *
+     * @param issue the [Issues.Issue] being reported.
+     * @param message the error message.
+     * @param charOffset the 0-based character offset in the original source where the error
+     *   occurred.
+     */
+    fun report(issue: Issues.Issue, message: String, charOffset: Int)
 
-    /** Report recoverable errors encountered while parsing, using a generic issue. */
-    fun report(message: String) = report(Issues.TYPE_PARSE_ERROR, message)
+    /**
+     * Report recoverable errors encountered while parsing, using a generic issue.
+     *
+     * @param message the error message.
+     * @param charOffset the 0-based character offset in the original source where the error
+     *   occurred.
+     */
+    fun report(message: String, charOffset: Int) =
+        report(ModelIssues.TYPE_PARSE_ERROR, message, charOffset)
 
     companion object {
         /**
@@ -45,7 +60,7 @@ interface TypeItemParserErrorReporter {
          */
         val THROWING =
             object : TypeItemParserErrorReporter {
-                override fun report(issue: Issues.Issue, message: String) {
+                override fun report(issue: Issues.Issue, message: String, charOffset: Int) {
                     error("$message [$issue]")
                 }
             }

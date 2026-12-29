@@ -20,7 +20,7 @@ import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.BaseModifierList
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.JAVA_LANG_ANNOTATION_TARGET
-import com.android.tools.metalava.model.JAVA_LANG_TYPE_USE_TARGET
+import com.android.tools.metalava.model.ModifierContext
 import com.android.tools.metalava.model.ModifierFlags.Companion.ABSTRACT
 import com.android.tools.metalava.model.ModifierFlags.Companion.ACTUAL
 import com.android.tools.metalava.model.ModifierFlags.Companion.COMPANION
@@ -34,6 +34,7 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.INFIX
 import com.android.tools.metalava.model.ModifierFlags.Companion.INLINE
 import com.android.tools.metalava.model.ModifierFlags.Companion.INTERNAL
 import com.android.tools.metalava.model.ModifierFlags.Companion.NATIVE
+import com.android.tools.metalava.model.ModifierFlags.Companion.NON_SEALED
 import com.android.tools.metalava.model.ModifierFlags.Companion.OPERATOR
 import com.android.tools.metalava.model.ModifierFlags.Companion.PACKAGE_PRIVATE
 import com.android.tools.metalava.model.ModifierFlags.Companion.PRIVATE
@@ -50,7 +51,6 @@ import com.android.tools.metalava.model.ModifierFlags.Companion.VARARG
 import com.android.tools.metalava.model.ModifierFlags.Companion.VOLATILE
 import com.android.tools.metalava.model.MutableModifierList
 import com.android.tools.metalava.model.RecordComponentItem
-import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.createMutableModifiers
 import com.android.tools.metalava.model.hasAnnotation
 import com.android.tools.metalava.model.isNullnessAnnotation
@@ -76,9 +76,9 @@ import org.jetbrains.annotations.Nullable
 import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolVisibility
 import org.jetbrains.kotlin.asJava.elements.KtLightElement
-import org.jetbrains.kotlin.lexer.KtModifierKeywordToken
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtAnnotated
+import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtDeclaration
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtModifierList
@@ -99,18 +99,24 @@ import org.jetbrains.uast.toUElement
 
 internal object PsiModifierItem {
     fun create(
+        modifierContext: ModifierContext,
         codebase: PsiBasedCodebase,
         element: PsiModifierListOwner,
     ): MutableModifierList {
+        val flags =
+            element.modifierList?.let { modifierList ->
+                val computedFlags = computeFlag(element, modifierList)
+                modifierContext.normalizeFlags(computedFlags, element.sourceLanguage)
+            } ?: PACKAGE_PRIVATE
+
         val modifiers =
             if (element is UAnnotated) {
-                createFromUAnnotated(codebase, element, element)
+                createFromUAnnotated(codebase, flags, element)
             } else {
-                createFromPsiElement(codebase, element)
+                createFromPsiElement(codebase, flags, element)
             }
-        // Set exhaustivity as true until proven otherwise either by an inaccessible subclass
-        // or by a "nonexhaustive" keyword when parsing signature files.
-        if (modifiers.isSealed()) {
+        // Set exhaustivity as true until proven otherwise by an inaccessible subclass.
+        if (modifiers.isSealed) {
             modifiers.setExhaustive(true)
         }
         // Sometimes Psi/Kotlin interoperation goes a little awry and adds nullability annotations
@@ -137,7 +143,7 @@ internal object PsiModifierItem {
         // Kotlin varargs are not nullable but can sometimes and up with a @Nullable annotation
         // added to the [PsiParameter] so remove it from the modifiers. Only Kotlin varargs have a
         // `vararg` modifier.
-        return modifiers.isVarArg()
+        return modifiers.isVarArg
     }
 
     private fun hasDeprecatedAnnotation(modifiers: BaseModifierList) =
@@ -183,7 +189,7 @@ internal object PsiModifierItem {
 
         // Merge in kotlin flags
         if (ktModifierList != null) {
-            flags = flags or kotlinFlags { token -> ktModifierList.hasModifier(token) }
+            flags = flags or ktModifierList.kotlinFlags(sourcePsi)
         }
         return flags
     }
@@ -216,7 +222,10 @@ internal object PsiModifierItem {
                     }
                 else -> PACKAGE_PRIVATE
             }
-        if (ktModifierList != null) {
+        // Use visibility modifiers from the KtElement, unless the element is not a class but the
+        // source element is. This happens with implicit constructors or data classes, where methods
+        // are generated from the class definition.
+        if (ktModifierList != null && !(sourcePsi is KtClass && element !is UClass)) {
             if (ktModifierList.hasModifier(KtTokens.INTERNAL_KEYWORD)) {
                 // Reset visibilityFlags to INTERNAL if the internal modifier is explicitly
                 // present on the element
@@ -304,11 +313,19 @@ internal object PsiModifierItem {
         if (modifierList.hasModifierProperty(PsiModifier.DEFAULT)) {
             flags = flags or DEFAULT
         }
+        if (modifierList.hasModifierProperty(PsiModifier.SEALED)) {
+            flags = flags or SEALED
+        }
+        if (modifierList.hasModifierProperty(PsiModifier.NON_SEALED)) {
+            flags = flags or NON_SEALED
+        }
         return flags
     }
 
     /** Computes Kotlin-specific flags. */
-    private fun kotlinFlags(hasModifier: (KtModifierKeywordToken) -> Boolean): Int {
+    private fun KtModifierList.kotlinFlags(
+        sourcePsi: PsiElement?,
+    ): Int {
         var flags = 0
         if (hasModifier(KtTokens.VARARG_KEYWORD)) {
             flags = flags or VARARG
@@ -340,7 +357,10 @@ internal object PsiModifierItem {
         if (hasModifier(KtTokens.FUN_KEYWORD)) {
             flags = flags or FUN
         }
-        if (hasModifier(KtTokens.DATA_KEYWORD)) {
+        // A data object is just a regular object with special toString/equals/hashCode
+        // implementations, unlike data classes which have many more generated members. This makes
+        // the data modifier not important for API tracking of object declarations.
+        if (hasModifier(KtTokens.DATA_KEYWORD) && sourcePsi !is KtObjectDeclaration) {
             flags = flags or DATA
         }
         if (hasModifier(KtTokens.EXPECT_KEYWORD)) {
@@ -454,12 +474,9 @@ internal object PsiModifierItem {
 
     private fun createFromPsiElement(
         codebase: PsiBasedCodebase,
+        flags: Int,
         element: PsiModifierListOwner
     ): MutableModifierList {
-        val flags =
-            element.modifierList?.let { modifierList -> computeFlag(element, modifierList) }
-                ?: PACKAGE_PRIVATE
-
         val psiAnnotations = element.annotations
         return if (psiAnnotations.isEmpty()) {
             createMutableModifiers(flags)
@@ -480,24 +497,18 @@ internal object PsiModifierItem {
 
     private fun createFromUAnnotated(
         codebase: PsiBasedCodebase,
-        element: PsiModifierListOwner,
+        flags: Int,
         annotated: UAnnotated
     ): MutableModifierList {
-        val modifierList =
-            element.modifierList ?: return createMutableModifiers(VisibilityLevel.PACKAGE_PRIVATE)
         val uAnnotations = annotated.uAnnotations.toMutableList()
         val psiAnnotations =
-            modifierList.annotations.takeIf { it.isNotEmpty() }
-                ?: (annotated.javaPsi as? PsiModifierListOwner)?.annotations
-                ?: PsiAnnotation.EMPTY_ARRAY
-
-        val flags = computeFlag(element, modifierList)
+            (annotated.javaPsi as? PsiModifierListOwner)?.annotations ?: PsiAnnotation.EMPTY_ARRAY
 
         // The below code remedies a problem where companion objects as fields don't have
         // annotations in signature files (b/401235591). This code takes the annotations
         // from the companion class and applies them to the field.
-        if (element is UField) {
-            val companionObjectClass = (element.sourcePsi.toUElement())
+        if (annotated is UField) {
+            val companionObjectClass = (annotated.sourcePsi.toUElement())
 
             // The following checks if the field is indeed a companion object. Companion objects
             // are the only case where there is a field that has sourcePsi being a UClass, and
@@ -525,7 +536,7 @@ internal object PsiModifierItem {
 
         // Only use the psi annotations when there are no uAnnotations present (either ones added or
         // originally present in UAST).
-        return if (uAnnotations.isEmpty() && annotated.uAnnotations.isEmpty()) {
+        return if (uAnnotations.isEmpty()) {
             if (psiAnnotations.isNotEmpty()) {
                 val annotations =
                     psiAnnotations.mapNotNull { PsiAnnotationItem.create(codebase, it) }
@@ -534,7 +545,7 @@ internal object PsiModifierItem {
                 createMutableModifiers(flags)
             }
         } else {
-            val isPrimitiveVariable = element is UVariable && element.type is PsiPrimitiveType
+            val isPrimitiveVariable = annotated is UVariable && annotated.type is PsiPrimitiveType
 
             val annotations =
                 uAnnotations
@@ -564,7 +575,7 @@ internal object PsiModifierItem {
             // if there are no retention annotations defined for this annotation class, we should
             // add one so that it can be explicitly written in signature files
             if (
-                (element as? UClass)?.isAnnotationType == true &&
+                (annotated as? UClass)?.isAnnotationType == true &&
                     annotations.none { it.isRetention() }
             ) {
                 psiAnnotations
@@ -576,6 +587,8 @@ internal object PsiModifierItem {
             createMutableModifiers(flags, annotations)
         }
     }
+
+    private const val JAVA_LANG_TYPE_USE_TARGET = "java.lang.annotation.ElementType.TYPE_USE"
 
     private val NOT_NULL = NotNull::class.qualifiedName
     private val NULLABLE = Nullable::class.qualifiedName

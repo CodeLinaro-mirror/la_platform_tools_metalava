@@ -17,8 +17,7 @@
 package com.android.tools.metalava
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.source
-import com.android.tools.metalava.cli.common.ARG_ERROR
-import com.android.tools.metalava.cli.common.ARG_HIDE
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.cli.lint.ARG_API_LINT
 import com.android.tools.metalava.model.text.FileFormat
 import com.android.tools.metalava.testing.KnownSourceFiles
@@ -32,16 +31,12 @@ class BaselineTest : DriverTest() {
         check(
             format = FileFormat.V2,
             extraArguments =
-                arrayOf(
-                    ARG_HIDE,
-                    "HiddenSuperclass",
-                    ARG_HIDE,
-                    "UnavailableSymbol",
-                    ARG_HIDE,
-                    "HiddenTypeParameter",
-                    ARG_ERROR,
-                    "ReferencesHidden"
-                ),
+                hiddenIssues(
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
+                ) +
+                    errorIssues(
+                        ApiAnalysisIssues.REFERENCES_HIDDEN,
+                    ),
             baselineTestInfo =
                 BaselineTestInfo(
                     inputContents =
@@ -155,7 +150,7 @@ class BaselineTest : DriverTest() {
                 val git = File(file, ".git").toPath()
                 java.nio.file.Files.createSymbolicLink(git, dir.toPath())
             },
-            api =
+            expectedApiSignature =
                 """
                 package test.pkg {
                   public class Foo {
@@ -177,7 +172,7 @@ class BaselineTest : DriverTest() {
         // When using show annotations we should only reference errors that are present in the delta
         check(
             format = FileFormat.V2,
-            includeSystemApiAnnotations = SystemApiType.TEST,
+            apiSurface = KnownApiSurface.TEST,
             extraArguments = arrayOf(ARG_API_LINT),
             baselineTestInfo =
                 BaselineTestInfo(
@@ -215,31 +210,28 @@ class BaselineTest : DriverTest() {
                         public void registerOk1Callback(@Nullable Runnable r) { }
                         public void unregisterOk1Callback(@Nullable Runnable r) { }
 
-                        /** @hide */
                         @TestApi
                         public void registerOk2Callback(@Nullable Runnable r) { }
-                        /** @hide */
+
                         @TestApi
                         public void unregisterOk2Callback(@Nullable Runnable r) { }
 
                         // In the Test API, both methods are present
                         public void registerOk3Callback(@Nullable Runnable r) { }
-                        /** @hide */
+
                         @TestApi
                         public void unregisterOk3Callback(@Nullable Runnable r) { }
 
                         public void registerUnpaired1Callback(@Nullable Runnable r) { }
 
-                        /** @hide */
                         @TestApi
                         public void registerUnpaired2Callback(@Nullable Runnable r) { }
                     }
                     """
                     ),
-                    testApiSource,
                     KnownSourceFiles.androidxNullableJavaSource,
                 ),
-            api =
+            expectedApiSignature =
                 """
                 package android.pkg {
                   public class RegistrationMethods {
@@ -250,6 +242,32 @@ class BaselineTest : DriverTest() {
                   }
                 }
                 """
+        )
+    }
+
+    @Test
+    fun `Check baseline from signature file`() {
+        check(
+            format = FileFormat.V2,
+            signatureSource =
+                """
+                // Signature format: 2.0
+                package test.pkg {
+                  public class Foo {
+                    field public int field = 1;
+                  }
+                }
+                """,
+            baselineTestInfo =
+                BaselineTestInfo(
+                    inputContents = "",
+                    expectedOutputContents =
+                        """
+                            // Baseline format: 1.0
+                            SignatureFileError: load-api.txt:
+                                Field field in class test.pkg.Foo has a value of `1` but is not `static` and `final`; ignoring value
+                        """,
+                ),
         )
     }
 }

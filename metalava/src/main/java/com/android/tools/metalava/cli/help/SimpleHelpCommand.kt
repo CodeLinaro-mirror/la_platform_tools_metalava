@@ -16,23 +16,45 @@
 
 package com.android.tools.metalava.cli.help
 
+import com.android.tools.metalava.cli.common.MetalavaHelpFormatter
 import com.android.tools.metalava.cli.common.stdout
-import com.github.ajalt.clikt.core.CliktCommand
+import com.android.tools.metalava.cli.common.terminal
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.context
 
-class SimpleHelpCommand(name: String, help: String) :
-    CliktCommand(
-        name = name,
-        help = help,
-    ) {
+/**
+ * A help sub-command whose CommonMark help text is computed lazily from its [Context] when
+ * rendered.
+ *
+ * @param name the sub-command name.
+ * @param helpProvider returns the CommonMark help text for the given [Context].
+ */
+class SimpleHelpCommand(
+    name: String,
+    private val helpProvider: (Context) -> String,
+) : CoreCliktCommand(name = name) {
+
+    /** Creates a [SimpleHelpCommand] with static CommonMark [help] text. */
+    constructor(name: String, help: String) : this(name = name, helpProvider = { help })
+
+    override fun help(context: Context): String = helpProvider(context)
+
     init {
         context {
+            helpFormatter = { context ->
+                MetalavaHelpFormatter(
+                    terminalSupplier = this@SimpleHelpCommand::terminal,
+                    localization = context.localization,
+                )
+            }
+
             // Help options make no sense on a help command.
             helpOptionNames = emptySet()
         }
     }
 
     override fun run() {
-        stdout.println(getFormattedHelp())
+        stdout.println(getFormattedHelp().orEmpty())
     }
 }

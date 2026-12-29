@@ -20,7 +20,6 @@ import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.model.Assertions
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.value.assertValuesAreStrictlyEqual
@@ -40,6 +39,7 @@ import com.android.tools.metalava.testing.TestFileCache
 import com.android.tools.metalava.testing.cacheIn
 import com.android.tools.metalava.testing.jarFromSources
 import com.android.tools.metalava.testing.java
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import com.android.tools.metalava.testing.kotlin
 import com.android.tools.metalava.testing.signature
 import kotlin.test.assertEquals
@@ -320,8 +320,18 @@ abstract class BaseCommonParameterizedValueTest(
             // Cache the sources so that they can be reused.
             val sources = testClass.testFileSet.map { it.cacheIn(testFileCache) }
 
+            val testFixture =
+                TestFixture(
+                    // Disable the supported InputFormat check as this test is already parameterized
+                    // and filtered by InputFormat.
+                    checkSupportedInputFormats = false,
+                )
+
             // Run the test on the sources.
-            runSourceCodebaseTest(inputSet(sources.toList())) {
+            runSourceCodebaseTest(
+                inputSet(sources.toList()),
+                testFixture = testFixture,
+            ) {
                 runTestCase(testCase, legacyValueUseSite, test)
             }
         }
@@ -349,6 +359,10 @@ abstract class BaseCommonParameterizedValueTest(
                 testFixture =
                     TestFixture(
                         additionalClassPath = listOf(cachedJarFile.toFile()),
+
+                        // Disable the supported InputFormat check as this test is already
+                        // parameterized and filtered by InputFormat.
+                        checkSupportedInputFormats = false,
                     ),
             ) {
                 runTestCase(testCase, legacyValueUseSite, test)

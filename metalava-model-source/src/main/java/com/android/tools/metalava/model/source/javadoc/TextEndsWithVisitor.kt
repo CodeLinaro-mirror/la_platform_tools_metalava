@@ -16,6 +16,18 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import com.android.tools.metalava.model.source.doc.TagTypes
+import com.android.tools.metalava.model.source.markdown.CodeReferenceNode
+import com.android.tools.metalava.model.source.markdown.JavadocInlineTagNode
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
+import com.android.tools.metalava.model.source.markdown.ReferenceLinkForm
+import org.commonmark.node.Code
+import org.commonmark.node.Emphasis
+import org.commonmark.node.Link
+import org.commonmark.node.Node
+import org.commonmark.node.StrongEmphasis
+import org.commonmark.node.Text
+
 internal class TextEndsWithVisitor(private val predicate: (String) -> Boolean) :
     JavadocContentPredicate {
     override fun visit(list: JavadocContentList) = list.contents.last().accept(this)
@@ -23,4 +35,35 @@ internal class TextEndsWithVisitor(private val predicate: (String) -> Boolean) :
     override fun visit(inlineTag: JavadocInlineTag) = false
 
     override fun visit(text: JavadocText) = predicate(text.contents)
+
+    override fun visit(markdown: MarkdownContent): Boolean {
+        // Multi-block or non-paragraph Markdown ends with a block-level closing tag (e.g. `</p>`,
+        // `</ul>`, `</code></pre>`, `</table>`) and must never have trailing punctuation appended.
+        val paragraph = markdown.soleParagraph ?: return false
+        return matchesLastInline(paragraph.lastChild)
+    }
+
+    /** Return `true` if the trailing text of [inline] satisfies [predicate]. */
+    private fun matchesLastInline(inline: Node?): Boolean =
+        when (inline) {
+            null -> false
+            is Text -> predicate(inline.literal ?: "")
+            is Emphasis,
+            is StrongEmphasis,
+            is Link -> matchesLastInline(inline.lastChild)
+            is Code -> predicate("")
+            is CodeReferenceNode ->
+                if (inline.form == ReferenceLinkForm.FULL) {
+                    matchesLastInline(inline.lastChild)
+                } else {
+                    predicate("")
+                }
+            is JavadocInlineTagNode ->
+                if (inline.inlineTag.tagType == TagTypes.INHERIT_DOC) {
+                    predicate("{@inheritDoc}")
+                } else {
+                    visit(inline.inlineTag)
+                }
+            else -> false
+        }
 }

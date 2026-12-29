@@ -19,6 +19,8 @@ package com.android.tools.metalava.model.testsuite.classitem
 import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.SkeletonClassItem
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -175,7 +177,7 @@ class CommonFrozenClassItemTest : BaseModelTest() {
             ),
         ) {
             val superClass = codebase.assertClass("test.pkg.SuperClass")
-            val superClassMethod = superClass.methods().single()
+            val superClassMethod = superClass.methods.single()
             val publicClass = codebase.assertClass("test.pkg.PublicClass")
 
             // Freeze the class.
@@ -191,6 +193,7 @@ class CommonFrozenClassItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test writable origin`() {
         runCodebaseTest(

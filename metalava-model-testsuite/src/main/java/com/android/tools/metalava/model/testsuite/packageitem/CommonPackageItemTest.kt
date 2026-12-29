@@ -19,7 +19,10 @@ package com.android.tools.metalava.model.testsuite.packageitem
 import com.android.tools.lint.checks.infrastructure.TestFiles.source
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.provider.Capability
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.source.PackageFilter
 import com.android.tools.metalava.model.testing.RequiresCapabilities
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.TestFileCache
@@ -35,6 +38,7 @@ import kotlin.test.assertNull
 import org.junit.ClassRule
 import org.junit.Test
 
+@SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
 class CommonPackageItemTest : BaseModelTest() {
     companion object {
         /** Create a [TestFileCache] whose lifespan encompasses all the tests in this class. */
@@ -62,9 +66,145 @@ class CommonPackageItemTest : BaseModelTest() {
                     ),
                 )
                 .cacheIn(testFileCacheRule)
+
+        /** Jar containing annotations used in `package-info` tests. */
+        private val packageInfoAnnotationsJar =
+            jarFromSources(
+                    "package-info-annotations.jar",
+                    java(
+                        """
+                            package test.anno;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+                            @Retention(RetentionPolicy.CLASS)
+                            public @interface ClassRetentionAnno {
+                                enum Scope { ONE, TWO }
+                                Scope[] value();
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.anno;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+                            @Retention(RetentionPolicy.RUNTIME)
+                            public @interface SourceAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.anno;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+                            @Retention(RetentionPolicy.RUNTIME)
+                            public @interface ClassAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.anno;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+                            @Retention(RetentionPolicy.RUNTIME)
+                            public @interface FirstAnno {
+                            }
+                        """
+                    ),
+                    java(
+                        """
+                            package test.anno;
+                            import java.lang.annotation.Retention;
+                            import java.lang.annotation.RetentionPolicy;
+                            @Retention(RetentionPolicy.RUNTIME)
+                            public @interface SecondAnno {
+                            }
+                        """
+                    ),
+                )
+                .cacheIn(testFileCacheRule)
+
+        /** Jar with `test.pkg/package-info.class` annotated with `@ClassRetentionAnno`. */
+        private val testPkgClassRetentionJar =
+            jarFromSources(
+                    "test-pkg-class-retention.jar",
+                    java(
+                        """
+                            @ClassRetentionAnno(Scope.ONE)
+                            package test.pkg;
+                            import test.anno.ClassRetentionAnno;
+                            import test.anno.ClassRetentionAnno.Scope;
+                        """
+                    ),
+                    java(
+                        """
+                            package test.pkg;
+                            public class Foo {}
+                        """
+                    ),
+                    classPath = listOf(packageInfoAnnotationsJar),
+                )
+                .cacheIn(testFileCacheRule)
+
+        /** Jar with `test.pkg/package-info.class` annotated with `@ClassAnno`. */
+        private val testPkgClassAnnoJar =
+            jarFromSources(
+                    "test-pkg-class-anno.jar",
+                    java(
+                        """
+                            @test.anno.ClassAnno
+                            package test.pkg;
+                        """
+                    ),
+                    classPath = listOf(packageInfoAnnotationsJar),
+                )
+                .cacheIn(testFileCacheRule)
+
+        /** First jar with `other.pkg/package-info.class` annotated with `@FirstAnno`. */
+        private val otherPkgFirstJar =
+            jarFromSources(
+                    "other-pkg-first.jar",
+                    java(
+                        """
+                            @test.anno.FirstAnno
+                            package other.pkg;
+                        """
+                    ),
+                    java(
+                        """
+                            package other.pkg;
+                            public class Other {}
+                        """
+                    ),
+                    classPath = listOf(packageInfoAnnotationsJar),
+                )
+                .cacheIn(testFileCacheRule)
+
+        /** Second jar with `other.pkg/package-info.class` annotated with `@SecondAnno`. */
+        private val otherPkgSecondJar =
+            jarFromSources(
+                    "other-pkg-second.jar",
+                    java(
+                        """
+                            @test.anno.SecondAnno
+                            package other.pkg;
+                        """
+                    ),
+                    java(
+                        """
+                            package other.pkg;
+                            public class Other {}
+                        """
+                    ),
+                    classPath = listOf(packageInfoAnnotationsJar),
+                )
+                .cacheIn(testFileCacheRule)
     }
 
     @RequiresCapabilities(Capability.HIDDEN_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test @hide in package html`() {
         runSourceCodebaseTest(
@@ -90,11 +230,12 @@ class CommonPackageItemTest : BaseModelTest() {
             ),
         ) {
             val packageItem = codebase.assertPackage("test.pkg")
-            assertEquals(true, packageItem.originallyHidden)
+            packageItem.assertItemApiVariants("ApiVariantSet[]")
         }
     }
 
     @RequiresCapabilities(Capability.HIDDEN_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test @hide in package info processed first`() {
         runSourceCodebaseTest(
@@ -117,11 +258,12 @@ class CommonPackageItemTest : BaseModelTest() {
             ),
         ) {
             val packageItem = codebase.assertPackage("test.pkg")
-            assertEquals(true, packageItem.originallyHidden)
+            packageItem.assertItemApiVariants("ApiVariantSet[]")
         }
     }
 
     @RequiresCapabilities(Capability.HIDDEN_ITEMS)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test @hide in package info processed last`() {
         runSourceCodebaseTest(
@@ -144,11 +286,11 @@ class CommonPackageItemTest : BaseModelTest() {
             ),
         ) {
             val packageItem = codebase.assertPackage("test.pkg")
-            assertEquals(true, packageItem.originallyHidden)
+            packageItem.assertItemApiVariants("ApiVariantSet[]")
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test nullability annotation in package info`() {
         runSourceCodebaseTest(
@@ -172,14 +314,14 @@ class CommonPackageItemTest : BaseModelTest() {
             val packageItem = codebase.assertPackage("test.pkg")
             assertEquals(
                 "@androidx.annotation.NonNull",
-                packageItem.modifiers.annotations().single().toString()
+                packageItem.modifiers.annotations.single().toString()
             )
         }
     }
 
     private fun dumpPackageContainment(start: Item): String {
         return buildString {
-            val packageContainment = generateSequence(start) { it.containingPackage() }
+            val packageContainment = generateSequence(start) { it.containingPackage }
             for (item in packageContainment) {
                 if (isNotEmpty()) append("-> ")
                 append(item.describe())
@@ -226,9 +368,9 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.SIGNATURE)
+    @SupportedInputFormats(InputFormat.SIGNATURE)
     @Test
-    fun `Test package location (signature)`() {
+    fun `Test package location - signature`() {
         runCodebaseTest(
             signature(
                 """
@@ -250,9 +392,9 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `Test package location (package-info)`() {
+    fun `Test package location - package-info`() {
         runCodebaseTest(
             inputSet(
                 java(
@@ -285,7 +427,7 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test package documentation (package-info) without header comment`() {
         runCodebaseTest(
@@ -311,7 +453,7 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test package documentation (package-info) with header comment`() {
         runCodebaseTest(
@@ -339,9 +481,9 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `Test package location (package-html)`() {
+    fun `Test package location - package-html`() {
         runCodebaseTest(
             inputSet(
                 java(
@@ -377,9 +519,9 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `Test package documentation (package-html)`() {
+    fun `Test package documentation - package-html`() {
         runCodebaseTest(
             inputSet(
                 java(
@@ -408,9 +550,9 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `Test invalid package (package-html)`() {
+    fun `Test invalid package - package-html`() {
         runCodebaseTest(
             inputSet(
                 java(
@@ -441,9 +583,9 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `Test package documentation (overview-html)`() {
+    fun `Test package documentation - overview-html`() {
         runCodebaseTest(
             inputSet(
                 java(
@@ -482,7 +624,7 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test mismatching between package and directory`() {
         runCodebaseTest(
@@ -511,7 +653,7 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test documentation on empty packages`() {
         runCodebaseTest(
@@ -575,6 +717,7 @@ class CommonPackageItemTest : BaseModelTest() {
     }
 
     @RequiresCapabilities(Capability.PACKAGE_HTML_FILES)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test conflicting comments in package-info java and package html`() {
         runCodebaseTest(
@@ -614,7 +757,7 @@ class CommonPackageItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test overlapping source path dirs`() {
         // Tests what happens when the source path contains overlapping source roots.
@@ -654,6 +797,417 @@ class CommonPackageItemTest : BaseModelTest() {
             val packageItem = codebase.assertPackage("other")
 
             packageItem.assertPrintedDocumentation(expectedOutput = "/** Some text */")
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test INVALID_SOURCES is reported for package html outside source roots`() {
+        runSourceCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        public class Test {}
+                    """
+                ),
+                html(
+                    "outside/package.html",
+                    """
+                        <HTML>
+                        <BODY>
+                        Summary.
+                        </BODY>
+                        </HTML>
+                    """
+                ),
+            ),
+        ) {
+            assertAndRemoveReportedIssues(
+                expectedIssues =
+                    """
+                        MAIN_SRC/outside/package.html: error: Could not find source root for MAIN_SRC/outside/package.html [InvalidSources]
+                    """,
+            )
+        }
+    }
+
+    @RequiresCapabilities(Capability.PACKAGE_HTML_FILES)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test package html in excluded package`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+                        import test.referenced.Referenced;
+                        public class Foo extends Referenced {}
+                    """
+                ),
+                java(
+                    """
+                        package test.referenced;
+                        public class Referenced {}
+                    """
+                ),
+                html(
+                    "src/test/referenced/package.html",
+                    """
+                        <HTML>
+                        <BODY>
+                        Referenced package doc.
+                        </BODY>
+                        </HTML>
+                    """
+                ),
+                java(
+                    """
+                        /** Excluded package info. */
+                        package test.unreferenced;
+                    """
+                ),
+                html(
+                    "src/test/unreferenced/package.html",
+                    """
+                        <HTML>
+                        <BODY>
+                        Unreferenced package doc.
+                        </BODY>
+                        </HTML>
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    apiPackages = PackageFilter.parse("test.pkg"),
+                ),
+        ) {
+            // Unreferenced excluded package with package.html (and conflicting package-info.java)
+            // should not be created and should not report BothPackageInfoAndHtml.
+            assertNull(codebase.findPackage("test.unreferenced"))
+
+            // Referenced excluded package created on demand should not receive its package.html
+            // documentation.
+            val referencedClass = codebase.assertResolvedClass("test.referenced.Referenced")
+            val referencedPackage = referencedClass.containingPackage
+            referencedPackage.assertPrintedDocumentation(expectedOutput = "")
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test package-info java and class with same annotation`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        /** Package doc. */
+                        @ClassRetentionAnno(Scope.ONE)
+                        package test.pkg;
+                        import test.anno.ClassRetentionAnno;
+                        import test.anno.ClassRetentionAnno.Scope;
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            packageInfoAnnotationsJar.toFile(),
+                            testPkgClassRetentionJar.toFile(),
+                        ),
+                ),
+        ) {
+            val packageItem = codebase.assertPackage("test.pkg")
+
+            assertEquals(
+                "ModifierList(flags = [public], annotations = [@test.anno.ClassRetentionAnno({test.anno.ClassRetentionAnno.Scope.ONE})])",
+                packageItem.modifiers.toString(),
+            )
+            packageItem.assertPrintedDocumentation(expectedOutput = "/** Package doc. */")
+            assertNotNull(packageItem.sourceFile)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test package-info java shadows package-info class with different annotation`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        @test.anno.SourceAnno
+                        package test.pkg;
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            packageInfoAnnotationsJar.toFile(),
+                            testPkgClassAnnoJar.toFile(),
+                        ),
+                ),
+        ) {
+            val packageItem = codebase.assertPackage("test.pkg")
+
+            assertEquals(
+                "ModifierList(flags = [public], annotations = [@test.anno.SourceAnno])",
+                packageItem.modifiers.toString(),
+            )
+            assertNotNull(packageItem.sourceFile)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test unannotated package-info java shadows annotated package-info class`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        /** Package doc. */
+                        package test.pkg;
+                    """
+                ),
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            packageInfoAnnotationsJar.toFile(),
+                            testPkgClassAnnoJar.toFile(),
+                        ),
+                ),
+        ) {
+            val packageItem = codebase.assertPackage("test.pkg")
+
+            assertEquals(
+                "ModifierList(flags = [public], annotations = [])",
+                packageItem.modifiers.toString(),
+            )
+            packageItem.assertPrintedDocumentation(expectedOutput = "/** Package doc. */")
+            assertNotNull(packageItem.sourceFile)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test package-info java on source path shadows package-info class`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo extends other.pkg.Other {}
+                    """
+                ),
+                sourcePathFiles =
+                    listOf(
+                        java(
+                            """
+                                @test.anno.SourceAnno
+                                package other.pkg;
+                            """
+                        ),
+                        java(
+                            """
+                                package other.pkg;
+
+                                public class Other {}
+                            """
+                        ),
+                    ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            packageInfoAnnotationsJar.toFile(),
+                            otherPkgFirstJar.toFile(),
+                        ),
+                ),
+        ) {
+            val packageItem = codebase.assertResolvedPackage("other.pkg")
+
+            assertEquals(
+                "ModifierList(flags = [public], annotations = [@test.anno.SourceAnno])",
+                packageItem.modifiers.toString(),
+            )
+            assertNotNull(packageItem.sourceFile)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test package-info class used when no package-info java`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            packageInfoAnnotationsJar.toFile(),
+                            testPkgClassAnnoJar.toFile(),
+                        ),
+                ),
+        ) {
+            val packageItem = codebase.assertPackage("test.pkg")
+
+            assertEquals(
+                "ModifierList(flags = [public], annotations = [@test.anno.ClassAnno])",
+                packageItem.modifiers.toString(),
+            )
+            assertNull(packageItem.sourceFile)
+        }
+    }
+
+    @RequiresCapabilities(Capability.PACKAGE_HTML_FILES)
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test package-info class with package html`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package test.pkg;
+
+                        public class Foo {}
+                    """
+                ),
+                html(
+                    "src/test/pkg/package.html",
+                    """
+                        <HTML>
+                        <BODY>
+                        Package HTML doc.
+                        </BODY>
+                        </HTML>
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            packageInfoAnnotationsJar.toFile(),
+                            testPkgClassAnnoJar.toFile(),
+                        ),
+                ),
+        ) {
+            val packageItem = codebase.assertPackage("test.pkg")
+
+            assertEquals(
+                "ModifierList(flags = [public], annotations = [@test.anno.ClassAnno])",
+                packageItem.modifiers.toString(),
+            )
+            packageItem.assertPrintedDocumentation(expectedOutput = "/** Package HTML doc. */")
+            assertNull(packageItem.sourceFile)
+        }
+    }
+
+    @Test
+    fun `Test resolving package from multiple jars`() {
+        runCodebaseTest(
+            java(
+                """
+                    package test.pkg;
+
+                    public class Foo {}
+                """
+            ),
+            signature(
+                """
+                    // Signature format: 2.0
+                    package test.pkg {
+                      public class Foo {
+                        ctor public Foo();
+                      }
+                    }
+                """
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            packageInfoAnnotationsJar.toFile(),
+                            otherPkgFirstJar.toFile(),
+                            otherPkgSecondJar.toFile(),
+                        ),
+                ),
+        ) {
+            val packageItem = codebase.assertResolvedPackage("other.pkg")
+
+            assertEquals(
+                "ModifierList(flags = [public], annotations = [@test.anno.FirstAnno])",
+                packageItem.modifiers.toString(),
+            )
+            assertNull(packageItem.sourceFile)
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test package-info class in multiple jars for source package`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package other.pkg;
+
+                        public class SourceClass {}
+                    """
+                ),
+            ),
+            testFixture =
+                TestFixture(
+                    additionalClassPath =
+                        listOf(
+                            packageInfoAnnotationsJar.toFile(),
+                            otherPkgFirstJar.toFile(),
+                            otherPkgSecondJar.toFile(),
+                        ),
+                ),
+        ) {
+            val packageItem = codebase.assertPackage("other.pkg")
+
+            assertEquals(
+                "ModifierList(flags = [public], annotations = [@test.anno.FirstAnno])",
+                packageItem.modifiers.toString(),
+            )
+            assertNull(packageItem.sourceFile)
         }
     }
 }

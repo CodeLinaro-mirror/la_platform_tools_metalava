@@ -17,16 +17,20 @@
 package com.android.tools.metalava.model.testsuite
 
 import com.android.tools.lint.checks.infrastructure.TestFiles.base64gzip
-import com.android.tools.metalava.model.ANDROIDX_COMPOSABLE
 import com.android.tools.metalava.model.PrimitiveTypeItem
 import com.android.tools.metalava.model.TargetLanguage
 import com.android.tools.metalava.model.TargetLanguageSet
 import com.android.tools.metalava.model.VisibilityLevel
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.testing.generateBase64gzipFromKotlin
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+
+/** Fully-qualified name of Compose's `@Composable` annotation. */
+private const val ANDROIDX_COMPOSABLE = "androidx.compose.runtime.Composable"
 
 /**
  * Tests the target languages of items.
@@ -97,6 +101,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
     @Test
     fun `Test properties can only be used from Kotlin`() {
         runCodebaseTest(
@@ -124,6 +129,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.KOTLIN)
     @Test
     fun `Test type aliases can only be used from Kotlin`() {
         runCodebaseTest(
@@ -147,6 +153,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test value class constructor and boxing methods`() {
         runCodebaseTest(
@@ -202,30 +209,30 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val intValue = codebase.assertClass("test.pkg.IntValue")
 
             val ctorImpl = intValue.assertMethod("constructor-impl", listOf("int"))
-            ctorImpl.returnType().assertPrimitiveTypeItem {
+            ctorImpl.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             assertThat(ctorImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(ctorImpl.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(ctorImpl.modifiers.isStatic()).isTrue()
+            assertThat(ctorImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(ctorImpl.modifiers.isStatic).isTrue()
 
             val boxImpl = intValue.assertMethod("box-impl", listOf("int"))
-            boxImpl.returnType().assertClassTypeItem {
+            boxImpl.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
             }
             assertThat(boxImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(boxImpl.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(boxImpl.modifiers.isStatic()).isTrue()
+            assertThat(boxImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(boxImpl.modifiers.isStatic).isTrue()
 
             val unboxImpl = intValue.assertMethod("unbox-impl", emptyList())
-            unboxImpl.returnType().assertPrimitiveTypeItem {
+            unboxImpl.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             assertThat(unboxImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(unboxImpl.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.PUBLIC)
-            assertThat(unboxImpl.modifiers.isStatic()).isFalse()
+            assertThat(unboxImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(unboxImpl.modifiers.isStatic).isFalse()
 
-            assertThat(intValue.methods().map { it.name() })
+            assertThat(intValue.methods.map { it.name })
                 .containsExactly(
                     "constructor-impl",
                     "box-impl",
@@ -242,6 +249,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test function using value class parameter`() {
         runCodebaseTest(
@@ -312,7 +320,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethod = fooClass.assertMethod("usesIntValue-Vxmw0xk", listOf("int"))
             assertThat(mangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethod.returnType().assertPrimitiveTypeItem {
+            mangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -320,10 +328,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("usesIntValue", listOf("test.pkg.IntValue"))
             assertThat(nonMangledMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
 
-            assertThat(fooClass.methods()).hasSize(2)
+            assertThat(fooClass.methods).hasSize(2)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test function in value class`() {
         runCodebaseTest(
@@ -383,14 +392,14 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethod = intValue.assertMethod("foo-impl", listOf("int"))
             assertThat(mangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethod.returnType().assertPrimitiveTypeItem {
+            mangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethod = intValue.assertMethod("foo", emptyList())
             assertThat(nonMangledMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
 
-            assertThat(intValue.methods().map { it.name() })
+            assertThat(intValue.methods.map { it.name })
                 .containsExactly(
                     "foo-impl",
                     "foo",
@@ -405,6 +414,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test functions using different value classes with the same inlined value`() {
         runCodebaseTest(
@@ -504,32 +514,33 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethodA = foo.assertMethod("foo-GHfTWwk", listOf("int"))
             assertThat(mangledMethodA.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethodA.returnType().assertPrimitiveTypeItem {
+            mangledMethodA.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val mangledMethodB = foo.assertMethod("foo-wveqTnY", listOf("int"))
             assertThat(mangledMethodB.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethodB.returnType().assertPrimitiveTypeItem {
+            mangledMethodB.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethodA = foo.assertMethod("foo", listOf("test.pkg.IntValueA"))
             assertThat(nonMangledMethodA.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethodA.returnType().assertPrimitiveTypeItem {
+            nonMangledMethodA.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethodB = foo.assertMethod("foo", listOf("test.pkg.IntValueB"))
             assertThat(nonMangledMethodB.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethodB.returnType().assertPrimitiveTypeItem {
+            nonMangledMethodB.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
-            assertThat(foo.methods()).hasSize(4)
+            assertThat(foo.methods).hasSize(4)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test only one copy of function with type variable`() {
         runCodebaseTest(
@@ -571,10 +582,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             fooClass.assertMethod("foo", listOf("T"))
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test function of nested class using value class type`() {
         runCodebaseTest(
@@ -659,21 +671,22 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethod = barClass.assertMethod("foobar-RVb1_dM", emptyList())
             assertThat(mangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethod.returnType().assertPrimitiveTypeItem {
+            mangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
 
             val nonMangledMethod = barClass.assertMethod("foobar", emptyList())
             assertThat(nonMangledMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethod.returnType().assertClassTypeItem {
+            nonMangledMethod.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
                 assertThat(modifiers.isNonNull).isTrue()
             }
 
-            assertThat(barClass.methods()).hasSize(2)
+            assertThat(barClass.methods).hasSize(2)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test function returning value class type where bytecode method is not mangled`() {
         // In the case of a top-level extension function, the compiler-generated name for the
@@ -742,15 +755,16 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val bytecodeMethod =
                 facadeClass.assertMethod("toIntValue", listOf("int"), TargetLanguage.BYTECODE)
             assertThat(bytecodeMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(bytecodeMethod.returnType().toTypeString()).isEqualTo("int")
+            assertThat(bytecodeMethod.returnType.toTypeString()).isEqualTo("int")
 
             val kotlinMethod =
                 facadeClass.assertMethod("toIntValue", listOf("int"), TargetLanguage.KOTLIN)
             assertThat(kotlinMethod.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(kotlinMethod.returnType().toTypeString()).isEqualTo("test.pkg.IntValue")
+            assertThat(kotlinMethod.returnType.toTypeString()).isEqualTo("test.pkg.IntValue")
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test functions returning value class types and visibility`() {
         runCodebaseTest(
@@ -830,9 +844,9 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicMangledMethod =
                 fooClass.assertMethod("publicValueClassFunction-RVb1_dM", emptyList())
             assertThat(publicMangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(publicMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(publicMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
-            publicMangledMethod.returnType().assertPrimitiveTypeItem {
+            publicMangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
 
@@ -840,9 +854,9 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("protectedValueClassFunction-RVb1_dM", emptyList())
             assertThat(protectedMangledMethod.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(protectedMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(protectedMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
-            protectedMangledMethod.returnType().assertPrimitiveTypeItem {
+            protectedMangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
 
@@ -850,9 +864,9 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("internalValueClassFunction-RVb1_dM", emptyList())
             assertThat(internalMangledMethod.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(internalMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(internalMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
-            internalMangledMethod.returnType().assertPrimitiveTypeItem {
+            internalMangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
 
@@ -862,9 +876,9 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("publicValueClassFunction", emptyList())
             assertThat(publicNonMangledMethod.targetLanguages)
                 .containsExactly(TargetLanguage.KOTLIN)
-            assertThat(publicNonMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(publicNonMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
-            publicNonMangledMethod.returnType().assertClassTypeItem {
+            publicNonMangledMethod.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
                 assertThat(modifiers.isNonNull).isTrue()
             }
@@ -873,29 +887,20 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("protectedValueClassFunction", emptyList())
             assertThat(protectedNonMangledMethod.targetLanguages)
                 .containsExactly(TargetLanguage.KOTLIN)
-            assertThat(protectedNonMangledMethod.modifiers.getVisibilityLevel())
+            assertThat(protectedNonMangledMethod.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
-            protectedNonMangledMethod.returnType().assertClassTypeItem {
+            protectedNonMangledMethod.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
                 assertThat(modifiers.isNonNull).isTrue()
             }
 
-            val internalNonMangledMethod =
-                fooClass.assertMethod("internalValueClassFunction", emptyList())
-            assertThat(internalNonMangledMethod.targetLanguages)
-                .containsExactly(TargetLanguage.KOTLIN)
-            assertThat(internalNonMangledMethod.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.INTERNAL)
-            internalNonMangledMethod.returnType().assertClassTypeItem {
-                assertThat(qualifiedName).isEqualTo("test.pkg.IntValue")
-                assertThat(modifiers.isNonNull).isTrue()
-            }
-
-            // The private method is not generated since it can't be part of the API surface.
-            assertThat(fooClass.methods()).hasSize(6)
+            // The private method and source version of the internal method are not generated since
+            // they can't be part of the API surface.
+            assertThat(fooClass.methods).hasSize(5)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test internal visibility value class constructor`() {
         runCodebaseTest(
@@ -952,7 +957,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val ctorImpl = intValue.assertMethod("constructor-impl", listOf("int"))
             assertThat(ctorImpl.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(ctorImpl.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(ctorImpl.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
 
             // Value class constructor can only be used from kotlin
             val ctor = intValue.assertConstructor(listOf("int"))
@@ -960,6 +965,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test properties of value class types and visibility`() {
         runCodebaseTest(
@@ -1043,17 +1049,17 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicMangledGetter =
                 fooClass.assertMethod("getPublicValueClassProperty-RVb1_dM", emptyList())
             assertThat(publicMangledGetter.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(publicMangledGetter.modifiers.getVisibilityLevel())
+            assertThat(publicMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
-            publicMangledGetter.returnType().assertPrimitiveTypeItem {
+            publicMangledGetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             val publicMangledSetter =
                 fooClass.assertMethod("setPublicValueClassProperty-Vxmw0xk", listOf("int"))
             assertThat(publicMangledSetter.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(publicMangledSetter.modifiers.getVisibilityLevel())
+            assertThat(publicMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PUBLIC)
-            publicMangledSetter.returnType().assertPrimitiveTypeItem {
+            publicMangledSetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -1061,18 +1067,18 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("getProtectedValueClassProperty-RVb1_dM", emptyList())
             assertThat(protectedMangledGetter.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(protectedMangledGetter.modifiers.getVisibilityLevel())
+            assertThat(protectedMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
-            protectedMangledGetter.returnType().assertPrimitiveTypeItem {
+            protectedMangledGetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             val protectedMangledSetter =
                 fooClass.assertMethod("setProtectedValueClassProperty-Vxmw0xk", listOf("int"))
             assertThat(protectedMangledSetter.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(protectedMangledSetter.modifiers.getVisibilityLevel())
+            assertThat(protectedMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.PROTECTED)
-            protectedMangledSetter.returnType().assertPrimitiveTypeItem {
+            protectedMangledSetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
@@ -1080,27 +1086,28 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 fooClass.assertMethod("getInternalValueClassProperty-RVb1_dM", emptyList())
             assertThat(internalMangledGetter.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(internalMangledGetter.modifiers.getVisibilityLevel())
+            assertThat(internalMangledGetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
-            internalMangledGetter.returnType().assertPrimitiveTypeItem {
+            internalMangledGetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.INT)
             }
             val internalMangledSetter =
                 fooClass.assertMethod("setInternalValueClassProperty-Vxmw0xk", listOf("int"))
             assertThat(internalMangledSetter.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE)
-            assertThat(internalMangledSetter.modifiers.getVisibilityLevel())
+            assertThat(internalMangledSetter.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
-            internalMangledSetter.returnType().assertPrimitiveTypeItem {
+            internalMangledSetter.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             // Only the bytecode versions of the accessors are present, since in kotlin source the
             // property reference is expected to be used.
-            assertThat(fooClass.methods()).hasSize(6)
+            assertThat(fooClass.methods).hasSize(6)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test properties of value class types with JvmName`() {
         runCodebaseTest(
@@ -1217,6 +1224,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test extension properties of value class types with JvmName`() {
         runCodebaseTest(
@@ -1337,6 +1345,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test multi file class`() {
         runCodebaseTest(
@@ -1432,32 +1441,33 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethodA = fooClass.assertMethod("fooA-Vxmw0xk", listOf("int"))
             assertThat(mangledMethodA.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethodA.returnType().assertPrimitiveTypeItem {
+            mangledMethodA.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val mangledMethodB = fooClass.assertMethod("fooB-Vxmw0xk", listOf("int"))
             assertThat(mangledMethodB.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethodB.returnType().assertPrimitiveTypeItem {
+            mangledMethodB.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethodA = fooClass.assertMethod("fooA", listOf("test.pkg.IntValue"))
             assertThat(nonMangledMethodA.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethodA.returnType().assertPrimitiveTypeItem {
+            nonMangledMethodA.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
             val nonMangledMethodB = fooClass.assertMethod("fooB", listOf("test.pkg.IntValue"))
             assertThat(nonMangledMethodB.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            nonMangledMethodB.returnType().assertPrimitiveTypeItem {
+            nonMangledMethodB.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
 
-            assertThat(fooClass.methods()).hasSize(4)
+            assertThat(fooClass.methods).hasSize(4)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test hidden deprecation level with value class type`() {
         runCodebaseTest(
@@ -1530,16 +1540,17 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val mangledMethod = fooClass.assertMethod("foo-Vxmw0xk", listOf("int"))
             assertThat(mangledMethod.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            mangledMethod.returnType().assertPrimitiveTypeItem {
+            mangledMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
-            assertThat(mangledMethod.modifiers.isDeprecated()).isTrue()
+            assertThat(mangledMethod.modifiers.isDeprecated).isTrue()
 
             // No non-mangled method since the function is hidden
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test propagating PublishedApi from properties to accessors`() {
         runCodebaseTest(
@@ -1611,20 +1622,20 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val property = fooClass.assertProperty("foo")
-            assertThat(property.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.INTERNAL)
-            assertThat(property.annotationNames()).contains("kotlin.PublishedApi")
+            // No property is created, because it cannot be used from source
+            assertThat(fooClass.properties).isEmpty()
 
             val getter = fooClass.assertMethod("getFoo-RVb1_dM", emptyList())
-            assertThat(getter.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(getter.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
             assertThat(getter.annotationNames()).contains("kotlin.PublishedApi")
 
             val setter = fooClass.assertMethod("setFoo-Vxmw0xk", listOf("int"))
-            assertThat(setter.modifiers.getVisibilityLevel()).isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(setter.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
             assertThat(setter.annotationNames()).contains("kotlin.PublishedApi")
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test annotation constructor is kotlin only`() {
         runCodebaseTest(
@@ -1636,12 +1647,13 @@ class CommonTargetLanguageTest : BaseModelTest() {
             )
         ) {
             val anno = codebase.assertClass("test.pkg.Anno")
-            assertThat(anno.isAnnotationType()).isTrue()
+            assertThat(anno.isAnnotationType).isTrue()
             val ctor = anno.assertConstructor(listOf("int"))
             assertThat(ctor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test deprecation level hidden constructor is bytecode only`() {
         runCodebaseTest(
@@ -1686,6 +1698,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test deprecation level hidden property`() {
         runCodebaseTest(
@@ -1729,7 +1742,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            assertThat(fooClass.properties()).isEmpty()
+            assertThat(fooClass.properties).isEmpty()
             val getter = fooClass.assertMethod("getDeprecatedProperty", emptyList())
             assertThat(getter.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
             val setter = fooClass.assertMethod("setDeprecatedProperty", listOf("int"))
@@ -1737,6 +1750,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test constructors using value class type and visibility`() {
         // Constructors using value class types can only be used from Kotlin. In bytecode they get
@@ -1826,31 +1840,30 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicCtorClass = codebase.assertClass("test.pkg.PublicConstructor")
             val publicValueCtor = publicCtorClass.assertConstructor(listOf("test.pkg.IntValue"))
             assertThat(publicValueCtor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(publicValueCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicValueCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
             val publicIntCtor =
                 publicCtorClass.assertConstructor(
                     listOf("int", "kotlin.jvm.internal.DefaultConstructorMarker")
                 )
             assertThat(publicIntCtor.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(publicIntCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicIntCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalCtorClass = codebase.assertClass("test.pkg.InternalConstructor")
             val internalValueCtor = internalCtorClass.assertConstructor(listOf("test.pkg.IntValue"))
             assertThat(internalValueCtor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(internalValueCtor.modifiers.getVisibilityLevel())
+            assertThat(internalValueCtor.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
             val internalIntCtor =
                 internalCtorClass.assertConstructor(
                     listOf("int", "kotlin.jvm.internal.DefaultConstructorMarker")
                 )
             assertThat(internalIntCtor.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(internalIntCtor.modifiers.getVisibilityLevel())
+            assertThat(internalIntCtor.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test constructor using optional value class type`() {
         // Constructors using value class types can only be used from Kotlin. In bytecode they get
@@ -1929,7 +1942,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val kotlinCtor = fooClass.assertConstructor(listOf("test.pkg.IntValue"))
             assertThat(kotlinCtor.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(kotlinCtor.parameters().single().hasDefaultValue()).isTrue()
+            assertThat(kotlinCtor.parameters.single().hasDefaultValue).isTrue()
 
             val bytecodeCtor =
                 fooClass.assertConstructor(
@@ -1945,10 +1958,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             // Usually, when a kotlin constructor has a single default parameter, an overload is
             // generated with no parameters, but this is not the case with the value class type.
-            assertThat(fooClass.constructors()).hasSize(3)
+            assertThat(fooClass.constructors).hasSize(3)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test constructor using nullable value class type`() {
         runCodebaseTest(
@@ -2022,10 +2036,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
             assertThat(bytecodeCtor.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(fooClass.constructors()).hasSize(2)
+            assertThat(fooClass.constructors).hasSize(2)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test deprecated hidden constructor using value class type`() {
         // Constructors using value class types can only be used from Kotlin. In bytecode they get
@@ -2110,10 +2125,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(bytecodeCtor.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
 
             // Check that the source version of the constructor is not created since it is hidden.
-            assertThat(fooClass.constructors()).hasSize(1)
+            assertThat(fooClass.constructors).hasSize(1)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test experimental value class property`() {
         runCodebaseTest(
@@ -2207,6 +2223,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test experimental value class property in interface`() {
         runCodebaseTest(
@@ -2303,6 +2320,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test reified inline function is not accessible from Java`() {
         runCodebaseTest(
@@ -2342,20 +2360,21 @@ class CommonTargetLanguageTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", emptyList())
-            fooMethod.returnType().assertPrimitiveTypeItem {
+            fooMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
             assertThat(fooMethod.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 
             val typeParameter = fooMethod.typeParameterList.single()
-            assertThat(typeParameter.name()).isEqualTo("T")
-            assertThat(typeParameter.isReified()).isTrue()
+            assertThat(typeParameter.name).isEqualTo("T")
+            assertThat(typeParameter.isReified).isTrue()
 
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test extension and suspend reified inline functions`() {
         runCodebaseTest(
@@ -2409,14 +2428,14 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val extensionFun = fooClass.assertMethod("extensionFun", listOf("java.lang.String"))
-            extensionFun.returnType().assertPrimitiveTypeItem {
+            extensionFun.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
             assertThat(extensionFun.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
             val extensionFunTypeParameter = extensionFun.typeParameterList.single()
-            assertThat(extensionFunTypeParameter.name()).isEqualTo("T")
-            assertThat(extensionFunTypeParameter.isReified()).isTrue()
+            assertThat(extensionFunTypeParameter.name).isEqualTo("T")
+            assertThat(extensionFunTypeParameter.isReified).isTrue()
 
             val suspendFun =
                 fooClass.assertMethod(
@@ -2424,15 +2443,15 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     listOf("kotlin.coroutines.Continuation<? super java.lang.Void>")
                 )
             // Check that Object return for suspend functions
-            suspendFun.returnType().assertClassTypeItem {
+            suspendFun.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.lang.Object")
                 assertThat(modifiers.isNullable).isTrue()
             }
             assertThat(suspendFun.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
             val suspendFunTypeParameter = suspendFun.typeParameterList.single()
-            assertThat(suspendFunTypeParameter.name()).isEqualTo("T")
-            assertThat(suspendFunTypeParameter.isReified()).isTrue()
+            assertThat(suspendFunTypeParameter.name).isEqualTo("T")
+            assertThat(suspendFunTypeParameter.isReified).isTrue()
 
             val suspendExtensionFun =
                 fooClass.assertMethod(
@@ -2443,21 +2462,22 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     )
                 )
             // Check that Object return for suspend functions
-            suspendExtensionFun.returnType().assertClassTypeItem {
+            suspendExtensionFun.returnType.assertClassTypeItem {
                 assertThat(qualifiedName).isEqualTo("java.lang.Object")
                 assertThat(modifiers.isNullable).isTrue()
             }
             assertThat(suspendExtensionFun.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
             val suspendExtensionFunTypeParameter = suspendExtensionFun.typeParameterList.single()
-            assertThat(suspendExtensionFunTypeParameter.name()).isEqualTo("T")
-            assertThat(suspendExtensionFunTypeParameter.isReified()).isTrue()
+            assertThat(suspendExtensionFunTypeParameter.name).isEqualTo("T")
+            assertThat(suspendExtensionFunTypeParameter.isReified).isTrue()
 
             // Check that no other methods were created
-            assertThat(fooClass.methods()).hasSize(3)
+            assertThat(fooClass.methods).hasSize(3)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test reified inlined accessors are not present`() {
         runCodebaseTest(
@@ -2507,10 +2527,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 
             // The accessors are not listed because all usages of them are expected to be inlined
-            assertThat(fooClass.methods()).hasSize(0)
+            assertThat(fooClass.methods).hasSize(0)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test reified inline function using value class type`() {
         runCodebaseTest(
@@ -2582,14 +2603,15 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(kotlinMethod.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
             val typeParameter = kotlinMethod.typeParameterList.single()
-            assertThat(typeParameter.name()).isEqualTo("T")
-            assertThat(typeParameter.isReified()).isTrue()
+            assertThat(typeParameter.name).isEqualTo("T")
+            assertThat(typeParameter.isReified).isTrue()
 
             // No bytecode entry for this method, as all usages will have been inlined
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test JvmSynthetic function is not accessible from Java`() {
         runCodebaseTest(
@@ -2628,15 +2650,16 @@ class CommonTargetLanguageTest : BaseModelTest() {
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
             val fooMethod = fooClass.assertMethod("foo", emptyList())
-            fooMethod.returnType().assertPrimitiveTypeItem {
+            fooMethod.returnType.assertPrimitiveTypeItem {
                 assertThat(kind).isEqualTo(PrimitiveTypeItem.Primitive.VOID)
             }
             assertThat(fooMethod.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.NOT_JAVA)
-            assertThat(fooClass.methods()).hasSize(1)
+            assertThat(fooClass.methods).hasSize(1)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test JvmSynthetic accessors are not accessible from Java`() {
         runCodebaseTest(
@@ -2686,10 +2709,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val setter = fooClass.assertMethod("setFoo", listOf("int"))
             assertThat(setter.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(fooClass.methods()).hasSize(2)
+            assertThat(fooClass.methods).hasSize(2)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test JvmSynthetic function using value class type`() {
         runCodebaseTest(
@@ -2763,10 +2787,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val bytecodeMethod = fooClass.assertMethod("foo-Vxmw0xk", listOf("int"))
             assertThat(bytecodeMethod.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(fooClass.methods()).hasSize(2)
+            assertThat(fooClass.methods).hasSize(2)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test target languages for data class property accessors`() {
         runCodebaseTest(
@@ -2795,6 +2820,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test target language for composable APIs`() {
         runCodebaseTest(
@@ -2911,6 +2937,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test JvmName on regular methods`() {
         runCodebaseTest(
@@ -2933,8 +2960,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(differentJavaName.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.NOT_KOTLIN)
 
-            val differentKotlinName =
-                fooClass.methods().single { it.name() == "differentKotlinName" }
+            val differentKotlinName = fooClass.methods.single { it.name == "differentKotlinName" }
             assertThat(differentKotlinName.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 
@@ -2942,10 +2968,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(sameJavaAndKotlinName.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.ALL)
 
-            assertThat(fooClass.methods()).hasSize(3)
+            assertThat(fooClass.methods).hasSize(3)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test JvmName on value class type methods`() {
         runCodebaseTest(
@@ -3037,10 +3064,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(sameJavaAndKotlinNameKotlinVersion.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.KOTLIN_ONLY)
 
-            assertThat(fooClass.methods()).hasSize(4)
+            assertThat(fooClass.methods).hasSize(4)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test JvmName with method with fliped kotlin and bytecode names`() {
         runCodebaseTest(
@@ -3088,23 +3116,24 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val bytecodeBar = fooClass.assertMethod("bar", emptyList(), TargetLanguage.BYTECODE)
             assertThat(bytecodeBar.targetLanguages).containsExactly(TargetLanguage.BYTECODE)
-            assertThat(bytecodeBar.modifiers.isDeprecated()).isTrue()
+            assertThat(bytecodeBar.modifiers.isDeprecated).isTrue()
 
             val kotlinBar = fooClass.assertMethod("bar", emptyList(), TargetLanguage.KOTLIN)
             assertThat(kotlinBar.targetLanguages).containsExactly(TargetLanguage.KOTLIN)
-            assertThat(kotlinBar.modifiers.isDeprecated()).isFalse()
+            assertThat(kotlinBar.modifiers.isDeprecated).isFalse()
 
             val jvmFoo = fooClass.assertMethod("foo", emptyList(), TargetLanguage.BYTECODE)
             assertThat(jvmFoo.targetLanguages)
                 .containsExactly(TargetLanguage.BYTECODE, TargetLanguage.JAVA)
-            assertThat(jvmFoo.modifiers.isDeprecated()).isFalse()
+            assertThat(jvmFoo.modifiers.isDeprecated).isFalse()
 
             // There is no Kotlin foo, because the function is deprecated hidden and not usable from
             // Kotlin source.
-            assertThat(fooClass.methods()).hasSize(3)
+            assertThat(fooClass.methods).hasSize(3)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of function with optional parameters`() {
         runCodebaseTest(
@@ -3161,6 +3190,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of top level function with optional parameters`() {
         runCodebaseTest(
@@ -3215,6 +3245,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of internal functions with optional parameters`() {
         runCodebaseTest(
@@ -3279,8 +3310,8 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val fooClass = codebase.assertClass("test.pkg.Foo")
 
             val sourceFooFunction = fooClass.assertMethod("foo", listOf("int", "java.lang.String"))
-            assertThat(sourceFooFunction.targetLanguages).isEqualTo(TargetLanguageSet.ALL)
-            assertThat(sourceFooFunction.modifiers.getVisibilityLevel())
+            assertThat(sourceFooFunction.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
+            assertThat(sourceFooFunction.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             val generatedFooFunction =
@@ -3290,15 +3321,16 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
             assertThat(generatedFooFunction.targetLanguages)
                 .isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedFooFunction.modifiers.getVisibilityLevel())
+            assertThat(generatedFooFunction.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             val fooKtClass = codebase.assertClass("test.pkg.FooKt")
 
             val sourceFooKtFunction =
                 fooKtClass.assertMethod("foo", listOf("int", "java.lang.String"))
-            assertThat(sourceFooKtFunction.targetLanguages).isEqualTo(TargetLanguageSet.ALL)
-            assertThat(sourceFooKtFunction.modifiers.getVisibilityLevel())
+            assertThat(sourceFooKtFunction.targetLanguages)
+                .isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
+            assertThat(sourceFooKtFunction.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
             val generatedFooKtFunction =
@@ -3308,11 +3340,12 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
             assertThat(generatedFooKtFunction.targetLanguages)
                 .isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedFooKtFunction.modifiers.getVisibilityLevel())
+            assertThat(generatedFooKtFunction.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of annotated function with optional parameters`() {
         runCodebaseTest(
@@ -3382,6 +3415,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of deprecated function with optional parameters`() {
         runCodebaseTest(
@@ -3429,7 +3463,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val sourceFunction = fooClass.assertMethod("foo", listOf("int", "java.lang.String"))
             assertThat(sourceFunction.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(sourceFunction.modifiers.isDeprecated()).isTrue()
+            assertThat(sourceFunction.modifiers.isDeprecated).isTrue()
 
             val generatedFunction =
                 fooClass.assertMethod(
@@ -3437,10 +3471,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     listOf("test.pkg.Foo", "int", "java.lang.String", "int", "java.lang.Object")
                 )
             assertThat(generatedFunction.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedFunction.modifiers.isDeprecated()).isTrue()
+            assertThat(generatedFunction.modifiers.isDeprecated).isTrue()
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of constructor with optional parameters`() {
         runCodebaseTest(
@@ -3499,6 +3534,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of internal constructor with optional parameters`() {
         runCodebaseTest(
@@ -3543,8 +3579,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val sourceCtor = fooClass.assertConstructor(listOf("int", "java.lang.String"))
             assertThat(sourceCtor.targetLanguages).isEqualTo(TargetLanguageSet.ALL)
-            assertThat(sourceCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(sourceCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
 
             val generatedCtor =
                 fooClass.assertConstructor(
@@ -3556,11 +3591,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     )
                 )
             assertThat(generatedCtor.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedCtor.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.INTERNAL)
+            assertThat(generatedCtor.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.INTERNAL)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of annotated constructor with optional parameters`() {
         runCodebaseTest(
@@ -3630,6 +3665,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of deprecated constructor with optional parameters`() {
         runCodebaseTest(
@@ -3674,7 +3710,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
 
             val sourceCtor = fooClass.assertConstructor(listOf("int", "java.lang.String"))
             assertThat(sourceCtor.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(sourceCtor.modifiers.isDeprecated()).isTrue()
+            assertThat(sourceCtor.modifiers.isDeprecated).isTrue()
 
             val generatedCtor =
                 fooClass.assertConstructor(
@@ -3686,10 +3722,11 @@ class CommonTargetLanguageTest : BaseModelTest() {
                     )
                 )
             assertThat(generatedCtor.targetLanguages).isEqualTo(TargetLanguageSet.BYTECODE_ONLY)
-            assertThat(generatedCtor.modifiers.isDeprecated()).isTrue()
+            assertThat(generatedCtor.modifiers.isDeprecated).isTrue()
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of reified functions with optional parameters`() {
         runCodebaseTest(
@@ -3740,19 +3777,19 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicReified =
                 fooClass.assertMethod("publicReified", listOf("int", "java.lang.String"))
             assertThat(publicReified.targetLanguages).isEqualTo(TargetLanguageSet.KOTLIN_ONLY)
-            assertThat(publicReified.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicReified.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalReified =
                 fooClass.assertMethod("internalReified", listOf("int", "java.lang.String"))
             assertThat(internalReified.targetLanguages).isEqualTo(TargetLanguageSet.KOTLIN_ONLY)
-            assertThat(internalReified.modifiers.getVisibilityLevel())
+            assertThat(internalReified.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
-            assertThat(fooClass.methods()).hasSize(2)
+            assertThat(fooClass.methods).hasSize(2)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test compiler generated default version of top level reified functions with optional parameters`() {
         runCodebaseTest(
@@ -3799,19 +3836,19 @@ class CommonTargetLanguageTest : BaseModelTest() {
             val publicReified =
                 testKtClass.assertMethod("publicReified", listOf("int", "java.lang.String"))
             assertThat(publicReified.targetLanguages).isEqualTo(TargetLanguageSet.KOTLIN_ONLY)
-            assertThat(publicReified.modifiers.getVisibilityLevel())
-                .isEqualTo(VisibilityLevel.PUBLIC)
+            assertThat(publicReified.modifiers.visibilityLevel).isEqualTo(VisibilityLevel.PUBLIC)
 
             val internalReified =
                 testKtClass.assertMethod("internalReified", listOf("int", "java.lang.String"))
             assertThat(internalReified.targetLanguages).isEqualTo(TargetLanguageSet.KOTLIN_ONLY)
-            assertThat(internalReified.modifiers.getVisibilityLevel())
+            assertThat(internalReified.modifiers.visibilityLevel)
                 .isEqualTo(VisibilityLevel.INTERNAL)
 
-            assertThat(testKtClass.methods()).hasSize(2)
+            assertThat(testKtClass.methods).hasSize(2)
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test synthetic constructor is not included for private constructor`() {
         // See https://youtrack.jetbrains.com/issue/KT-51073: a public version of this constructor
@@ -3871,11 +3908,12 @@ class CommonTargetLanguageTest : BaseModelTest() {
                 )
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val visibleConstructors = fooClass.constructors().filter { !it.isPrivate }
+            val visibleConstructors = fooClass.constructors.filter { !it.isPrivate }
             assertThat(visibleConstructors).isEmpty()
         }
     }
 
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test synthetic constructor when there is a version with a final int parameter`() {
         runCodebaseTest(
@@ -3943,7 +3981,7 @@ class CommonTargetLanguageTest : BaseModelTest() {
             assertThat(bytecodeTwoArgGenerated.targetLanguages)
                 .containsExactlyElementsIn(TargetLanguageSet.BYTECODE_ONLY)
 
-            assertThat(fooClass.constructors()).hasSize(5)
+            assertThat(fooClass.constructors).hasSize(5)
         }
     }
 }

@@ -374,6 +374,29 @@ internal class PsiValueFactory(
                 return it
             }
 
+        // Handle the constants in the `kotlin.jvm.internal` primitive `CompanionObject` classes.
+        // For some reason, these constants appear in the bytecode as both fields and accessor
+        // methods, but the accessor method is what is resolved. The field should be used instead
+        // for values.
+        if (
+            resolved is PsiMethod &&
+                resolved.containingClass?.packageName == "kotlin.jvm.internal" &&
+                resolved.containingClass?.name?.endsWith("CompanionObject") == true &&
+                resolved.name.startsWith("get")
+        ) {
+            val resolvedField =
+                resolved.containingClass?.findFieldByName(resolved.name.removePrefix("get"), false)
+            resolvedPsiElementToValue(
+                    optionalTypeItem,
+                    resolvedField,
+                    receiverPsiClass,
+                    explicitConversionTo
+                )
+                ?.let {
+                    return it
+                }
+        }
+
         return null
     }
 
@@ -805,16 +828,10 @@ internal class PsiValueFactory(
      *
      * This must have been resolved from a [UQualifiedReferenceExpression.receiver].
      */
-    private fun PsiClass.qualifiedNameIfCompanionClass(): String? =
-        if (isCompanion()) qualifiedName else null
-
-    /**
-     * Returns `true` if this is a companion class.
-     *
-     * This uses [PsiModifierItem.create] to avoid having to duplicate the code that deals with the
-     * Psi object model.
-     */
-    private fun PsiClass.isCompanion() = PsiModifierItem.create(codebase, this).isCompanion()
+    private fun PsiClass.qualifiedNameIfCompanionClass() =
+        qualifiedName?.takeIf { qualifiedName ->
+            codebase.resolveClass(qualifiedName)?.modifiers?.isCompanion == true
+        }
 }
 
 /**

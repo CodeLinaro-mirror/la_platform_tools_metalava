@@ -18,68 +18,77 @@ package com.android.tools.metalava.model
 
 import java.io.Writer
 
-class ModifierListWriter
-private constructor(
+class ModifierListWriter(
     private val writer: Writer,
-    /**
-     * Can be one of [AnnotationTarget.SIGNATURE_FILE], [AnnotationTarget.SDK_STUBS_FILE] or
-     * [AnnotationTarget.DOC_STUBS_FILE].
-     */
-    private val target: AnnotationTarget,
-    private val annotationFormatter: AnnotationFormatter,
-    private val runtimeAnnotationsOnly: Boolean,
-    private val skipNullnessAnnotations: Boolean,
-    private val normalizeFinal: Boolean = true,
-    private val normalizeAbstract: Boolean = true,
-    private val flaggedApiInheritance: FlaggedApiInheritance = FlaggedApiInheritance.NONE,
+    config: Config,
 ) {
+    data class Config(
+        /**
+         * Can be one of [AnnotationTarget.SIGNATURE_FILE], [AnnotationTarget.SDK_STUBS_FILE] or
+         * [AnnotationTarget.DOC_STUBS_FILE].
+         */
+        val target: AnnotationTarget,
+
+        /** The [AnnotationFormatter] that is used for formatting any [AnnotationItem]s. */
+        val annotationFormatter: AnnotationFormatter,
+
+        /**
+         * If `true` then only annotations with [AnnotationRetention.RUNTIME] will be written out,
+         * otherwise the retention is ignored.
+         */
+        val runtimeAnnotationsOnly: Boolean,
+
+        /** If `true` then nullness annotations will not be written out, otherwise they will. */
+        val skipNullnessAnnotations: Boolean,
+
+        /**
+         * If `true` then the `final` modifier on a method in a `final` class will not be written
+         * out, otherwise it will.
+         */
+        val normalizeFinal: Boolean = true,
+
+        /**
+         * If `true` then any unnecessary `abstract` modifiers, e.g. on an annotation or enum class
+         * will not be written out, otherwise `abstract` modifier will always be written out except
+         * on interface methods.
+         */
+        val normalizeAbstract: Boolean = true,
+
+        /**
+         * If `true` then a [ClassKind.RECORD] class will be represented as a `record` class and the
+         * `final` modifier will not be written out as `record` classes are implicitly `final`.
+         * Otherwise, a [ClassKind.RECORD] class will be written out as an explicitly `final` normal
+         * class.
+         */
+        val javaRecordClasses: Boolean = false,
+
+        /**
+         * If `true` then `sealed`, `non-sealed`, `exhaustive` and `nonexhaustive` modifiers will be
+         * written out for java classes, otherwise they will not.
+         */
+        val javaSealedClasses: Boolean = false,
+    )
+
+    private val target = config.target
+    private val annotationFormatter = config.annotationFormatter
+    private val runtimeAnnotationsOnly = config.runtimeAnnotationsOnly
+    private val skipNullnessAnnotations = config.skipNullnessAnnotations
+    private val normalizeFinal = config.normalizeFinal
+    private val normalizeAbstract = config.normalizeAbstract
+    private val javaRecordClasses: Boolean = config.javaRecordClasses
+    private val javaSealedClasses = config.javaSealedClasses
+
+    /**
+     * Whether the `abstract` modifier should only be disallowed on interface methods.
+     *
+     * Signature files only disallow `abstract` on interfaces when not normalizing abstract. All
+     * other files disallow `abstract` on methods iff it is disallowed on the method's containing
+     * class.
+     */
+    private val onlyDisallowAbstractOnInterfaceMethods =
+        target == AnnotationTarget.SIGNATURE_FILE && !normalizeAbstract
+
     companion object {
-        fun forSignature(
-            writer: Writer,
-            skipNullnessAnnotations: Boolean,
-            normalizeFinal: Boolean,
-            normalizeAbstract: Boolean,
-            flaggedApiInheritance: FlaggedApiInheritance,
-        ): ModifierListWriter {
-            val target = AnnotationTarget.SIGNATURE_FILE
-            return ModifierListWriter(
-                writer = writer,
-                target = target,
-                annotationFormatter = AnnotationFormatter.legacyAnnotationFormatter(target),
-                runtimeAnnotationsOnly = false,
-                skipNullnessAnnotations = skipNullnessAnnotations,
-                normalizeFinal = normalizeFinal,
-                normalizeAbstract = normalizeAbstract,
-                flaggedApiInheritance = flaggedApiInheritance,
-            )
-        }
-
-        fun forNormalizing(writer: Writer): ModifierListWriter {
-            return ModifierListWriter(
-                writer = writer,
-                target = AnnotationTarget.SIGNATURE_FILE,
-                annotationFormatter = AnnotationFormatter.normalizingFormatter(),
-                runtimeAnnotationsOnly = false,
-                skipNullnessAnnotations = true,
-            )
-        }
-
-        fun forStubs(
-            writer: Writer,
-            isDocStubs: Boolean,
-            runtimeAnnotationsOnly: Boolean = false,
-        ): ModifierListWriter {
-            val target =
-                if (isDocStubs) AnnotationTarget.DOC_STUBS_FILE else AnnotationTarget.SDK_STUBS_FILE
-            return ModifierListWriter(
-                writer = writer,
-                target = target,
-                annotationFormatter = AnnotationFormatter.stubFormatter(target),
-                runtimeAnnotationsOnly = runtimeAnnotationsOnly,
-                skipNullnessAnnotations = false,
-            )
-        }
-
         /**
          * Checks whether the method requires a body to be generated in the stubs.
          * * Methods that are annotations are implicitly `abstract` but the body is provided by the
@@ -90,18 +99,21 @@ private constructor(
          */
         fun requiresMethodBodyInStubs(methodItem: MethodItem): Boolean {
             val modifiers = methodItem.modifiers
-            val containingClass = methodItem.containingClass()
+            val containingClass = methodItem.containingClass
 
-            val isEnum = containingClass.isEnum()
-            val isAnnotation = containingClass.isAnnotationType()
+            val isEnum = containingClass.isEnum
+            val isAnnotation = containingClass.isAnnotationType
 
-            return (!modifiers.isAbstract() || isEnum) && !isAnnotation && !modifiers.isNative()
+            return (!modifiers.isAbstract || isEnum) && !isAnnotation && !modifiers.isNative
         }
     }
 
     /** Write the modifier list (possibly including annotations) to the supplied [writer]. */
-    fun write(item: Item) {
-        writeAnnotations(item)
+    fun write(
+        item: Item,
+        annotations: List<AnnotationItem> = item.modifiers.annotations,
+    ) {
+        writeAnnotations(item, annotations)
         writeKeywords(item)
     }
 
@@ -111,7 +123,7 @@ private constructor(
             item is PackageItem ||
                 (target != AnnotationTarget.SIGNATURE_FILE &&
                     item is FieldItem &&
-                    item.isEnumConstant())
+                    item.isEnumConstant)
         ) {
             // Packages and enum constants (in a stubs file) use a modifier list, but only
             // annotations apply.
@@ -122,90 +134,116 @@ private constructor(
         //   https://kotlinlang.org/docs/reference/coding-conventions.html#modifiers
 
         val classItem = item as? ClassItem
-        val classKind = classItem?.classKind
+        val classKind =
+            classItem?.classKind?.let { kind ->
+                if (kind == ClassKind.RECORD && !javaRecordClasses) ClassKind.CLASS else kind
+            }
         val methodItem = item as? MethodItem
 
         val list = item.modifiers
-        val visibilityLevel = list.getVisibilityLevel()
+        val visibilityLevel = list.visibilityLevel
         val modifier = visibilityLevel.javaSourceCodeModifier
         if (modifier.isNotEmpty()) {
             writer.write("$modifier ")
         }
 
         // Abstract: should appear in interfaces if in compat mode
-        val isAbstract = list.isAbstract()
+        val isAbstract = list.isAbstract
         if (isAbstract && allowAbstract(classKind, methodItem)) {
             writer.write("abstract ")
         }
 
-        if (list.isDefault() && item !is ParameterItem) {
+        if (list.isDefault && item !is ParameterItem) {
             writer.write("default ")
         }
 
-        if (list.isStatic() && classKind?.implicitlyStatic != true) {
+        if (list.isStatic && classKind?.implicitlyStatic != true) {
             writer.write("static ")
         }
 
         if (
-            list.isFinal() &&
+            list.isFinal &&
                 // Don't show final on parameters: that's an implementation detail
                 item !is ParameterItem &&
                 // Don't add final on enum or enum members as they are implicitly final.
                 classKind?.implicitlyFinal != true &&
                 // If normalizing and the current item is a method and its containing class is final
                 // then do not write out the final keyword.
-                (!normalizeFinal || methodItem?.containingClass()?.modifiers?.isFinal() != true)
+                (!normalizeFinal || methodItem?.containingClass?.modifiers?.isFinal != true)
         ) {
             writer.write("final ")
         }
 
-        if (list.isSealed()) {
-            writer.write("sealed ")
+        // Only write sealed keywords if they do not come from java or java sealed classes are
+        // specifically supported. When [item] is read from a signature file it will be set to
+        // [SourceLanguage.UNKNOWN] whether it was originally from Kotlin or Java. This check
+        // ensures that reading a [Codebase] from a signature file, and then writing it out (as is
+        // done by many of the signature related commands) does not drop the sealed keywords.
+        val allowSealedKeywords = item.sourceLanguage != SourceLanguage.JAVA || javaSealedClasses
+        if (allowSealedKeywords) {
+            if (list.isSealed) {
+                writer.write("sealed ")
 
-            if (list.isExhaustive()) {
-                writer.write("exhaustive ")
-            } else {
-                writer.write("nonexhaustive ")
+                // Only write exhaustive to signature files.
+                if (target == AnnotationTarget.SIGNATURE_FILE) {
+                    if (list.isExhaustive) {
+                        writer.write("exhaustive ")
+                    } else if (javaSealedClasses) {
+                        writer.write("non-exhaustive ")
+                    } else {
+                        writer.write("nonexhaustive ")
+                    }
+                }
             }
+
+            if (list.isNonSealed) {
+                writer.write("non-sealed ")
+            }
+        } else if (list.isSealed) {
+            item.codebase.reporter.report(
+                ModelIssues.ADDED_SEALED,
+                item,
+                "`sealed` is not currently supported, see b/482391240 for more details.",
+            )
         }
 
-        if (list.isSuspend()) {
+        if (list.isSuspend) {
             writer.write("suspend ")
         }
 
-        if (list.isInline()) {
+        if (list.isInline) {
             writer.write("inline ")
         }
 
-        if (list.isValue()) {
+        if (list.isValue) {
             writer.write("value ")
         }
 
-        if (list.isInfix()) {
+        if (list.isInfix) {
             writer.write("infix ")
         }
 
-        if (list.isOperator()) {
+        if (list.isOperator) {
             writer.write("operator ")
         }
 
-        if (list.isTransient()) {
+        if (list.isTransient) {
             writer.write("transient ")
         }
 
-        if (list.isVolatile()) {
+        if (list.isVolatile) {
             writer.write("volatile ")
         }
 
-        if (list.isSynchronized() && target.isStubsFile()) {
+        if (list.isSynchronized && target.isStubsFile()) {
             writer.write("synchronized ")
         }
 
-        if (list.isNative() && (target.isStubsFile() || isSignaturePolymorphic(item))) {
+        if (list.isNative && (target.isStubsFile() || isSignaturePolymorphic(item))) {
             writer.write("native ")
         }
 
-        if (list.isFunctional()) {
+        if (list.isFunctional) {
             writer.write("fun ")
         }
     }
@@ -232,53 +270,20 @@ private constructor(
      * compile.
      */
     private fun MethodItem.allowAbstract(): Boolean {
-        val containingClassKind = containingClass().classKind
-        return when {
-            target == AnnotationTarget.SIGNATURE_FILE && !normalizeAbstract ->
-                // Signature files only disallow `abstract` on interfaces when not normalizing
-                // abstract.
-                containingClassKind != ClassKind.INTERFACE
-            else ->
-                // All other files disallow `abstract` on methods iff it is disallowed on the
-                // method's containing class.
-                containingClassKind.allowAbstract
+        val containingClassKind = containingClass.classKind
+        return if (onlyDisallowAbstractOnInterfaceMethods) {
+            containingClassKind != ClassKind.INTERFACE
+        } else {
+            // Otherwise, disallow it on the methods iff it is disallowed on the method's containing
+            // class.
+            containingClassKind.allowAbstract
         }
     }
 
-    /** Find the [ANDROID_FLAGGED_API] in this list of [AnnotationItem]s, if there is one. */
-    private fun List<AnnotationItem>.findFlaggedApiAnnotation() = find {
-        it.qualifiedName == ANDROID_FLAGGED_API
-    }
-
-    /** Get the [ANDROID_FLAGGED_API] [AnnotationItem] to add to [item]'s [annotations], if any. */
-    private fun flaggedApiAnnotationToInherit(
+    fun writeAnnotations(
         item: Item,
-        annotations: List<AnnotationItem>,
-    ): AnnotationItem? {
-        // If they are not required to be inherited onto nested classes then return null.
-        if (flaggedApiInheritance != FlaggedApiInheritance.NESTED_CLASSES) return null
-
-        // If the item is not a nested class then return null.
-        if (item !is ClassItem) return null
-        var containingClassItem: ClassItem? = item.containingClass() ?: return null
-
-        // If this already has an [ANDROID_FLAGGED_API] annotation
-        if (annotations.findFlaggedApiAnnotation() != null) return null
-
-        // Find the closest enclosing [ANDROID_FLAGGED_API] annotation in [item]'s containing
-        // [ClassItem], if there is one.
-        while (containingClassItem != null) {
-            containingClassItem.modifiers.annotations().findFlaggedApiAnnotation()?.let {
-                return it
-            }
-            containingClassItem = containingClassItem.containingClass()
-        }
-
-        // Otherwise, no flagged api annotation needs adding.
-        return null
-    }
-
-    fun writeAnnotations(item: Item) {
+        annotations: List<AnnotationItem> = item.modifiers.annotations,
+    ) {
         // Generate annotations on separate lines in stub files for packages, classes and
         // methods and also for enum constants.
         val separateLines =
@@ -287,7 +292,7 @@ private constructor(
                     is CallableItem,
                     is ClassItem,
                     is PackageItem -> true
-                    is FieldItem -> item.isEnumConstant()
+                    is FieldItem -> item.isEnumConstant
                     else -> false
                 }
 
@@ -306,15 +311,6 @@ private constructor(
             }
         }
 
-        val list = item.modifiers
-        var annotations = list.annotations()
-
-        // Check to see if a FlaggedApi annotation needs to be inherited onto this item and if it
-        // does add it to this list. It will be sorted into the correct position below.
-        flaggedApiAnnotationToInherit(item, annotations)?.let { flaggedApiAnnotation ->
-            annotations = annotations + flaggedApiAnnotation
-        }
-
         if (annotations.isEmpty()) {
             return
         }
@@ -326,13 +322,14 @@ private constructor(
 
         // Remove @SuppressCompatibility if it exists (it will for text codebases) because it was
         // already written out above.
-        annotations =
-            annotations.filter { it.qualifiedName != SUPPRESS_COMPATIBILITY_ANNOTATION_QUALIFIED }
         // Ensure stable signature file order
-        annotations = annotations.sortedBy { it.qualifiedName }
+        val filteredAnnotations =
+            annotations
+                .filter { it.qualifiedName != SUPPRESS_COMPATIBILITY_ANNOTATION_QUALIFIED }
+                .sortedBy { it.qualifiedName }
 
         var index = -1
-        for (annotation in annotations) {
+        for (annotation in filteredAnnotations) {
             index++
 
             if (runtimeAnnotationsOnly && annotation.retention != AnnotationRetention.RUNTIME) {
@@ -365,7 +362,7 @@ private constructor(
                 ) {
                     // For annotation references, only include the simple name
                     writer.write("@")
-                    writer.write(annotation.resolve()?.simpleName() ?: annotation.qualifiedName)
+                    writer.write(annotation.resolve()?.simpleName ?: annotation.qualifiedName)
                     if (separateLines) {
                         writer.write("\n")
                     } else {
@@ -415,13 +412,13 @@ private constructor(
      */
     private fun isSignaturePolymorphic(item: Item): Boolean {
         return item is MethodItem &&
-            item.containingClass().qualifiedName() in polymorphicHandleTypes &&
-            item.parameters().let { parameters ->
+            item.containingClass.qualifiedName in polymorphicHandleTypes &&
+            item.parameters.let { parameters ->
                 parameters.size == 1 &&
                     parameters[0].let { parameter ->
-                        parameter.isVarArgs() &&
+                        parameter.isVarArgs &&
                             // Check type is java.lang.Object[]
-                            parameter.type().let { type ->
+                            parameter.type.let { type ->
                                 type is ArrayTypeItem &&
                                     type.componentType.let { componentType ->
                                         componentType is ClassTypeItem &&
@@ -451,15 +448,3 @@ const val SUPPRESS_COMPATIBILITY_ANNOTATION = "SuppressCompatibility"
  */
 val SUPPRESS_COMPATIBILITY_ANNOTATION_QUALIFIED =
     AnnotationItem.unshortenAnnotation(SUPPRESS_COMPATIBILITY_ANNOTATION)
-
-/** Determines how [ModifierListWriter] handles `@FlaggedApi` inheritance. */
-enum class FlaggedApiInheritance {
-    /** @FlaggedApi annotations are not inherited. */
-    NONE,
-
-    /**
-     * @FlaggedApi annotations are inherited onto nested classes that do not have their own
-     *   annotation.
-     */
-    NESTED_CLASSES,
-}

@@ -16,11 +16,17 @@ package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-java_library_host {
+java_library {
     name: "metalava-reporter",
+    host_supported: true,
+    sdk_version: "current",
     visibility: ["//tools/metalava:__subpackages__"],
     srcs: [
         "src/main/java/**/*.java",
         "src/main/java/**/*.kt",
     ],
+    libs: [
+        "metalava-api-reporter",
+    ],
+    java_resource_dirs: ["src/main/resources/"],
 }

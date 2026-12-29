@@ -18,32 +18,39 @@ package com.android.tools.metalava.model.testsuite
 
 import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.lint.checks.infrastructure.TestFiles
+import com.android.tools.metalava.model.AdditionalOverrides
 import com.android.tools.metalava.model.AnnotationManager
 import com.android.tools.metalava.model.Assertions
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.Codebase
-import com.android.tools.metalava.model.PackageFilter
 import com.android.tools.metalava.model.TypeParameterItem
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
+import com.android.tools.metalava.model.api.ApiSurfaceRules
+import com.android.tools.metalava.model.api.ApiSurfaceSelector
 import com.android.tools.metalava.model.api.flags.ApiFlags
-import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.multiplatform.MultiplatformCodebase
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.source.DEFAULT_JAVA_LANGUAGE_LEVEL
+import com.android.tools.metalava.model.source.PackageFilter
+import com.android.tools.metalava.model.source.SourceModelIssues
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfigAware
+import com.android.tools.metalava.model.testing.SupportedInputFormats
+import com.android.tools.metalava.model.testing.inheritedSupportedInputFormats
 import com.android.tools.metalava.model.testing.testTypeString
 import com.android.tools.metalava.reporter.Issues.Issue
 import com.android.tools.metalava.reporter.RecordingReporter
-import com.android.tools.metalava.testing.TemporaryFolderOwner
+import com.android.tools.metalava.testing.BaseTemporaryFolderOwner
 import java.io.File
 import javax.annotation.CheckReturnValue
 import kotlin.test.assertEquals
 import org.junit.Rule
-import org.junit.rules.TemporaryFolder
+import org.junit.rules.TestRule
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 import org.junit.runners.Parameterized.Parameter
+import org.junit.runners.model.Statement
 
 /**
  * Base class for tests that verify the behavior of model implementations.
@@ -58,9 +65,9 @@ import org.junit.runners.Parameterized.Parameter
  * into the same project and run tests against them all at the same time.
  */
 @RunWith(ModelTestSuiteRunner::class)
-abstract class BaseModelTest() :
+abstract class BaseModelTest :
     CodebaseCreatorConfigAware<ModelSuiteRunner>,
-    TemporaryFolderOwner,
+    BaseTemporaryFolderOwner(),
     Assertions,
     InputSetFactory {
 
@@ -103,7 +110,11 @@ abstract class BaseModelTest() :
     protected val inputFormat
         get() = codebaseCreatorConfig.inputFormat!!
 
-    @get:Rule override val temporaryFolder = TemporaryFolder()
+    /**
+     * A rule that checks to make sure that the [SupportedInputFormats] annotation that applies to a
+     * test method matches the set of [InputSet]s used by that test method.
+     */
+    @get:Rule val supportedInputFormatsRule = SupportedInputFormatsRule()
 
     /**
      * Context within which the main body of tests that check the state of the [Codebase] or
@@ -148,8 +159,8 @@ abstract class BaseModelTest() :
         /** The [InputFormat] from which [codebase] was created. */
         val inputFormat: InputFormat
 
-        /** Replace any test run specific directories in [string] with a placeholder string. */
-        fun removeTestSpecificDirectories(string: String): String
+        /** The [InputSet] from which [codebase] was created. */
+        val inputSet: InputSet
 
         /**
          * Remove any reported issues and returns them with any test specific directories replaced
@@ -171,13 +182,11 @@ abstract class BaseModelTest() :
     inner class DefaultCodebaseContext(
         override val optionalCodebase: Codebase?,
         override val optionalMultiplatformCodebase: MultiplatformCodebase?,
-        override val inputFormat: InputFormat,
-        private val fileToSymbol: Map<File, String>,
+        override val inputSet: InputSet,
         private val recordingReporter: RecordingReporter,
     ) : CodebaseContext {
 
-        override fun removeTestSpecificDirectories(string: String) =
-            replaceFileWithSymbol(string, fileToSymbol)
+        override val inputFormat = inputSet.inputFormat
 
         override fun removeReportedIssues() =
             removeTestSpecificDirectories(recordingReporter.removeIssues())
@@ -200,7 +209,7 @@ abstract class BaseModelTest() :
 
         /**
          * The [AnnotationManager] factory to use when creating a [Codebase], if `null` then will
-         * create a [DefaultAnnotationManager].
+         * create a [BaseAnnotationManager].
          */
         val annotationManagerFactory: (TestFixture.() -> AnnotationManager)? = null,
 
@@ -213,8 +222,8 @@ abstract class BaseModelTest() :
          */
         val apiPackages: PackageFilter? = null,
 
-        /** The set of [ApiSurfaces] used in the test. */
-        val apiSurfaces: ApiSurfaces = ApiSurfaces.DEFAULT,
+        /** The set of [ApiSurfaceRules] used in the test. */
+        val apiSurfaceRules: ApiSurfaceRules = ApiSurfaceRules.DEFAULT,
 
         /** Additional jar files to add to the class path. */
         val additionalClassPath: List<File> = emptyList(),
@@ -224,9 +233,35 @@ abstract class BaseModelTest() :
 
         /** The set of [Issue] to exclude from the [recordingReporter]. */
         val excludedIssues: Set<Issue> = emptySet(),
+
+        /**
+         * Determined whether [SupportedInputFormatsRule.check] is called on
+         * [BaseModelTest.supportedInputFormatsRule].
+         */
+        val checkSupportedInputFormats: Boolean = true,
+
+        /** Controls which additional overrides are retained when matching method signatures. */
+        val addAdditionalOverrides: AdditionalOverrides = AdditionalOverrides.MINIMAL,
+
+        /**
+         * The optional previously released [Codebase] to check against when reverting flagged APIs.
+         */
+        val previouslyReleasedCodebase: Codebase? = null,
+
+        /**
+         * Set of package prefixes for external packages that are not in the codebase, but may be
+         * referenced from documentation.
+         */
+        val externalPackagePrefixes: Set<String> = emptySet(),
     ) {
         /** The [RecordingReporter] used by the test. */
-        val recordingReporter = RecordingReporter(excludedIssues)
+        val recordingReporter =
+            RecordingReporter(
+                excludedIssues
+                // Ignore DeprecatedSurfaceDocTag issues as they break too many tests.
+                // TODO(b/519195092): Remove this when tests have been migrated to use annotations.
+                + SourceModelIssues.DEPRECATED_SURFACE_DOC_TAG
+            )
 
         /** The [Codebase.Config] to use when creating a [Codebase] to test. */
         val codebaseConfig
@@ -238,16 +273,20 @@ abstract class BaseModelTest() :
                         annotationManager
                             // Otherwise, use the factory, if available.
                             ?: annotationManagerFactory?.invoke(this)
-                            // Finally, create a default manager.
-                            ?: DefaultAnnotationManager(
-                                DefaultAnnotationManager.Config(
-                                    apiFlags = apiFlags,
-                                    reporter = recordingReporter,
-                                )
+                            // Finally, create a base manager.
+                            ?: BaseAnnotationManager(
+                                apiSurfaceSelector =
+                                    ApiSurfaceSelector(
+                                        apiSurfaceRules,
+                                        addAdditionalOverrides = addAdditionalOverrides,
+                                    ),
+                                apiFlags = apiFlags,
                             ),
                     apiFlags = apiFlags,
-                    apiSurfaces = apiSurfaces,
+                    apiSurfaces = apiSurfaceRules.apiSurfaces,
                     reporter = recordingReporter,
+                    previouslyReleasedCodebaseProvider = { previouslyReleasedCodebase },
+                    externalPackagePrefixes = externalPackagePrefixes,
                 )
     }
 
@@ -275,12 +314,26 @@ abstract class BaseModelTest() :
             },
         test: CodebaseContext.() -> Unit,
     ) {
+        // Check to make sure that the provided input set formats match the ones specified in the
+        // SupportedInputFormats annotation.
+        val providedInputFormats = inputSets.map { it.inputFormat }.toSet()
+        if (testFixture.checkSupportedInputFormats) {
+            supportedInputFormatsRule.check(providedInputFormats)
+        }
+
         // Run the input sets that match the current inputFormat.
-        for (inputSet in inputSets.filter { it.inputFormat == inputFormat }) {
-            val mainSourceDir = sourceDir(inputSet)
+        val applicableInputSets = inputSets.filter { it.inputFormat == inputFormat }
+        if (applicableInputSets.isEmpty()) {
+            error(
+                "No input set provided for $inputFormat; please specify ${providedInputFormats.toSupportedInputFormats()}"
+            )
+        }
+        for (inputSet in applicableInputSets) {
+            val mainSourceDir = mainSourceDir(inputSet)
             val projectDescriptionFile = projectDescription?.createFile(mainSourceDir.dir)
 
-            val additionalSourceDir = inputSet.additionalTestFiles?.let { sourceDir(it) }
+            val additionalSourceDir =
+                inputSet.additionalTestFiles?.let { sourceDir(it, "ADDITIONAL_SRC") }
 
             val recordingReporter = testFixture.recordingReporter
 
@@ -300,13 +353,7 @@ abstract class BaseModelTest() :
                         DefaultCodebaseContext(
                             codebase,
                             multiplatformCodebase,
-                            inputFormat,
-                            buildMap {
-                                this[mainSourceDir.dir] = "MAIN_SRC"
-                                additionalSourceDir?.dir?.let { dir ->
-                                    this[dir] = "ADDITIONAL_SRC"
-                                }
-                            },
+                            inputSet,
                             recordingReporter,
                         )
                     context.test()
@@ -321,12 +368,14 @@ abstract class BaseModelTest() :
         }
     }
 
-    private fun sourceDir(inputSet: InputSet): ModelSuiteRunner.SourceDir {
-        return sourceDir(inputSet.testFiles)
-    }
+    private fun mainSourceDir(inputSet: InputSet) =
+        sourceDir(inputSet.testFiles, testLabel = "MAIN_SRC")
 
-    private fun sourceDir(testFiles: List<TestFile>): ModelSuiteRunner.SourceDir {
-        val tempDir = temporaryFolder.newFolder()
+    private fun sourceDir(
+        testFiles: List<TestFile>,
+        testLabel: String,
+    ): ModelSuiteRunner.SourceDir {
+        val tempDir = temporaryFolder.newFolderWithTestLabel(testLabel)
         return ModelSuiteRunner.SourceDir(dir = tempDir, contents = testFiles)
     }
 
@@ -479,7 +528,7 @@ abstract class BaseModelTest() :
             }
         assertEquals(
             expected,
-            typeBounds().joinToString {
+            typeBounds.joinToString {
                 it.testTypeString(
                     annotations = true,
                     kotlinStyleNulls = true,
@@ -556,4 +605,63 @@ interface InputSetFactory {
 
         return InputSet(inputFormat, testFiles.toList(), sourcePathFiles)
     }
+}
+
+/**
+ * A rule that checks to make sure that the [SupportedInputFormats] annotation that applies to a
+ * test method matches the set of [InputSet]s used by that test method.
+ */
+class SupportedInputFormatsRule : TestRule {
+    private lateinit var expectedInputFormats: Set<InputFormat>
+
+    override fun apply(
+        base: Statement,
+        description: Description,
+    ) =
+        object : Statement() {
+            override fun evaluate() {
+                // Initialize the set of expected InputFormats from the description.
+                expectedInputFormats = description.expectedInputFormats()
+                try {
+                    base.evaluate()
+                } finally {
+                    // Reset it to empty.
+                    expectedInputFormats = emptySet()
+                }
+            }
+        }
+
+    /** Get the set of [InputFormat]s that are expected */
+    private fun Description.expectedInputFormats(): Set<InputFormat> {
+        getAnnotation(SupportedInputFormats::class.java)?.formats?.toSet()?.let {
+            return it
+        }
+        return testClass.inheritedSupportedInputFormats()
+    }
+
+    /**
+     * Check that the [providedInputFormats] matched [expectedInputFormats], failing if they do not.
+     *
+     * This will only be called when [BaseModelTest.TestFixture.checkSupportedInputFormats] is
+     * `true`.
+     */
+    fun check(providedInputFormats: Set<InputFormat>) {
+        if (providedInputFormats != expectedInputFormats) {
+            error(
+                "Mismatching @ProvidesInputFormats and inputSet; please specify ${providedInputFormats.toSupportedInputFormats()}"
+            )
+        }
+    }
+}
+
+/**
+ * Create a [String] representation of the [SupportedInputFormats] annotation to specify this set of
+ * [InputFormat]s.
+ */
+private fun Set<InputFormat>.toSupportedInputFormats() = buildString {
+    append("@SupportedInputFormats(")
+    InputFormat.entries
+        .filter { it in this@toSupportedInputFormats }
+        .joinTo(this) { "InputFormat.$it" }
+    append(")")
 }

@@ -20,6 +20,10 @@ import com.android.tools.metalava.model.ClassItem
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.JAVA_ENUM_VALUES
 import com.android.tools.metalava.model.JAVA_ENUM_VALUE_OF
+import com.android.tools.metalava.model.ModifierKeyword
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
+import com.android.tools.metalava.model.testing.testTypeString
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -66,10 +70,11 @@ class CommonEnumTest : BaseModelTest() {
             // Make sure that the enum class is not itself treated as a ClassKind.ENUM
             assertEquals(ClassKind.CLASS, enumClass.classKind)
 
-            assertSame(enumClass, fooClass.superClassType()?.resolveClass(codebase))
-            assertSame(enumClass, fooClass.superClass())
+            assertSame(enumClass, fooClass.superClassType?.resolveClass(codebase))
+            assertSame(enumClass, fooClass.superClass)
+            assertEquals("java.lang.Enum<test.pkg.Foo>", fooClass.superClassType?.testTypeString())
 
-            val interfaceList = fooClass.interfaceTypes()
+            val interfaceList = fooClass.interfaceTypes
             assertEquals(emptyList(), interfaceList)
         }
     }
@@ -125,21 +130,22 @@ class CommonEnumTest : BaseModelTest() {
 
             // Make sure that only `values(String)` is in the class.
             val values = fooClass.assertMethod(JAVA_ENUM_VALUES, listOf("java.lang.String"))
-            assertThat(fooClass.methods().filter { it.name() == JAVA_ENUM_VALUES })
+            assertThat(fooClass.methods.filter { it.name == JAVA_ENUM_VALUES })
                 .isEqualTo(listOf(values))
 
             // Make sure that only `valueOf(int)` is in the class.
             val valueOf = fooClass.assertMethod(JAVA_ENUM_VALUE_OF, listOf("int"))
-            assertThat(fooClass.methods().filter { it.name() == JAVA_ENUM_VALUE_OF })
+            assertThat(fooClass.methods.filter { it.name == JAVA_ENUM_VALUE_OF })
                 .isEqualTo(listOf(valueOf))
 
             // Make sure that only `getEntries(String)` is in the class.
             val getEntries = fooClass.assertMethod("getEntries", listOf("java.lang.String"))
-            assertThat(fooClass.methods().filter { it.name() == "getEntries" })
+            assertThat(fooClass.methods.filter { it.name == "getEntries" })
                 .isEqualTo(listOf(getEntries))
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test enum locations - java`() {
         runCodebaseTest(
@@ -173,9 +179,9 @@ class CommonEnumTest : BaseModelTest() {
                 ),
             ),
         ) {
-            val classes = codebase.assertPackage("test.pkg").topLevelClasses()
+            val classes = codebase.assertPackage("test.pkg").topLevelClasses
 
-            val fields = classes.sortedBy { it.simpleName() }.flatMap { it.fields() }
+            val fields = classes.sortedBy { it.simpleName }.flatMap { it.fields }
             val locations = buildString {
                 for (field in fields) {
                     append(field.fileLocation)
@@ -187,15 +193,75 @@ class CommonEnumTest : BaseModelTest() {
 
             assertEquals(
                 """
-                    MAIN_SRC/src/test/pkg/Bar.java:3 -> field Bar.BAR1
-                    MAIN_SRC/src/test/pkg/Bar.java:4 -> field Bar.BAR2
-                    MAIN_SRC/src/test/pkg/Baz.java:3 -> field Baz.BAZ1
-                    MAIN_SRC/src/test/pkg/Baz.java:4 -> field Baz.BAZ2
-                    MAIN_SRC/src/test/pkg/Foo.java:3 -> field Foo.FOO1
-                    MAIN_SRC/src/test/pkg/Foo.java:4 -> field Foo.FOO2
+                    MAIN_SRC/src/test/pkg/Bar.java:3 -> enum constant test.pkg.Bar.BAR1
+                    MAIN_SRC/src/test/pkg/Bar.java:4 -> enum constant test.pkg.Bar.BAR2
+                    MAIN_SRC/src/test/pkg/Baz.java:3 -> enum constant test.pkg.Baz.BAZ1
+                    MAIN_SRC/src/test/pkg/Baz.java:4 -> enum constant test.pkg.Baz.BAZ2
+                    MAIN_SRC/src/test/pkg/Foo.java:3 -> enum constant test.pkg.Foo.FOO1
+                    MAIN_SRC/src/test/pkg/Foo.java:4 -> enum constant test.pkg.Foo.FOO2
                 """
                     .trimIndent(),
                 removeTestSpecificDirectories(locations.trim())
+            )
+        }
+    }
+
+    private fun checkEnumWithAbstractMethods(
+        test: CodebaseContext.() -> Unit,
+    ) {
+        runCodebaseTest(
+            java(
+                """
+                    package test.pkg;
+                    public enum Foo {
+                        FOO {
+                            public void method() {}
+                        };
+
+                        public abstract void method();
+                    }
+                """
+            ),
+            kotlin(
+                """
+                    package test.pkg
+                    enum class Foo {
+                        FOO {
+                            fun method() {}
+                        };
+
+                        abstract fun method()
+                    }
+                """
+            ),
+            test = test,
+        )
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA, InputFormat.KOTLIN)
+    @Test
+    fun `Test enum with abstract methods - class modifiers`() {
+        checkEnumWithAbstractMethods {
+            val fooClass = codebase.assertClass("test.pkg.Foo")
+
+            assertEquals(
+                listOf(ModifierKeyword.PUBLIC_KEYWORD),
+                fooClass.modifiers.keywordList,
+                message = "class"
+            )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA, InputFormat.KOTLIN)
+    @Test
+    fun `Test enum with abstract methods - method modifiers`() {
+        checkEnumWithAbstractMethods {
+            val testMethod = codebase.assertClass("test.pkg.Foo").methods.single()
+
+            assertEquals(
+                listOf(ModifierKeyword.PUBLIC_KEYWORD, ModifierKeyword.ABSTRACT_KEYWORD),
+                testMethod.modifiers.keywordList,
+                message = "method"
             )
         }
     }

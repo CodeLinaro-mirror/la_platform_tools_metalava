@@ -17,6 +17,9 @@
 package com.android.tools.metalava.model.testsuite.typeitem
 
 import com.android.tools.metalava.model.TypeItem
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
+import com.android.tools.metalava.model.testing.testTypeString
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.createAndroidModuleDescription
 import com.android.tools.metalava.testing.createCommonModuleDescription
@@ -25,6 +28,7 @@ import com.android.tools.metalava.testing.kotlin
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
+@SupportedInputFormats(InputFormat.KOTLIN)
 class CommonTypeAliasTest : BaseModelTest() {
 
     @Test
@@ -45,7 +49,7 @@ class CommonTypeAliasTest : BaseModelTest() {
             ),
         ) {
             val fooClass = codebase.assertClass("test.pkg.Foo")
-            val method = fooClass.methods().single()
+            val method = fooClass.methods.single()
             assertThat(method.kotlinLikeDescription())
                 .isEqualTo(
                     "fun method(): test.pkg.GenericBar<java.lang.String?,java.lang.Integer>?"
@@ -102,11 +106,11 @@ class CommonTypeAliasTest : BaseModelTest() {
         ) {
             val commonMethod =
                 codebase.assertClass("test.pkg.FooKt").assertMethod("common", emptyList())
-            assertion(commonMethod.returnType())
+            assertion(commonMethod.returnType)
 
             val androidMethod =
                 codebase.assertClass("test.pkg.Foo_androidKt").assertMethod("android", emptyList())
-            assertion(androidMethod.returnType())
+            assertion(androidMethod.returnType)
         }
     }
 
@@ -267,9 +271,9 @@ class CommonTypeAliasTest : BaseModelTest() {
                 ),
         ) {
             val actualParentClass = codebase.assertClass("test.pkg.ActualParentClass")
-            val actualParentClassType = actualParentClass.type()
+            val actualParentClassType = actualParentClass.type
             val commonChildClass = codebase.assertClass("test.pkg.CommonChildClass")
-            assertThat(commonChildClass.superClassType()).isEqualTo(actualParentClassType)
+            assertThat(commonChildClass.superClassType).isEqualTo(actualParentClassType)
         }
     }
 
@@ -305,10 +309,54 @@ class CommonTypeAliasTest : BaseModelTest() {
                 ),
         ) {
             val actualParentClass = codebase.assertClass("test.pkg.ActualParentClass")
-            val actualParentClassType = actualParentClass.type()
+            val actualParentClassType = actualParentClass.type
             val commonChildClass = codebase.assertClass("test.pkg.CommonChildClass")
-            assertThat(commonChildClass.superClassType()).isEqualTo(actualParentClassType)
-            assertThat(commonChildClass.superClassType()!!.modifiers.isNullable).isFalse()
+            assertThat(commonChildClass.superClassType).isEqualTo(actualParentClassType)
+            assertThat(commonChildClass.superClassType!!.modifiers.isNullable).isFalse()
+        }
+    }
+
+    @Test
+    fun `Test typealias for primitive used as type argument`() {
+        val commonSource =
+            kotlin(
+                "commonMain/src/test/pkg/Foo.kt",
+                """
+                    package test.pkg
+                    class AliasContainer : Iterable<Foo>() {
+                        fun method(lambda: (Foo) -> Unit) {}
+                    }
+                    expect open class Foo
+                """
+            )
+        val androidSource =
+            kotlin(
+                "androidMain/src/test/pkg/Foo.android.kt",
+                """
+                    package test.pkg
+                    actual typealias Foo = Int
+                """
+            )
+        runCodebaseTest(
+            inputSet(
+                androidSource,
+                commonSource,
+            ),
+            projectDescription =
+                createProjectDescription(
+                    createAndroidModuleDescription(arrayOf(androidSource)),
+                    createCommonModuleDescription(arrayOf(commonSource)),
+                ),
+        ) {
+            val aliasContainerClass = codebase.assertClass("test.pkg.AliasContainer")
+            assertThat(aliasContainerClass.interfaceTypes.joinToString { it.testTypeString() })
+                .isEqualTo(
+                    "java.lang.Iterable<java.lang.Integer>, kotlin.jvm.internal.markers.KMappedMarker"
+                )
+
+            val testMethod = aliasContainerClass.methods.single()
+            assertThat(testMethod.parameters.joinToString { it.type.testTypeString() })
+                .isEqualTo("kotlin.jvm.functions.Function1<? super java.lang.Integer,kotlin.Unit>")
         }
     }
 }

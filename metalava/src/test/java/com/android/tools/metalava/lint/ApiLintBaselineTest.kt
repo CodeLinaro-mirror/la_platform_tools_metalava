@@ -17,10 +17,9 @@
 package com.android.tools.metalava.lint
 
 import com.android.tools.metalava.DriverTest
-import com.android.tools.metalava.cli.common.ARG_HIDE
+import com.android.tools.metalava.api.ApiAnalysisIssues
 import com.android.tools.metalava.model.provider.Capability
 import com.android.tools.metalava.model.testing.RequiresCapabilities
-import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.restrictToSource
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
@@ -223,15 +222,11 @@ class ApiLintBaselineTest : DriverTest() {
                     "androidx.annotation.RestrictTo(androidx.annotation.RestrictTo.Scope.LIBRARY)"
                 ),
             extraArguments =
-                arrayOf(
-                    ARG_HIDE,
-                    "HiddenSuperclass",
-                    ARG_HIDE,
-                    "ProtectedMember",
-                    ARG_HIDE,
-                    "GetterOnBuilder",
-                    ARG_HIDE,
-                    Issues.INHERIT_CHANGES_SIGNATURE.name,
+                hiddenIssues(
+                    ApiAnalysisIssues.HIDDEN_SUPERCLASS,
+                    ApiLintIssues.PROTECTED_MEMBER,
+                    ApiLintIssues.GETTER_ON_BUILDER,
+                    ApiAnalysisIssues.INHERIT_CHANGES_SIGNATURE,
                 ),
             sourceFiles =
                 arrayOf(

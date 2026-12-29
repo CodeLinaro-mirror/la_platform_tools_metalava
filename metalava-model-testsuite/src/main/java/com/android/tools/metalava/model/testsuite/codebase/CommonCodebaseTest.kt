@@ -18,6 +18,8 @@ package com.android.tools.metalava.model.testsuite.codebase
 
 import com.android.tools.metalava.model.MethodItem
 import com.android.tools.metalava.model.api.flags.ApiFlags
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import kotlin.test.assertEquals
@@ -28,6 +30,7 @@ import org.junit.Test
 /** Common tests for implementations of [MethodItem]. */
 class CommonCodebaseTest : BaseModelTest() {
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test getTopLevelClassesFromSource`() {
         runSourceCodebaseTest(
@@ -47,12 +50,13 @@ class CommonCodebaseTest : BaseModelTest() {
                 """
             ),
         ) {
-            val classes = codebase.getTopLevelClassesFromSource()
+            val classes = codebase.topLevelClassesFromSource
 
             assertEquals(listOf(codebase.assertClass("test.pkg.Outer")), classes)
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test resolve nested class sets correct containing class`() {
         runSourceCodebaseTest(
@@ -68,10 +72,11 @@ class CommonCodebaseTest : BaseModelTest() {
         ) {
             val entryClass = codebase.assertResolvedClass("java.util.Map.Entry")
             val mapClass = codebase.assertResolvedClass("java.util.Map")
-            assertSame(entryClass.containingClass(), mapClass)
+            assertSame(entryClass.containingClass, mapClass)
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `Test resolve package`() {
         runCodebaseTest(
@@ -104,6 +109,7 @@ class CommonCodebaseTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `Test ApiFlags passed through to codebase config`() {
         val apiFlags = ApiFlags(emptyList())

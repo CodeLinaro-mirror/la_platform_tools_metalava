@@ -96,13 +96,20 @@ As mentioned above, Metalava can check for code practices that are against Googl
 guidelines via a lint mechanism. If you are adding a lint check to Metalava, you need to perform the
 following steps:
 
-1. Add your lint check in `ApiLint.kt` (metalava/src/main/java/com/android/tools/metalava/lint)
-2. Before submitting the CL, set the severity of your new issue to `Severity.HIDDEN`, which will make it possible for androidx_with_metalava to pass.
+1. Declare the issue in the appropriate `IssueSet` (for API lint, `ApiLintIssues.kt` in
+   `metalava/src/main/java/com/android/tools/metalava/lint/`) with a one-line `summary`, a verified
+   public `guidelineUrl` (when applicable), and the accurate `SuppressionMode`.
+2. Add a portable CommonMark companion doc at
+   `<module>/src/main/resources/META-INF/metalava/issues/<IssueName>.md` explaining why the issue
+   triggers, how to fix it, and any guideline divergences or enforcement limitations, then run
+   `./gradlew generateIssueDocs` to update `docs/issues/`.
+3. Implement your lint check in `ApiLint.kt` (`metalava/src/main/java/com/android/tools/metalava/lint`).
+4. Before submitting the CL, set the severity of your new issue to `Severity.HIDDEN`, which will make it possible for androidx_with_metalava to pass.
    1. In your tests, you can pass an extra argument to upgrade the severity of the issue to `ERROR`.
-3. Once the CL is submitted, update the prebuilt version of metalava we use for androidx. In AndroidX `frameworks/support` directory, run `development/update_metalava.sh <version number> <build ID>`.
+5. Once the CL is submitted, update the prebuilt version of metalava we use for androidx. In AndroidX `frameworks/support` directory, run `development/update_metalava.sh <version number> <build ID>`.
    1. The current version number can be found in `version.properties`, and the build ID can be found here: https://android-build.corp.google.com/build_explorer/branch/aosp-metalava-main/?gridSize=20&selectionType=MOST_RECENT_N_BUILDS&numBuilds=20&buildType=default
-4. Add an argument in MetalavaRunner.kt to upgrade the severity of your issue to error. Then, run `./gradlew updateApiLintBaseline` using the new metalava prebuilts you added
-5. After that, you could optionally update the default severity level of your issue in metalava
+6. Add an argument in MetalavaRunner.kt to upgrade the severity of your issue to error. Then, run `./gradlew updateApiLintBaseline` using the new metalava prebuilts you added
+7. After that, you could optionally update the default severity level of your issue in metalava
 
 ## Copying File Manually
 
@@ -121,6 +128,11 @@ $ cp out/something/baseline.txt frameworks/base/api/baseline.txt
 ```
 
 ## Existing Issues
+
+For the complete, up-to-date catalog of all Metalava diagnostic issues (including
+default severities, API guideline links, examples, and suppression guidance), see
+[docs/issues/index.md](docs/issues/index.md) or run
+`metalava help issues <IssueName>`.
 
 You can view the exact set of existing issues (current APIs that get flagged by
 API lint) by inspecting the baseline files in the source tree, but to get a

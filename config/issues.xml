@@ -1,0 +1,38 @@
+<!--
+  ~ Copyright (C) 2026 The Android Open Source Project
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<!--
+  ~ Shared issue severity configuration for Metalava's self-hosted API tracking.
+  ~
+  ~ Enforces hidden-reference and superclass soundness as errors so tracked APIs cannot silently
+  ~ leak hidden or private types.
+  -->
+<config xmlns="http://www.google.com/tools/metalava/config"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.google.com/tools/metalava/config ../metalava/src/main/resources/schemas/config.xsd">
+  <issues>
+    <!-- Hidden-reference and signature soundness (fail fast on leaks). -->
+    <issue name="HiddenAbstractMethod" severity="error"/>
+    <issue name="HiddenSuperclass" severity="error"/>
+    <issue name="PrivateSuperclass" severity="error"/>
+    <issue name="ReferencesHidden" severity="error"/>
+    <issue name="ShowingMemberInHiddenClass" severity="error"/>
+
+    <!-- Host-JVM library overrides for Android-SDK-specific API lint checks. -->
+    <issue name="Enum" severity="hidden"/>
+    <issue name="InternalClasses" severity="hidden"/>
+    <issue name="UserHandleName" severity="hidden"/>
+  </issues>
+</config>

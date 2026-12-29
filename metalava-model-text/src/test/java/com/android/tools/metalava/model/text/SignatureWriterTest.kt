@@ -44,7 +44,7 @@ class SignatureWriterTest {
     }
 
     @Test
-    fun `Write header only when not-empty (not-empty)`() {
+    fun `Write header only when not-empty - not-empty`() {
         val output = runTest {
             it.write("text1\n")
             it.write("text2\n")
@@ -63,8 +63,28 @@ class SignatureWriterTest {
     }
 
     @Test
-    fun `Write header only when not-empty (empty)`() {
+    fun `Write header only when not-empty - empty`() {
         val output = runTest {}
         assertEquals("", output)
+    }
+
+    @Test
+    fun `Test stripAndroidxAnnotationPrefix`() {
+        assertEquals(
+            "@Nullable",
+            SignatureWriter.stripAndroidxAnnotationPrefix("@androidx.annotation.Nullable"),
+        )
+        assertEquals(
+            "java.util.List<@NonNull java.lang.String>",
+            SignatureWriter.stripAndroidxAnnotationPrefix(
+                "java.util.List<@androidx.annotation.NonNull java.lang.String>"
+            ),
+        )
+        assertEquals(
+            "java.util.List<@android.annotation.NonNull java.lang.String>",
+            SignatureWriter.stripAndroidxAnnotationPrefix(
+                "java.util.List<@android.annotation.NonNull java.lang.String>"
+            ),
+        )
     }
 }

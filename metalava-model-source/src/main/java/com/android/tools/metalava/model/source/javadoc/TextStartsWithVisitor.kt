@@ -16,6 +16,10 @@
 
 package com.android.tools.metalava.model.source.javadoc
 
+import com.android.tools.metalava.model.source.markdown.MarkdownContent
+import org.commonmark.node.Paragraph
+import org.commonmark.node.Text
+
 internal class TextStartsWithVisitor(private val predicate: (String) -> Boolean) :
     JavadocContentPredicate {
     override fun visit(list: JavadocContentList) = list.contents[0].accept(this)
@@ -23,4 +27,10 @@ internal class TextStartsWithVisitor(private val predicate: (String) -> Boolean)
     override fun visit(inlineTag: JavadocInlineTag) = false
 
     override fun visit(text: JavadocText) = predicate(text.contents)
+
+    override fun visit(markdown: MarkdownContent): Boolean {
+        val firstBlock = markdown.document.firstChild as? Paragraph ?: return false
+        val firstLiteral = (firstBlock.firstChild as? Text)?.literal ?: return false
+        return firstLiteral.isNotEmpty() && predicate(firstLiteral)
+    }
 }

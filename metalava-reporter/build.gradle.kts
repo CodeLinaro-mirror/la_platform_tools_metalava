@@ -22,7 +22,10 @@ plugins {
 }
 
 dependencies {
+    embedApi(project(":metalava-api-reporter"))
+
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinTest)
+    testImplementation(libs.kotlinTestJUnit)
 }

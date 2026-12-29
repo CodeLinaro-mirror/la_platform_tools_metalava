@@ -22,6 +22,7 @@ import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.ParameterItem
 import com.android.tools.metalava.model.RecordComponentItem
 import com.android.tools.metalava.model.SelectableItem
+import com.android.tools.metalava.model.testOrTrue
 import com.android.tools.metalava.reporter.FileLocation
 import com.android.tools.metalava.reporter.Issues
 import com.android.tools.metalava.reporter.Reportable
@@ -31,9 +32,12 @@ import com.android.tools.metalava.reporter.Severity
 /** [Reporter] that filters out items that are not relevant for the current API surface. */
 class FilteringReporter(
     private val delegateReporter: Reporter,
-    private val oldCodebase: Codebase?,
-    private val filterEmit: FilterPredicate
+    private val oldCodebaseProvider: () -> Codebase?,
+    private val filterEmit: FilterPredicate?,
 ) : Reporter by delegateReporter {
+    /** Lazily resolved previously released codebase, fetched at most once. */
+    private val oldCodebase: Codebase? by lazy(LazyThreadSafetyMode.NONE) { oldCodebaseProvider() }
+
     override fun report(
         id: Issues.Issue,
         reportable: Reportable?,
@@ -55,7 +59,7 @@ class FilteringReporter(
                     // almost always inherit from `java.lang.Object`. That will break the test as it
                     // expects to see both methods implemented directly on a class, and inherited
                     // methods are explicitly not allowed.
-                    Issues.EQUALS_AND_HASH_CODE -> false
+                    ApiLintIssues.EQUALS_AND_HASH_CODE -> false
 
                     // Inherit by default.
                     else -> true
@@ -70,19 +74,23 @@ class FilteringReporter(
 
             actualMaximumSeverity = minOf(actualMaximumSeverity, computedMaximumSeverity)
 
-            if (item.effectivelyDeprecated && previousItem?.effectivelyDeprecated != false) {
+            if (
+                id != ApiLintIssues.INVALID_SDK_EXTENSION_API &&
+                    item.effectivelyDeprecated &&
+                    previousItem?.effectivelyDeprecated != false
+            ) {
                 return false
             }
 
             val testItem =
                 when (item) {
-                    is ParameterItem -> item.containingCallable()
+                    is ParameterItem -> item.parent
                     is SelectableItem -> item
-                    is RecordComponentItem -> item.containingClass()
+                    is RecordComponentItem -> item.containingClass
                     else -> error("Unknown item $item")
                 }
 
-            if (!filterEmit.test(testItem)) {
+            if (!filterEmit.testOrTrue(testItem)) {
                 return false
             }
         }
@@ -103,10 +111,10 @@ class FilteringReporter(
      */
     private fun computeMaximumSeverity(item: Item, previousItem: Item?, issue: Issues.Issue) =
         when {
-            // FlaggedApi issues are always treated as an error even if they do appear in the
-            // previously released API because they are being reported because there is a change
-            // compared with the previously released API.
-            issue == Issues.UNFLAGGED_API || issue == Issues.UNEXPORTED_FLAGGED_API -> {
+            // SdkExtensionApi issues are always reported even if they do appear in the previously
+            // released API because they are being reported because there is a change compared with
+            // the previously released API.
+            issue == ApiLintIssues.INVALID_SDK_EXTENSION_API -> {
                 Severity.ERROR
             }
 

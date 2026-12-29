@@ -29,7 +29,8 @@ internal class ApiJsonPrinter : ApiPrinter {
 
     override fun toString() = "JSON"
 
-    private fun Api.toJson() = classes.map { it.toJson() }
+    /** Converts this [Api] to a JSON-serializable list of classes in sorted order. */
+    private fun Api.toJson() = classes.sorted().map { it.toJson() }
 
     private fun ApiClass.toJson() =
         toJson("class") +

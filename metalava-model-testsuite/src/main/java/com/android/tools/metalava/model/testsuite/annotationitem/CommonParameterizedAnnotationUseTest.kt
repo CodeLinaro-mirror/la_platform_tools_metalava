@@ -19,7 +19,6 @@ package com.android.tools.metalava.model.testsuite.annotationitem
 import com.android.tools.lint.checks.infrastructure.TestFile
 import com.android.tools.metalava.model.AnnotationItem
 import com.android.tools.metalava.model.AnnotationUse
-import com.android.tools.metalava.model.junit4.ParameterFilter
 import com.android.tools.metalava.model.provider.InputFormat
 import com.android.tools.metalava.model.testing.CodebaseCreatorConfig
 import com.android.tools.metalava.model.testsuite.BaseModelTest
@@ -28,6 +27,7 @@ import com.android.tools.metalava.testing.EntryPoint
 import com.android.tools.metalava.testing.EntryPointCallerRule
 import com.android.tools.metalava.testing.EntryPointCallerTracker
 import com.android.tools.metalava.testing.KnownSourceFiles
+import com.android.tools.metalava.testing.junit4.ParameterFilter
 import com.android.tools.metalava.testing.kotlin
 import kotlin.test.assertEquals
 import org.junit.Rule
@@ -135,8 +135,16 @@ class CommonParameterizedAnnotationUseTest : BaseModelTest() {
 
     @Test
     fun `Test annotation use`() {
+        val testFixture =
+            TestFixture(
+                // Disable the supported InputFormat check as this test is already parameterized and
+                // filtered by InputFormat.
+                checkSupportedInputFormats = false,
+            )
+
         runCodebaseTest(
             params.testFile,
+            testFixture = testFixture,
         ) {
             val testClass = codebase.assertClass(params.className)
             assertEquals(params.expectedAnnotationUse, testClass.annotationClass.annotationUse)

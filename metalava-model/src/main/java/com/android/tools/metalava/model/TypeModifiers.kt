@@ -16,6 +16,8 @@
 
 package com.android.tools.metalava.model
 
+import com.android.tools.metalava.api.model.ApiNullability
+
 /**
  * Modifiers for a [TypeItem], analogous to [ModifierList]s for [Item]s. Contains type-use
  * annotation information.
@@ -58,6 +60,18 @@ private constructor(
     /** Whether the [nullability] is [TypeNullability.PLATFORM]. */
     val isPlatformNullability
         get() = nullability == TypeNullability.PLATFORM
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TypeModifiers) return false
+        return nullability == other.nullability && annotations == other.annotations
+    }
+
+    override fun hashCode(): Int {
+        var result = nullability.hashCode()
+        result = 31 * result + annotations.hashCode()
+        return result
+    }
 
     companion object {
         /** Get an empty (no annotations) [TypeModifiers] for [typeNullability]. */
@@ -141,3 +155,12 @@ enum class TypeNullability(
         }
     }
 }
+
+/** Converts this internal [TypeNullability] to the corresponding public [ApiNullability]. */
+fun TypeNullability.toApiNullability(): ApiNullability =
+    when (this) {
+        TypeNullability.NONNULL -> ApiNullability.NONNULL
+        TypeNullability.NULLABLE -> ApiNullability.NULLABLE
+        TypeNullability.PLATFORM -> ApiNullability.PLATFORM
+        TypeNullability.UNDEFINED -> ApiNullability.UNDEFINED
+    }

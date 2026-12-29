@@ -16,11 +16,10 @@
 
 package com.android.tools.metalava.cli.common
 
-import com.android.SdkConstants
+import com.android.tools.metalava.DOT_JAR
 import com.github.ajalt.clikt.completion.CompletionCandidates
 import com.github.ajalt.clikt.core.GroupableOption
 import com.github.ajalt.clikt.core.ParameterHolder
-import com.github.ajalt.clikt.output.HelpFormatter
 import com.github.ajalt.clikt.output.HelpFormatter.ParameterHelp.Option
 import com.github.ajalt.clikt.parameters.arguments.ProcessedArgument
 import com.github.ajalt.clikt.parameters.arguments.RawArgument
@@ -32,6 +31,7 @@ import com.github.ajalt.clikt.parameters.options.OptionWithValues
 import com.github.ajalt.clikt.parameters.options.RawOption
 import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.default
+import com.github.ajalt.clikt.parameters.options.help
 import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.split
@@ -174,7 +174,7 @@ internal fun stringToExistingDirOrFile(value: String): File {
  */
 internal fun stringToExistingDirOrJar(value: String): File {
     val file = fileForPathInner(value)
-    if (!file.isDirectory && !(file.path.endsWith(SdkConstants.DOT_JAR) && file.isFile)) {
+    if (!file.isDirectory && !(file.path.endsWith(DOT_JAR) && file.isFile)) {
         cliError("$file is not a jar or directory")
     }
     return file
@@ -277,20 +277,22 @@ internal fun stringToNewOrExistingFile(value: String): File {
  * Allows multiple options to be supplied, each of which is split into a list based on [delimiter]
  * and then concatenates the resulting lists together into a single list.
  */
-fun <EachT : Any, ValueT> NullableOption<EachT, ValueT>.splitMultiple(delimiter: String) =
+fun <EachT : Any, ValueT> NullableOption<EachT, ValueT>.splitMultiple(
+    delimiter: String,
+    required: Boolean = false,
+) =
     // Split each option into a list separated by delimiter
     split(delimiter)
         // Allow multiple options to be specified producing a list of lists.
-        .multiple()
+        .multiple(required = required)
         // Flatten the list of lists into a single list.
         .map { it.flatten() }
 
-// Unicode Next Line (NEL) character which forces Clikt to insert a new line instead of just
-// collapsing the `\n` into adjacent spaces. Acts like an HTML <br/>.
-const val HARD_NEWLINE = "\u0085"
-
-// Two consecutive newline characters will result in a blank line in the Clikt formatted output.
+// Two consecutive newline characters will result in a blank line in the formatted output.
 const val BLANK_LINE = "\n\n"
+
+/** Matches newlines followed by a non-newline line for list-item continuation indentation. */
+private val CONTINUATION_LINE_REGEX = Regex("\n(?=[^\n])")
 
 /**
  * Create a property delegate for an enum.
@@ -345,167 +347,88 @@ internal fun <T : Enum<T>> ParameterHolder.nonInlineEnumOption(
 
     // Get the help representation of the default value.
     val defaultForHelp = enumLabelGetter(default)
+    val defaultInDefinitionList = defaultForHelp in labelToEnumValue
 
-    val constructedHelp = buildString {
-        append(help)
-        appendDefinitionListHelp(
-            labelToEnumValue.entries.map { (label, enumValue) ->
-                label to enumValueHelpGetter(enumValue)
-            }
-        )
-    }
-
-    return option(names = names, help = constructedHelp)
+    return option(names = names)
         .choice(labelToEnumValue)
-        .default(default, defaultForHelp = defaultForHelp)
+        .default(
+            default,
+            defaultForHelp = if (defaultInDefinitionList) "" else defaultForHelp,
+        )
+        .help {
+            buildString {
+                append(help)
+                appendDefinitionListHelp(
+                    definitionList =
+                        labelToEnumValue.entries.map { (label, enumValue) ->
+                            label to enumValueHelpGetter(enumValue)
+                        },
+                    defaultTerm = if (defaultInDefinitionList) defaultForHelp else null,
+                )
+            }
+        }
 }
 
 /**
- * Build definition list help.
+ * Build CommonMark definition list help with `**...**` bolded terms.
  *
  * @param definitionList is a list of [Pair]s, where [Pair.first] is the term being defined and
  *   [Pair.second] is the definition of that term.
  * @param termPrefix the prefix to add before each term being defined, e.g. `* ` to represent a
  *   bullet list.
+ * @param defaultTerm optional term name to annotate with ` (default)` after the styled term.
  */
 fun buildDefinitionListHelp(
     definitionList: List<Pair<String, String>>,
     termPrefix: String = "",
+    defaultTerm: String? = null,
 ): String {
-    return buildString { appendDefinitionListHelp(definitionList, termPrefix) }
+    return buildString {
+        appendDefinitionListHelp(
+            definitionList = definitionList,
+            termPrefix = termPrefix,
+            defaultTerm = defaultTerm,
+        )
+    }
 }
 
 /**
- * Append help for what is effectively a definition list, e.g. `<dl>...</dl>` in HTML.
+ * Append CommonMark help for what is effectively a definition list, e.g. `<dl>...</dl>` in HTML.
  *
- * Each entry in the list has a term that is being defined and the definition of that term. If the
- * terminal supports it then the term will be in bold. The term and definition are separate by ` -
- * `.
+ * Each entry in the list has a term wrapped in CommonMark `**...**` emphasis (so
+ * [MetalavaHelpFormatter] composes bold styling cleanly with inline code spans) followed by ` - `
+ * and the term definition.
  *
  * @param definitionList is a list of [Pair]s, where [Pair.first] is the term being defined and
  *   [Pair.second] is the definition of that term.
  * @param termPrefix the prefix to add before each term being defined, e.g. `* ` to represent a
  *   bullet list.
+ * @param defaultTerm optional term name to annotate with ` (default)` after the styled term.
  */
 private fun StringBuilder.appendDefinitionListHelp(
     definitionList: List<Pair<String, String>>,
     termPrefix: String = "",
+    defaultTerm: String? = null,
 ) {
     append(BLANK_LINE)
     for ((term, body) in definitionList) {
-        // This must match the pattern used in MetalavaHelpFormatter.styleEnumHelpTextIfNeeded
-        // which is used to deconstruct this.
-        append(constructStyleableChoiceOption(term, termPrefix))
+        append(BLANK_LINE)
+        append(termPrefix)
+        append("**").append(term).append("**")
+        if (term == defaultTerm) {
+            append(" (default)")
+        }
         append(" - ")
-        append(body)
+        if (termPrefix.isNotEmpty()) {
+            // Indent non-empty continuation lines so multi-paragraph bodies and fenced code blocks
+            // remain inside the CommonMark list item opened by termPrefix.
+            val indent = " ".repeat(termPrefix.length)
+            append(body.replace(CONTINUATION_LINE_REGEX, "\n$indent"))
+        } else {
+            append(body)
+        }
         append(BLANK_LINE)
     }
-}
-
-/**
- * Construct a styleable choice option.
- *
- * This prefixes and suffixes the choice option with `**` (like Markdown) so that they can be found
- * in the help text using [deconstructStyleableChoiceOption] and replaced with actual styling
- * sequences if needed.
- */
-private fun constructStyleableChoiceOption(value: String, prefix: String = "") =
-    "$BLANK_LINE$prefix**$value**"
-
-/**
- * A regular expression that will match choice options created using
- * [constructStyleableChoiceOption].
- */
-private val deconstructStyleableChoiceOption = """$BLANK_LINE(.*?)(\*\*([^*]+)\*\*)""".toRegex()
-
-/**
- * The index of the group in [deconstructStyleableChoiceOption] that matches the prefix provided to
- * [constructStyleableChoiceOption].
- */
-private const val PREFIX_GROUP_INDEX = 1
-
-/**
- * The index of the group in [deconstructStyleableChoiceOption] that must be replaced by
- * [replaceChoiceOption].
- */
-private const val REPLACEMENT_GROUP_INDEX = PREFIX_GROUP_INDEX + 1
-
-/**
- * The index of the group in [deconstructStyleableChoiceOption] that contains the label that will be
- * transformed by [replaceChoiceOption].
- */
-private const val LABEL_GROUP_INDEX = REPLACEMENT_GROUP_INDEX + 1
-
-/**
- * Replace the choice option (i.e. the value passed to [constructStyleableChoiceOption]) with the
- * result of calling the [transformer] on it.
- *
- * This must only be called on a [MatchResult] found using the [deconstructStyleableChoiceOption]
- * regular expression.
- */
-private fun MatchResult.replaceChoiceOption(
-    builder: StringBuilder,
-    transformer: (String) -> String
-) {
-    // Get the text for the label of the choice option.
-    val labelGroup =
-        groups[LABEL_GROUP_INDEX] ?: error("label group $LABEL_GROUP_INDEX not found in $this")
-    val label = labelGroup.value
-
-    // Transform the label.
-    val transformedLabel = transformer(label)
-
-    // Replace the label and the surrounding style markers but not the leading blank line or prefix
-    // with the transformed label.
-    val replacementGroup =
-        groups[REPLACEMENT_GROUP_INDEX]
-            ?: error("replacement group $REPLACEMENT_GROUP_INDEX not found in $this")
-    builder.replace(replacementGroup.range.first, replacementGroup.range.last + 1, transformedLabel)
-}
-
-/**
- * Scan [help] using [deconstructStyleableChoiceOption] for enum value help created using
- * [constructStyleableChoiceOption] and if it was found then style it using the [terminal].
- *
- * If an enum value is found that matches the value of the [HelpFormatter.Tags.DEFAULT] tag in
- * [tags] then annotate is as the default and remove the tag, so it is not added by the default help
- * formatter.
- */
-internal fun styleEnumHelpTextIfNeeded(
-    help: String,
-    tags: MutableMap<String, String>,
-    terminal: Terminal
-): String {
-    val defaultForHelp = tags[HelpFormatter.Tags.DEFAULT]
-
-    // Find all styleable choice options in the help text. If there are none then just return
-    // and use the default rendering.
-    val matchResults = deconstructStyleableChoiceOption.findAll(help).toList()
-    if (matchResults.isEmpty()) {
-        return help
-    }
-
-    val styledHelp = buildString {
-        append(help)
-
-        // Iterate over the matches in reverse order replacing any styleable choice options
-        // with styled versions.
-        for (matchResult in matchResults.reversed()) {
-            matchResult.replaceChoiceOption(this) { optionValue ->
-                val styledOptionValue = terminal.bold(optionValue)
-                if (optionValue == defaultForHelp) {
-                    // Remove the default value from the tags so it is not included in the help.
-                    tags.remove(HelpFormatter.Tags.DEFAULT)
-
-                    "$styledOptionValue (default)"
-                } else {
-                    styledOptionValue
-                }
-            }
-        }
-    }
-
-    return styledHelp
 }
 
 /**
@@ -531,10 +454,10 @@ private class PostTransformDelegate<I, O>(
 
     override fun provideDelegate(
         thisRef: ParameterHolder,
-        prop: KProperty<*>
+        property: KProperty<*>,
     ): ReadOnlyProperty<ParameterHolder, O> {
         // Make sure that the wrapped option has registered itself properly.
-        val providedDelegate = delegate.provideDelegate(thisRef, prop)
+        val providedDelegate = delegate.provideDelegate(thisRef, property)
         check(providedDelegate == delegate) {
             "expected $delegate to return itself but it returned $providedDelegate"
         }
@@ -596,16 +519,22 @@ fun ParameterHolder.compositeSideEffectOption(
             .flatMap { option -> option.names.map { it to option }.asSequence() }
             .toMap()
     val names = optionByName.keys.toTypedArray()
-    val help = constructCompositeOptionHelp(optionByName.values.map { it.optionHelp })
-    return sideEffectOption(
-        names = names,
-        help = help,
-        action = {
-            val option = optionByName[name]!!
-            val action = option.action
-            this.action(it)
+    return option(names = names)
+        .help {
+            constructCompositeOptionHelp(
+                optionByName.values.map { it.optionHelp(context) },
+            )
         }
-    )
+        .copy(
+            transformValue = {
+                val option = optionByName[name]!!
+                val action = option.action
+                this.action(it)
+            },
+            transformEach = {},
+            transformAll = {},
+            validator = {},
+        )
 }
 
 /**
@@ -684,12 +613,12 @@ class StructuredOptionName<T>(private val delegate: OptionDelegate<T>) :
 
     override fun provideDelegate(
         thisRef: ParameterHolder,
-        prop: KProperty<*>
+        property: KProperty<*>,
     ): ReadOnlyProperty<ParameterHolder, T> {
         // If no names are provided then delegate this to the built-in method to infer the option
         // name as that name is guaranteed not to contain a ':'.
         if (names.isEmpty()) {
-            return delegate.provideDelegate(thisRef, prop)
+            return delegate.provideDelegate(thisRef, property)
         }
         require(secondaryNames.isEmpty()) {
             "Secondary option names are only allowed on flag options."

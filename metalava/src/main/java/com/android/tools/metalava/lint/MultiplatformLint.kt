@@ -16,8 +16,14 @@
 
 package com.android.tools.metalava.lint
 
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_DEPRECATION_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_EXPERIMENTAL_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_HIDE_SHOW_ANNOTATION_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_MODIFIER_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_REIFIED_MISMATCH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_SIGNATURE_CLASH
+import com.android.tools.metalava.lint.ApiLintIssues.KMP_VISIBILITY_MISMATCH
 import com.android.tools.metalava.model.ClassKind
-import com.android.tools.metalava.model.ClassOrigin
 import com.android.tools.metalava.model.VisibilityLevel
 import com.android.tools.metalava.model.multiplatform.BaseMultiplatformItemVisitor
 import com.android.tools.metalava.model.multiplatform.MultiplatformClassItem
@@ -29,46 +35,11 @@ import com.android.tools.metalava.model.multiplatform.MultiplatformPropertyItem
 import com.android.tools.metalava.model.multiplatform.MultiplatformTypeParameterListOwner
 import com.android.tools.metalava.model.multiplatform.SourceSetDependent
 import com.android.tools.metalava.reporter.Issues.Issue
-import com.android.tools.metalava.reporter.Issues.KMP_DEPRECATION_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_EXPERIMENTAL_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_HIDE_SHOW_ANNOTATION_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_MODIFIER_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_ORIGIN_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_REIFIED_MISMATCH
-import com.android.tools.metalava.reporter.Issues.KMP_SIGNATURE_CLASH
-import com.android.tools.metalava.reporter.Issues.KMP_VISIBILITY_MISMATCH
 import com.android.tools.metalava.reporter.Reporter
 
 class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor() {
     fun check(codebase: MultiplatformCodebase) {
         codebase.accept(this)
-    }
-
-    override fun skip(item: MultiplatformItem<*>): Boolean {
-        if (item is MultiplatformClassItem) {
-            val originToSourceSet = item.origin.valueToSourceSet { it }
-            // It seems unlikely a class would be defined in sources in one source set and on the
-            // classpath in another, but if it happens, report it and run lint checks.
-            if (originToSourceSet.size > 1) {
-                val originDescriptions =
-                    originToSourceSet.entries.joinToString { (origin, sourceSets) ->
-                        "$origin in $sourceSets"
-                    }
-                reporter.report(
-                    KMP_ORIGIN_MISMATCH,
-                    item,
-                    "$item has different origins in different source sets: $originDescriptions"
-                )
-                return false
-            }
-            // Skip processing any items that were not defined in source.
-            return originToSourceSet.keys.single() != ClassOrigin.COMMAND_LINE
-        }
-
-        // For anything other than classes, always check the item. This includes items which are not
-        // part of the API surface, because several of the checks ensure that whether an element is
-        // part of the API surface is the same between source sets.
-        return false
     }
 
     /**
@@ -114,7 +85,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
         if (item is MultiplatformPackageItem) return
 
         checkTrueFalseMismatch(
-            item.modifiers.valueToSourceSet { it.isDeprecated() },
+            item.modifiers.valueToSourceSet { it.isDeprecated },
             item,
             "deprecated",
             KMP_DEPRECATION_MISMATCH,
@@ -137,7 +108,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
 
         checkTrueFalseMismatch(
             item.modifiers.valueToSourceSet {
-                it.annotations().any { annotationItem -> annotationItem.isHideAnnotation() }
+                it.annotations.any { annotationItem -> annotationItem.isHideAnnotation() }
             },
             item,
             "hidden with an annotation",
@@ -146,7 +117,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
 
         checkTrueFalseMismatch(
             item.modifiers.valueToSourceSet {
-                it.annotations().any { annotationItem -> annotationItem.isShowAnnotation() }
+                it.annotations.any { annotationItem -> annotationItem.isShowAnnotation() }
             },
             item,
             "shown with an annotation",
@@ -155,7 +126,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
 
         checkTrueFalseMismatch(
             item.modifiers.valueToSourceSet {
-                it.annotations().any { annotationItem ->
+                it.annotations.any { annotationItem ->
                     annotationItem.isSuppressCompatibilityAnnotation()
                 }
             },
@@ -179,7 +150,7 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
             }
         if (nonTypeAliasModifiers.keys.size > 1) {
             checkTrueFalseMismatch(
-                nonTypeAliasModifiers.valueToSourceSet { it.isFinal() },
+                nonTypeAliasModifiers.valueToSourceSet { it.isFinal },
                 classItem,
                 "final",
                 KMP_MODIFIER_MISMATCH,
@@ -191,12 +162,12 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
         // Find items which are not expect/actual.
         val nonExpectActual =
             item.modifiers
-                .filter { (_, modifiers) -> !modifiers.isExpect() && !modifiers.isActual() }
+                .filter { (_, modifiers) -> !modifiers.isExpect && !modifiers.isActual }
                 .keys
         if (nonExpectActual.isNotEmpty()) {
             // Skip this check on private items since they can be treated as a per-source-set
             // implementation detail.
-            val visibility = item.modifiers.values.map { it.getVisibilityLevel() }.toSet()
+            val visibility = item.modifiers.values.map { it.visibilityLevel }.toSet()
             if (visibility.singleOrNull() == VisibilityLevel.PRIVATE) return
 
             // Find all files where this item is defined. Only report an issue if there is more than
@@ -215,14 +186,14 @@ class MultiplatformLint(val reporter: Reporter) : BaseMultiplatformItemVisitor()
 
     override fun visitMethodItem(methodItem: MultiplatformMethodItem) {
         checkTrueFalseMismatch(
-            methodItem.modifiers.valueToSourceSet { it.isOperator() },
+            methodItem.modifiers.valueToSourceSet { it.isOperator },
             methodItem,
             "operator",
             KMP_MODIFIER_MISMATCH,
         )
 
         checkTrueFalseMismatch(
-            methodItem.modifiers.valueToSourceSet { it.isInfix() },
+            methodItem.modifiers.valueToSourceSet { it.isInfix },
             methodItem,
             "infix",
             KMP_MODIFIER_MISMATCH,

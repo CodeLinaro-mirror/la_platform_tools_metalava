@@ -26,6 +26,8 @@ import org.gradle.api.attributes.Category
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.named
 import org.gradle.work.DisableCachingByDefault
@@ -41,6 +43,7 @@ abstract class CreateAggregateLibraryBuildInfoFileTask : DefaultTask() {
 
     /** List of each build_info.txt file for each project. */
     @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val libraryBuildInfoFiles: ConfigurableFileCollection
 
     @OutputFile
@@ -120,7 +123,7 @@ fun Project.setUpAggregateBuildInfoFileTask() {
     }
     subprojects { subproject ->
         buildInfoConsumer.configure {
-            it.dependencies.add(dependencies.create(subproject))
+            it.dependencies.add(dependencies.project(subproject.path))
         }
     }
     val buildInfoCollection = buildInfoConsumer.map {

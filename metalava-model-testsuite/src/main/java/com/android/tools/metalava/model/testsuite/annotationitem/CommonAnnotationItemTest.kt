@@ -19,15 +19,18 @@ package com.android.tools.metalava.model.testsuite.annotationitem
 import com.android.tools.metalava.model.ANNOTATION_ATTR_VALUE
 import com.android.tools.metalava.model.ANNOTATION_IN_ALL_STUBS
 import com.android.tools.metalava.model.AnnotationItem
+import com.android.tools.metalava.model.BaseAnnotationManager
 import com.android.tools.metalava.model.BaseItemVisitor
 import com.android.tools.metalava.model.ClassKind
 import com.android.tools.metalava.model.Item
 import com.android.tools.metalava.model.PrimitiveTypeItem.Primitive
-import com.android.tools.metalava.model.annotation.AnnotationFilter
-import com.android.tools.metalava.model.annotation.DefaultAnnotationManager
+import com.android.tools.metalava.model.api.ApiSurfaceRules
+import com.android.tools.metalava.model.api.ApiSurfaceSelector
+import com.android.tools.metalava.model.api.SurfaceSelectionRule
+import com.android.tools.metalava.model.api.surface.ApiSurfaces
 import com.android.tools.metalava.model.noOpAnnotationManager
-import com.android.tools.metalava.model.provider.Capability
-import com.android.tools.metalava.model.testing.RequiresCapabilities
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testing.classTypeItem
 import com.android.tools.metalava.model.testing.testTypeString
 import com.android.tools.metalava.model.testing.value.annotationItem
@@ -47,8 +50,10 @@ import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.test.fail
 import org.junit.Test
 
@@ -96,7 +101,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         foo.accept(
             object : BaseItemVisitor() {
                 override fun visitItem(item: Item) {
-                    item.modifiers.annotations().forEach {
+                    item.modifiers.annotations.forEach {
                         addDetails(it.fileLocation, it.toString())
                     }
                     addDetails(item.fileLocation, item.describe())
@@ -108,9 +113,9 @@ class CommonAnnotationItemTest : BaseModelTest() {
         assertEquals(expectedLocations.trimIndent(), actualLocations)
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
-    fun `annotation location (java)`() {
+    fun `annotation location - java`() {
         runCodebaseTest(
             inputSet(
                 lineBefore,
@@ -157,9 +162,9 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.KOTLIN)
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
-    fun `annotation location (kotlin)`() {
+    fun `annotation location - kotlin`() {
         runCodebaseTest(
             inputSet(
                 lineBefore,
@@ -238,13 +243,14 @@ class CommonAnnotationItemTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Anno")
             val annotationClass = codebase.assertResolvedClass("java.lang.annotation.Annotation")
-            assertSame(annotationClass, testClass.interfaceTypes().single().resolveClass(codebase))
+            assertSame(annotationClass, testClass.interfaceTypes.single().resolveClass(codebase))
 
             // Make sure that the super type of all annotations is treated as an interface.
             assertEquals(ClassKind.INTERFACE, annotationClass.classKind)
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with annotation values`() {
         runCodebaseTest(
@@ -291,7 +297,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -308,6 +314,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with boolean values`() {
         runCodebaseTest(
@@ -350,7 +357,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -362,6 +369,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with char values`() {
         runCodebaseTest(
@@ -404,7 +412,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -416,6 +424,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with class values`() {
         runCodebaseTest(
@@ -458,7 +467,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val testClassTypeItem = classTypeItem("test.pkg.Test")
             val testClassObjectValue = classObjectValue(testClassTypeItem)
@@ -481,6 +490,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with number values`() {
         runCodebaseTest(
@@ -583,7 +593,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -605,6 +615,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with string values`() {
         runCodebaseTest(
@@ -647,7 +658,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -659,6 +670,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation array values with single element`() {
         runCodebaseTest(
@@ -693,7 +705,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             // It is expected to be of array type
             val expectedAnno =
@@ -705,6 +717,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation array values with single array element`() {
         runCodebaseTest(
@@ -739,7 +752,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             // It is expected to be of array type
             val expectedAnno =
@@ -751,6 +764,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with enum values`() {
         runCodebaseTest(
@@ -803,7 +817,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -830,6 +844,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with constant literal value in int attribute`() {
         runCodebaseTest(
@@ -867,7 +882,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -878,6 +893,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with constant literal value in int array attribute`() {
         runCodebaseTest(
@@ -915,7 +931,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -988,7 +1004,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val intValue = anno.assertAttribute("intValue").value
             assertValuesAreStrictlyEqual(
@@ -1080,11 +1096,10 @@ class CommonAnnotationItemTest : BaseModelTest() {
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
 
-            testClass
-                .methods()
-                .single { it.name() == "method1" }
+            testClass.methods
+                .single { it.name == "method1" }
                 .let { methodItem ->
-                    val annotation = methodItem.modifiers.annotations().single()
+                    val annotation = methodItem.modifiers.annotations.single()
 
                     val value = annotation.assertAttribute(ANNOTATION_ATTR_VALUE).value
                     assertValuesAreStrictlyEqual(
@@ -1094,11 +1109,10 @@ class CommonAnnotationItemTest : BaseModelTest() {
                     )
                 }
 
-            testClass
-                .methods()
-                .single { it.name() == "method2" }
+            testClass.methods
+                .single { it.name == "method2" }
                 .let { methodItem ->
-                    val annotation = methodItem.modifiers.annotations().single()
+                    val annotation = methodItem.modifiers.annotations.single()
 
                     val value = annotation.assertAttribute(ANNOTATION_ATTR_VALUE).value
                     assertValuesAreStrictlyEqual(
@@ -1122,7 +1136,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `annotation with compound expression values`() {
         runCodebaseTest(
@@ -1147,7 +1161,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1179,13 +1193,13 @@ class CommonAnnotationItemTest : BaseModelTest() {
             )
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val property = testClass.properties().single()
+            val property = testClass.properties.single()
 
             // Test the annotation on the property (the @get:Anno).
             // This comes from the KaValueFactory, which does not have information about the
             // underlying value being an int.
             val expectedValueKa = primitiveValueForKind(attributePrimitive, underlyingKaValue)
-            property.modifiers.annotations().single().let { anno ->
+            property.modifiers.annotations.single().let { anno ->
                 assertValuesAreStrictlyEqual(
                     expectedValueKa,
                     anno.assertAttribute("attr").value,
@@ -1199,8 +1213,8 @@ class CommonAnnotationItemTest : BaseModelTest() {
             val expectedValuePsi = primitiveValueForKind(attributePrimitive, 12)
             val setter = property.setter
             assertNotNull(setter, message = "setter method")
-            val parameter = setter.parameters().single()
-            parameter.modifiers.annotations().single().let { anno ->
+            val parameter = setter.parameters.single()
+            parameter.modifiers.annotations.single().let { anno ->
                 assertValuesAreStrictlyEqual(
                     expectedValuePsi,
                     anno.assertAttribute("attr").value,
@@ -1210,7 +1224,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.KOTLIN)
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `annotation on @get and @setparam annotations - byte`() {
         checkGetVsSetParamAnnotation(
@@ -1220,7 +1234,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         )
     }
 
-    @RequiresCapabilities(Capability.KOTLIN)
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `annotation on @get and @setparam annotations - short`() {
         checkGetVsSetParamAnnotation(
@@ -1230,7 +1244,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         )
     }
 
-    @RequiresCapabilities(Capability.KOTLIN)
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `annotation on @get and @setparam annotations - long`() {
         checkGetVsSetParamAnnotation(
@@ -1240,6 +1254,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         )
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with negative number values`() {
         runCodebaseTest(
@@ -1294,7 +1309,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1310,25 +1325,10 @@ class CommonAnnotationItemTest : BaseModelTest() {
     }
 
     // Does not work with signature files as they do not support casts.
-    @RequiresCapabilities(Capability.JAVA)
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `annotation with type cast values`() {
         runCodebaseTest(
-            signature(
-                """
-                    // Signature format: 2.0
-                    package test.pkg {
-                      @test.pkg.Test.Anno((int)5.6)
-                      public class Test {
-                        ctor public Test();
-                      }
-
-                      public @interface Test.Anno {
-                          method public int value();
-                      }
-                    }
-                """
-            ),
             java(
                 """
                     package test.pkg;
@@ -1345,7 +1345,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1356,6 +1356,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation with infinity values`() {
         runCodebaseTest(
@@ -1390,7 +1391,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val expectedAnno =
                 annotationItem(
@@ -1402,7 +1403,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.KOTLIN)
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `annotation on @file`() {
         runCodebaseTest(
@@ -1423,7 +1424,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.FooKt")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val attribute = anno.assertAttribute("value")
             val expected =
@@ -1439,6 +1440,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.SIGNATURE, InputFormat.JAVA)
     @Test
     fun `annotation resolve`() {
         runCodebaseTest(
@@ -1474,18 +1476,18 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             // Check that the annotation can be resolved to a class.
             val annoClass = anno.resolve()!!
-            assertEquals("test.pkg.Test.Anno", annoClass.qualifiedName(), message = "anno class")
+            assertEquals("test.pkg.Test.Anno", annoClass.qualifiedName, message = "anno class")
 
             // Check that the annotation can be resolved to a class.
-            val retentionAnno = annoClass.modifiers.annotations().single()
+            val retentionAnno = annoClass.modifiers.annotations.single()
             val retentionClass = retentionAnno.resolve()!!
             assertEquals(
                 "java.lang.annotation.Retention",
-                retentionClass.qualifiedName(),
+                retentionClass.qualifiedName,
                 message = "retention class"
             )
         }
@@ -1539,12 +1541,13 @@ class CommonAnnotationItemTest : BaseModelTest() {
                 ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annotation = testClass.modifiers.annotations().single()
+            val annotation = testClass.modifiers.annotations.single()
 
             assertNotNull(annotation.annotationClass)
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `annotation targets - on source path`() {
         runCodebaseTest(
@@ -1570,7 +1573,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annotationItem = testClass.modifiers.annotations().single()
+            val annotationItem = testClass.modifiers.annotations.single()
 
             // Make sure that it correctly computes targets for an annotation class from the
             // source path.
@@ -1578,15 +1581,22 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
-    @RequiresCapabilities(Capability.KOTLIN)
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `annotation on internal`() {
-        // Create a filter that will treat RestrictTo(Scope.LIBRARY) as a show annotation.
-        val showFilter =
-            AnnotationFilter.create(
-                listOf(
-                    "androidx.annotation.RestrictTo(androidx.annotation.RestrictTo.Scope.LIBRARY)",
-                )
+        // Treat RestrictTo(Scope.LIBRARY) as a show annotation.
+        val apiSurfaceRules =
+            ApiSurfaceRules(
+                apiSurfaces = ApiSurfaces.DEFAULT,
+                byName =
+                    mapOf(
+                        "main" to
+                            listOf(
+                                SurfaceSelectionRule.createAnnotationRule(
+                                    "androidx.annotation.RestrictTo(androidx.annotation.RestrictTo.Scope.LIBRARY)"
+                                )
+                            )
+                    ),
             )
 
         runCodebaseTest(
@@ -1598,18 +1608,18 @@ class CommonAnnotationItemTest : BaseModelTest() {
                         import androidx.annotation.RestrictTo
 
                         // Defined during codebase construction as it is accessible because while it
-                        // is internal it is annotated with a show annotation.
-                        @RestrictTo(RestrictTo.Scope.LIBRARY)
+                        // is internal it is annotated with PublishedApi.
+                        @PublishedApi
                         internal class Foo
 
                         // Not defined during codebase construction as it is inaccessible because it
-                        // is internal and while it has an annotation it is not a show annotation as
-                        // the scope is incorrect.
+                        // is internal and while it has a show annotation it is not annotated with
+                        // PublishedApi.
                         @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
                         internal class Bar
 
                         // Not defined during codebase construction as it is inaccessible because it
-                        // is internal.
+                        // is internal and is not annotated with PublishedApi.
                         internal class Baz
                     """
                 ),
@@ -1618,26 +1628,34 @@ class CommonAnnotationItemTest : BaseModelTest() {
             testFixture =
                 TestFixture(
                     annotationManagerFactory = {
-                        DefaultAnnotationManager(
-                            config =
-                                DefaultAnnotationManager.Config(
-                                    allShowAnnotations = showFilter,
-                                    apiFlags = apiFlags,
-                                    showAnnotations = showFilter,
-                                )
+                        BaseAnnotationManager(
+                            apiFlags = apiFlags,
+                            apiSurfaceSelector =
+                                ApiSurfaceSelector(
+                                    apiSurfaceRules = apiSurfaceRules,
+                                ),
                         )
                     }
                 ),
         ) {
-            // This should be defined.
-            codebase.assertClass("test.pkg.Foo")
-            // This should not be defined.
-            codebase.assertResolvedClass("test.pkg.Bar")
-            // This should not be defined.
-            codebase.assertResolvedClass("test.pkg.Baz")
+            // This should be defined and accessible.
+            codebase.assertClass("test.pkg.Foo").also { testClass ->
+                assertTrue(testClass.modifiers.hasApiVisibility(), message = "Foo")
+            }
+
+            // This should be defined but not accessible.
+            codebase.assertClass("test.pkg.Bar").also { testClass ->
+                assertFalse(testClass.modifiers.hasApiVisibility(), message = "Bar")
+            }
+
+            // This should be defined but not accessible.
+            codebase.assertClass("test.pkg.Baz").also { testClass ->
+                assertFalse(testClass.modifiers.hasApiVisibility(), message = "Baz")
+            }
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `annotation repeated inside container`() {
         runCodebaseTest(
@@ -1674,7 +1692,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val annos = testClass.modifiers.annotations()
+            val annos = testClass.modifiers.annotations
 
             val expectedAnnos =
                 listOf(
@@ -1722,7 +1740,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val value = anno.assertAttribute(ANNOTATION_ATTR_VALUE).value
             assertEquals(literalValue("unknown"), value)
@@ -1760,7 +1778,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val value = anno.assertAttribute("attr").value
             assertEquals(literalValue("unknown"), value)
@@ -1798,7 +1816,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val value = anno.assertAttribute(ANNOTATION_ATTR_VALUE).value
             assertEquals(arrayValue(literalValue("unknown1"), literalValue("unknown2")), value)
@@ -1836,7 +1854,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             ),
         ) {
             val testClass = codebase.assertClass("test.pkg.Test")
-            val anno = testClass.modifiers.annotations().single()
+            val anno = testClass.modifiers.annotations.single()
 
             val value = anno.assertAttribute("attr").value
             assertEquals(arrayValue(literalValue("unknown1"), literalValue("unknown2")), value)
@@ -1852,11 +1870,11 @@ class CommonAnnotationItemTest : BaseModelTest() {
                 this.append(item).append('\n')
 
                 this.append("    annotations = ")
-                append(item.modifiers.annotations())
+                append(item.modifiers.annotations)
                 this.append('\n')
 
                 this.append("    type = ")
-                this.append(item.type()?.testTypeString(annotations = true))
+                this.append(item.type?.testTypeString(annotations = true))
                 this.append('\n')
 
                 this.append('\n')
@@ -1866,6 +1884,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         assertEquals(expectedStatus.trimIndent(), result.trim())
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `annotations of various uses on method`() {
         runCodebaseTest(
@@ -1926,7 +1945,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // TODO(b/479907812): It is not strictly correct that the TypeOnlyAnnos are added to the
             //  method's annotations. Look into removing them from the model and adding them back in
             //  where necessary when writing out signature files or stub files.
-            val methods = testClass.methods()
+            val methods = testClass.methods
             methods.assertItemAnnotationStatus(
                 """
                     method test.pkg.Test.method1()
@@ -1957,6 +1976,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
         }
     }
 
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `annotations of various uses and nullability on method`() {
         runCodebaseTest(
@@ -1999,7 +2019,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // TODO(b/479907812): It is not strictly correct that the type.use.only.* annotations
             //  are added to the method's annotations. Look into removing them from the model and
             //  adding them back in where necessary when writing out signature files or stub files.
-            val methods = testClass.methods()
+            val methods = testClass.methods
             methods.assertItemAnnotationStatus(
                 """
                     method test.pkg.Test.method1()
@@ -2033,6 +2053,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
     /**
      * TODO(b/479907812): This should behave just like [`annotations of various uses on method`].
      */
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `annotations of various uses after generic method type arguments list`() {
         runCodebaseTest(
@@ -2093,7 +2114,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // TODO(b/479907812): It is not strictly correct that the TypeOnlyAnnos are added to the
             //  method's annotations. Look into removing them from the model and adding them back in
             //  where necessary when writing out signature files or stub files.
-            val methods = testClass.methods()
+            val methods = testClass.methods
             methods.assertItemAnnotationStatus(
                 """
                     method test.pkg.Test.method1()
@@ -2128,6 +2149,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
      * TODO(b/479907812): This should behave just like
      *   [`annotations of various uses and nullability on method`].
      */
+    @SupportedInputFormats(InputFormat.JAVA)
     @Test
     fun `annotations of various uses and nullability after generic method type arguments list`() {
         runCodebaseTest(
@@ -2170,7 +2192,7 @@ class CommonAnnotationItemTest : BaseModelTest() {
             // TODO(b/479907812): It is not strictly correct that the type.use.only.* annotations
             //  are added to the method's annotations. Look into removing them from the model and
             //  adding them back in where necessary when writing out signature files or stub files.
-            val methods = testClass.methods()
+            val methods = testClass.methods
             methods.assertItemAnnotationStatus(
                 """
                     method test.pkg.Test.method1()
@@ -2198,6 +2220,173 @@ class CommonAnnotationItemTest : BaseModelTest() {
                         type = java.lang.@mixed.use.NonNull String @mixed.use.Nullable []
                 """
             )
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `Test isShowabilityAnnotation for show and hide apis`() {
+        val apiSurfaceRules =
+            ApiSurfaceRules(
+                apiSurfaces = ApiSurfaces.DEFAULT,
+                byName =
+                    mapOf(
+                        "main" to
+                            listOf(
+                                SurfaceSelectionRule.unannotated,
+                                SurfaceSelectionRule.createAnnotationRule("test.pkg.ShowAnno"),
+                                SurfaceSelectionRule.createAnnotationRule(
+                                    "test.pkg.HideAnno",
+                                    effect = SurfaceSelectionRule.Effect.HIDE,
+                                ),
+                            )
+                    ),
+            )
+
+        runCodebaseTest(
+            java(
+                """
+                    package test.pkg;
+
+                    @interface ShowAnno {}
+                    @interface HideAnno {}
+                    @interface NormalAnno {}
+
+                    @ShowAnno
+                    public class ShowClass {}
+
+                    @HideAnno
+                    public class HideClass {}
+
+                    @NormalAnno
+                    public class NormalClass {}
+                """
+            ),
+            testFixture =
+                TestFixture(
+                    apiSurfaceRules = apiSurfaceRules,
+                ),
+        ) {
+            val showAnno =
+                codebase.assertClass("test.pkg.ShowClass").assertAnnotation("test.pkg.ShowAnno")
+            assertTrue(showAnno.isShowabilityAnnotation(), "showAnno.isShowabilityAnnotation()")
+            assertTrue(showAnno.isShowAnnotation(), "showAnno.isShowAnnotation()")
+            assertFalse(showAnno.isHideAnnotation(), "showAnno.isHideAnnotation()")
+
+            val hideAnno =
+                codebase.assertClass("test.pkg.HideClass").assertAnnotation("test.pkg.HideAnno")
+            assertTrue(hideAnno.isShowabilityAnnotation(), "hideAnno.isShowabilityAnnotation()")
+            assertFalse(hideAnno.isShowAnnotation(), "hideAnno.isShowAnnotation()")
+            assertTrue(hideAnno.isHideAnnotation(), "hideAnno.isHideAnnotation()")
+
+            val normalAnno =
+                codebase.assertClass("test.pkg.NormalClass").assertAnnotation("test.pkg.NormalAnno")
+            assertFalse(
+                normalAnno.isShowabilityAnnotation(),
+                "normalAnno.isShowabilityAnnotation()",
+            )
+            assertFalse(normalAnno.isShowAnnotation(), "normalAnno.isShowAnnotation()")
+            assertFalse(normalAnno.isHideAnnotation(), "normalAnno.isHideAnnotation()")
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `copyTypeUseOnlyNullnessAnnotationsToItems skips non-emitted classes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package a.pkg;
+                        public class Foo {
+                            public String @b.pkg.Nullable [] bar() { return null; }
+                        }
+                    """
+                ),
+                java(
+                    """
+                        package b.pkg;
+                        public class Emitted {}
+                    """
+                ),
+                sourcePathFiles =
+                    listOf(
+                        java(
+                            """
+                                package b.pkg;
+                                import java.lang.annotation.ElementType;
+                                import java.lang.annotation.Target;
+                                @Target(ElementType.TYPE_USE)
+                                public @interface Nullable {
+                                    String @c.pkg.Nullable [] helperMethod() default {};
+                                }
+                            """
+                        ),
+                        java(
+                            """
+                                package c.pkg;
+                                import java.lang.annotation.ElementType;
+                                import java.lang.annotation.Target;
+                                @Target(ElementType.TYPE_USE)
+                                public @interface Nullable {}
+                            """
+                        ),
+                    ),
+            ),
+            testFixture =
+                TestFixture(
+                    annotationManager = noOpAnnotationManager,
+                ),
+        ) {
+            // b.pkg.Nullable was resolved from the source path when checking Foo.bar()'s return
+            // type annotation.
+            val nullableClass = codebase.assertResolvedClass("b.pkg.Nullable")
+            assertFalse(nullableClass.emit)
+            val helperMethod = nullableClass.methods.single()
+
+            // b.pkg.Nullable is not emitted, so copyTypeUseOnlyNullnessAnnotationsToItems() should
+            // not traverse its methods or copy @c.pkg.Nullable onto helperMethod().
+            assertEquals(emptyList(), helperMethod.annotationNames())
+        }
+    }
+
+    @SupportedInputFormats(InputFormat.JAVA)
+    @Test
+    fun `copyTypeUseOnlyNullnessAnnotationsToItems skips inaccessible classes`() {
+        runCodebaseTest(
+            inputSet(
+                java(
+                    """
+                        package a.pkg;
+                        class PackagePrivateFoo {
+                            public String @b.pkg.Nullable [] bar() { return null; }
+                        }
+                    """
+                ),
+                sourcePathFiles =
+                    listOf(
+                        java(
+                            """
+                                package b.pkg;
+                                import java.lang.annotation.ElementType;
+                                import java.lang.annotation.Target;
+                                @Target(ElementType.TYPE_USE)
+                                public @interface Nullable {}
+                            """
+                        ),
+                    ),
+            ),
+            testFixture =
+                TestFixture(
+                    annotationManager = noOpAnnotationManager,
+                ),
+        ) {
+            val barMethod = codebase.assertClass("a.pkg.PackagePrivateFoo").methods.single()
+
+            // a.pkg.PackagePrivateFoo does not have API visibility, so
+            // copyTypeUseOnlyNullnessAnnotationsToItems() should not traverse its methods or copy
+            // @b.pkg.Nullable onto bar().
+            assertEquals(emptyList(), barMethod.annotationNames())
         }
     }
 }

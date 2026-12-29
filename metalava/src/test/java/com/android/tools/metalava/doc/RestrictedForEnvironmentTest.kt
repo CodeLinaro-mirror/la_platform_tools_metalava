@@ -16,11 +16,11 @@
 package com.android.tools.metalava.doc
 
 import com.android.tools.lint.checks.infrastructure.TestFile
+import com.android.tools.metalava.ANDROIDX_ANNOTATION_PACKAGE
+import com.android.tools.metalava.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.DriverTest
 import com.android.tools.metalava.androidRestrictedForEnvironment
 import com.android.tools.metalava.androidXRestrictedForEnvironment
-import com.android.tools.metalava.model.ANDROIDX_ANNOTATION_PACKAGE
-import com.android.tools.metalava.model.ANDROID_ANNOTATION_PACKAGE
 import com.android.tools.metalava.testing.KnownSourceFiles
 import com.android.tools.metalava.testing.java
 import org.junit.Test
@@ -52,10 +52,10 @@ class RestrictedForEnvironmentTest : DriverTest() {
                     restrictedForEnvironmentClass,
                     KnownSourceFiles.stringDefSource,
                 ),
-            api =
+            expectedApiSignature =
                 """
                     package test.pkg {
-                      @RestrictedForEnvironment(environments=$packageName.RestrictedForEnvironment.ENVIRONMENT_SDK_RUNTIME, from=14) public class MyClass1 {
+                      @RestrictedForEnvironment(environments="SDK Runtime", from=14) public class MyClass1 {
                         ctor public MyClass1();
                       }
                     }
@@ -70,14 +70,14 @@ class RestrictedForEnvironmentTest : DriverTest() {
                             <root>
                               <item name="test.pkg.MyClass1">
                                 <annotation name="androidx.annotation.RestrictedForEnvironment">
-                                  <val name="environments" val="&quot;SDK Runtime&quot;" />
+                                  <val name="environments" val="{&quot;SDK Runtime&quot;}" />
                                   <val name="from" val="14" />
                                 </annotation>
                               </item>
                             </root>
                         """
                 ),
-            stubFiles =
+            expectedStubFiles =
                 arrayOf(
                     java(
                         """
@@ -154,7 +154,7 @@ class RestrictedForEnvironmentTest : DriverTest() {
                     KnownSourceFiles.stringDefSource,
                 ),
             docStubs = true,
-            skipEmitPackages = listOf("androidx.annotation"),
+            skipEmitPackages = listOf(ANDROIDX_ANNOTATION_PACKAGE),
             extractAnnotations =
                 mapOf(
                     "test.pkg" to
@@ -163,18 +163,18 @@ class RestrictedForEnvironmentTest : DriverTest() {
                             <root>
                               <item name="test.pkg.MyClass1">
                                 <annotation name="androidx.annotation.RestrictedForEnvironment">
-                                  <val name="environments" val="&quot;SDK Runtime&quot;" />
+                                  <val name="environments" val="{&quot;SDK Runtime&quot;}" />
                                   <val name="from" val="14" />
                                 </annotation>
                                 <annotation name="androidx.annotation.RestrictedForEnvironment">
-                                  <val name="environments" val="&quot;SDK Runtime&quot;" />
+                                  <val name="environments" val="{&quot;SDK Runtime&quot;}" />
                                   <val name="from" val="16" />
                                 </annotation>
                               </item>
                             </root>
                         """
                 ),
-            stubFiles =
+            expectedStubFiles =
                 arrayOf(
                     java(
                         """

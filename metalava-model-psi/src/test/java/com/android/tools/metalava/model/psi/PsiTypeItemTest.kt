@@ -17,6 +17,8 @@
 package com.android.tools.metalava.model.psi
 
 import com.android.tools.metalava.model.TypeNullability
+import com.android.tools.metalava.model.provider.InputFormat
+import com.android.tools.metalava.model.testing.SupportedInputFormats
 import com.android.tools.metalava.model.testsuite.BaseModelTest
 import com.android.tools.metalava.testing.java
 import com.android.tools.metalava.testing.kotlin
@@ -24,6 +26,7 @@ import kotlin.test.assertEquals
 import org.junit.Test
 
 class PsiTypeItemTest : BaseModelTest() {
+    @SupportedInputFormats(InputFormat.KOTLIN)
     @Test
     fun `Test platform nullability from Kotlin`() {
         runCodebaseTest(
@@ -48,7 +51,7 @@ class PsiTypeItemTest : BaseModelTest() {
             ),
         ) {
             val platformFromKotlin =
-                codebase.assertClass("test.pkg.Foo").methods().single().returnType()
+                codebase.assertClass("test.pkg.Foo").methods.single().returnType
             assertEquals(platformFromKotlin.modifiers.nullability, TypeNullability.PLATFORM)
         }
     }
